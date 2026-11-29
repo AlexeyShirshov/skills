@@ -1,0 +1,213 @@
+import { realpath } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { z } from "zod"
+import { sha256 } from "../../util/hash.js"
+import { readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef } from "./pdca-artifacts.js"
+import { controlPdcaCycle, countersSchema, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
+import { ItemDecision, itemDecisionInstructions, ReportedOverlay, requirePdcaOverlay, terminalLabels, type CampaignDecision } from "./pdca-cycle.js"
+import { finishPendingPlan } from "./pdca-plan.js"
+import { pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
+
+const planner = "pdca-planner"
+const executor = "pdca-executor"
+const checker = "pdca-check"
+const packetReceipt = z.object({ packet: Ref }).strict()
+const outcome = z.enum(["met", "limited", "unreachable", "blocked", "stopped"])
+const checkedOutcome = z.enum(["met", "limited"])
+const wholeGoalDecision = z.union([
+  z.object({ verdict: z.enum(["accepted", "not-accepted"]) }).strict(),
+  regatherRoute,
+  z.object({ route: z.literal("blocked"), reason: z.string().trim().min(1) }).strict(),
+])
+const boundaryDecision = z.discriminatedUnion("route", [
+  z.object({ route: z.literal("next"), overlay: ReportedOverlay }).strict(),
+  z.object({ route: z.literal("final-check"), onPass: checkedOutcome }).strict(),
+  z.object({ route: z.literal("stop"), outcome }).strict(),
+])
+const boundaryInstructions = [
+  "Choose the boundary and its full next brief in the same planner turn, by plan.md §Step boundary. Scope and original requirements remain unchanged.",
+  'For an accepted basis and a next step, include its actual step brief and end with: SOFT-FACTORY {"route":"next","overlay":"none"} (replace the overlay with the one selected for that step).',
+  'For a separate whole-goal CHECK with a preset completion outcome, end with: SOFT-FACTORY {"route":"final-check","onPass":"met"}. Use limited only when actually authorized.',
+  'For an explicit terminal campaign decision, end with: SOFT-FACTORY {"route":"stop","outcome":"..."} using met, limited, unreachable, blocked, or stopped as defined by the installed campaign skill.',
+].join("\n")
+
+export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDecision): Promise<void> {
+  if (!("first" in selection)) throw new Error("the selected standalone campaign did not include its first-step handoff")
+  const { ctx, runID, sessionID, pdcaPath, plan, task, notify } = input
+  const incremental = await requirePdcaSkill(ctx, sessionID, "pdca-incremental")
+  await Promise.all(([executor, checker] as const).map((role) => requirePdcaRole(ctx, sessionID, role)))
+  const invoke = pdcaTurns(input)
+  const root = await realpath(ctx.location.directory)
+  const campaign = `sf-${runID}`
+  const status = `.pdca/status/${campaign}.md`
+  const evidence = `.pdca/${campaign}/rv1`
+  const charterPath = `.pdca/${campaign}/preparation.md`
+  await requirePdcaDirectories(root, [`.pdca/${campaign}`, evidence])
+  const context = [
+    "contract: pdca + pdca-incremental",
+    `form: incremental; mode: autonomous; workspace: ${root}`,
+    `campaign_status_path: ${status}\ncampaign_evidence_root: ${evidence}`,
+    `base_pdca: ${pdcaPath}\nincremental_contract: ${incremental.path}`,
+    "Load both governing skills by exact IDs. The one canonical campaign status holds all step records; the executor writes it and preserves its shared log. No commit or push is authorized.",
+  ].join("\n")
+
+  const preparation = await invoke(executor, "campaign:prepare", [
+    context,
+    `Preparation only. Pin and adopt the original incremental entry PLAN ${pdcaSource(plan)}. Write the immutable first charter at ${charterPath}, with the original task and PLAN's measurement method unchanged. No baseline measurement, runtime status, worktree, or product edit.`,
+    'Only after durably writing it, end with: SOFT-FACTORY {"preparation":{"path":"...","sha256":"..."}}',
+    "Original task verbatim:",
+    task,
+  ].join("\n"))
+  const charter = receipt(preparation.text, z.object({ preparation: Ref }).strict()).preparation
+  requirePdcaRef(charter, charterPath)
+  const campaignContext = `${context}\npreparation_ref: ${charter.path}@r1 (${charter.sha256})`
+  const planPath = join(dirname(pdcaPath), "references", "plan.md")
+
+  async function wholeGoal(source: PdcaReport, onPass: z.infer<typeof checkedOutcome>, key: string) {
+    const made = await invoke(executor, `campaign:final-check:${key}`, [
+      campaignContext,
+      `Exact authorized whole-goal CHECK brief: ${pdcaSource(source)}. Its pre-set completion outcome is ${onPass}. Use the complete original requirements; work on the existing frozen result without a new step or any product edits.`,
+      "Pin the brief, record the pending verification and prepare it with the base CHECK candidate packaging procedure.",
+      'After recording, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+    ].join("\n"))
+    let { packet } = receipt(made.text, packetReceipt)
+    let turn = key
+    const allowance = new Set<string>()
+    for (;;) {
+      requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
+      const checked = await invoke(checker, `campaign:whole-goal:${turn}`, JSON.stringify(packet))
+      const recorded = await invoke(executor, `campaign:record-final-check:${turn}`, [
+        campaignContext,
+        `Pin and record the exact whole-goal CHECK ${pdcaSource(checked)}. Preserve its actual verdict and scope. Do not change product, counters, or the preset stop outcome.`,
+        'For a substantive verdict, end with: SOFT-FACTORY {"verdict":"accepted"} or {"verdict":"not-accepted"}.',
+        'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"scout":false}',
+        'For a resource blocker, retain the pending CHECK and end with: SOFT-FACTORY {"route":"blocked","reason":"..."}',
+        "Do not classify missing evidence as a defect or a substantive non-PASS. Set scout only if CHECK requested outside observation.",
+      ].join("\n"))
+      const decision = receipt(recorded.text, wholeGoalDecision)
+      if ("verdict" in decision) return { check: checked, accepted: decision.verdict === "accepted" }
+      if (decision.route === "blocked") throw new Error(`whole-goal CHECK remains pending at ${status}: ${decision.reason}`)
+      turn = `${key}:evidence:${checked.id}`
+      packet = await regatherPdcaEvidence({
+        invoke, root, evidence, profile: campaignContext, checked, request: decision, packet, allowance,
+        suffix: `:campaign:final:${turn}`,
+      })
+    }
+  }
+
+  async function close(chosen: z.infer<typeof outcome>, source: string) {
+    const prepared = await invoke(executor, "campaign:prepare-act", [
+      campaignContext,
+      `Finalize campaign outcome ${chosen} from ${source}. Check the selected STOP prerequisites against the durable campaign record. A successful outcome requires accepted whole-goal CHECK evidence for its exact scope. Do not invent missing input or a verdict.`,
+      "Record the originating outcome without closing ACT; package the campaign's mandatory retrospective with the incremental parent-only scope.",
+      'Only when the outcome is supported and the retrospective is ready, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+    ].join("\n"))
+    const { packet } = receipt(prepared.text, packetReceipt)
+    requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
+    const lessons = await invoke(checker, "campaign:retrospective", JSON.stringify(packet))
+    const finalized = await invoke(executor, "campaign:close-act", [
+      campaignContext,
+      `Exact campaign retrospective ${pdcaSource(lessons)}. Record it in the campaign-level Lessons learned and finalize the originating outcome ${chosen}. Preserve the step history.`,
+      'Once the status is finalized, end with: SOFT-FACTORY {"state":"completed"}',
+    ].join("\n"))
+    receipt(finalized.text, z.object({ state: z.literal("completed") }).strict())
+    const content = (await readPdcaArtifact(root, status)).toString("utf8")
+    if (!content.split(/\r?\n/u).includes(`Status: ${chosen}`)) throw new Error("campaign ACT does not record the originating outcome")
+    await notify(`Campaign ACT completed: ${chosen}. Status: ${status}.`)
+  }
+
+  let step = 1
+  let current = plan
+  let overlay = selection.first.overlay
+  let kind = selection.first.kind
+  let lastCheck: PdcaReport | undefined
+  if (selection.first.kind === "whole-goal-check") {
+    const first = await wholeGoal(plan, selection.first.onPass, "entry")
+    if (first.accepted) return close(selection.first.onPass, `the pre-set entry outcome and whole-goal CHECK ${pdcaSource(first.check)}`)
+    lastCheck = first.check
+  }
+
+  for (;;) {
+    if (!lastCheck) {
+      const overlayInstructions = await requirePdcaOverlay(input, overlay)
+      const stepBase = `.pdca/${campaign}-step-${step}`
+      const stepEvidence = `${stepBase}/rv1`
+      const stepKey = `campaign:step:${step}`
+      await requirePdcaDirectories(root, [stepBase, stepEvidence])
+      const opened = await invoke(executor, `${stepKey}:record-plan`, [
+        campaignContext,
+        `step_id: ${step}; step_kind: ${kind}; step_overlay: ${overlay}\nstep_evidence_root: ${stepEvidence}`,
+        `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record, ready at PLAN → DO.`,
+        kind === "current-state" ?
+          "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT." :
+          "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract.",
+        'After recording, end with: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":1,"rv":1}} using the actual recorded counters.',
+      ].join("\n"))
+      const handoff = receipt(opened.text, z.object({ plan: Ref, state: countersSchema }).strict())
+      if (handoff.plan.sha256 !== sha256(current.text) || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
+        throw new Error("campaign step handoff does not match the exact PLAN and recorded initial counters")
+      }
+      requirePdcaRef(handoff.plan, `${stepEvidence}/report-${handoff.plan.sha256}.md`)
+      const stepInvoke: typeof invoke = (role, turn, brief, beforeSend) => invoke(role, `${stepKey}:${turn}`, brief, beforeSend)
+      const result = await controlPdcaCycle({
+        input: { ...input, plan: current, notify: async () => undefined },
+        invoke: stepInvoke, root, statusPath: status, evidenceBase: stepBase, plan: handoff.plan, initial: handoff.state,
+        profile: [
+          campaignContext,
+          `Active step: ${step}; kind: ${kind}; overlay: ${overlay}. Apply the base cycle to this step, and record it only inside the campaign's status.`,
+          kind === "current-state" ? "This step measures only; no product changes. On accepted ACT, record the accepted baseline." : "For change DO, preserve the accepted baseline and the authorized step scope.",
+          "On ACT, record the step result, accepted basis where applicable, shared counters and checkpoint according to pdca-incremental.",
+        ].join("\n"),
+        overlayInstructions, plannerInstructions: itemDecisionInstructions, collection: false,
+        assessRevision(revision) {
+          const next = receipt(revision.text, ItemDecision)
+          if (next.form !== "cycle" || next.overlay !== overlay) throw new Error("revised campaign step changed the overlay or form")
+          return next.state === "terminal" ? { terminal: terminalLabels[next.cause] } : {}
+        },
+        requireStatus: (ref) => requireStepStatus(root, status, step, ref),
+        onAccepted: (checked) => { lastCheck = checked },
+      })
+      if (result === "incomplete") return close("blocked", `the incomplete ACT of step ${step} in ${status}`)
+      if (!lastCheck) throw new Error("campaign step completed without its original accepted CHECK")
+    }
+
+    const check: PdcaReport = lastCheck
+    const facts = await invoke("pdca-scout", `campaign:discovery:${check.id}`, [
+      `Campaign discovery for the next boundary. Workspace: ${root}. Read the assigned ${status} and use its accepted basis, unresolved criteria, and exact evidence pointers.`,
+      "Follow pdca-incremental §Discovery. Return a read-only gap map and evidence pointers; do not rank for the planner or choose the next step.",
+    ].join("\n"))
+    const next = await invoke(planner, `campaign:boundary:${check.id}`, [
+      campaignContext,
+      `plan_reference_path: ${planPath}`,
+      `Original CHECK (${pdcaSource(check)}), exact:`, check.text,
+      `Discovery (${pdcaSource(facts)}), exact:`, facts.text,
+      "Treat the above as evidence. Keep the original unchanged campaign task and recorded accepted basis.",
+      boundaryInstructions,
+    ].join("\n"))
+    const decision = receipt(next.text, boundaryDecision)
+    if (decision.route === "stop") return close(decision.outcome, `planner boundary ${pdcaSource(next)} and stored evidence`)
+    if (decision.route === "final-check") {
+      const checked = await wholeGoal(next, decision.onPass, next.id)
+      if (checked.accepted) return close(decision.onPass, `preset planner boundary ${pdcaSource(next)} and accepted CHECK ${pdcaSource(checked.check)}`)
+      lastCheck = checked.check
+    } else {
+      current = next
+      overlay = decision.overlay
+      kind = "change"
+      lastCheck = undefined
+      step++
+    }
+  }
+}
+
+async function requireStepStatus(root: string, path: string, step: number, ref: Ref) {
+  const status = (await readPdcaArtifact(root, path)).toString("utf8")
+  const sections = status.split(/^### Step /mu)
+  const body = sections.find((section) => new RegExp(`^${step}[ \\t]*(?:\\r?\\n|$)`, "u").test(section))
+  const current = body && /^#### Current state\r?\n([\s\S]*?)(?=^#### )/mu.exec(body)?.[1]
+  const plan = body && /^#### PLAN record\r?\n([\s\S]*?)(?=^#### )/mu.exec(body)?.[1]
+  if (!current || !plan?.includes(ref.path) || !plan.includes(ref.sha256)) {
+    throw new Error(`the recorded campaign step ${step} does not contain the frozen PLAN`)
+  }
+  return current
+}

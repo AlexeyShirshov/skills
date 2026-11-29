@@ -1,0 +1,143 @@
+import { dirname, join } from "node:path"
+import type { PdcaPlanFinishedEvent } from "../../pdca-rpc.js"
+import { newMessageID, newRunID } from "../../util/ids.js"
+import { errorMessage } from "../../util/redact.js"
+import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
+import { pdcaChild, pdcaReport, requirePdcaSkill, roleMessages, sendPdcaBrief } from "./pdca-roles.js"
+import { itemDecisionInstructions, PLAN_TASK_MARKER, plannerDecision, preparePdcaCycle, terminalLabels } from "./pdca-cycle.js"
+import { drivePdcaCollection } from "./pdca-collection.js"
+import { drivePdcaCampaign } from "./pdca-campaign.js"
+import { finishPendingPlan } from "./pdca-plan.js"
+import { registerTerminalReportPin } from "./pdca-report-pin.js"
+
+const PLANNER = "pdca-planner"
+const maxTaskBytes = 16 * 1024
+const RESUME = /^--resume (run_[a-z0-9_]+)(?: --facts (msg_[a-zA-Z0-9]+)\r?\n([\s\S]+))?$/u
+
+export async function registerPdcaCommand(
+  ctx: OpenCodePluginContext,
+  onPlanFinished: (event: PdcaPlanFinishedEvent) => Promise<void>,
+): Promise<() => void> {
+  const shutdown = new AbortController()
+  const active = new Set<string>()
+  const terminalReportPin = await registerTerminalReportPin(ctx)
+  await ctx.command.transform((editor) => editor.add({
+    name: "soft-factory",
+    description: "Run PDCA with the installed roles",
+    async execute({ sessionID, prompt, delivery }) {
+      const notify = (text: string) => ctx.session.synthetic({
+        sessionID, text, description: "Soft Factory", delivery, resume: false,
+      })
+
+      if (!prompt.text.trim()) {
+        await notify("Usage: `/soft-factory <task or multiline list of tasks>` or `/soft-factory --resume RUN_ID`")
+        return
+      }
+
+      const [, resume, reportID, facts] = RESUME.exec(prompt.text.trim()) ?? []
+      const suppliedFacts = reportID && facts ? { reportID, text: facts } : undefined
+      let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string }
+      try {
+        if (!resume && /^--resume(?:\s|$)/u.test(prompt.text.trimStart())) {
+          throw new Error("use --resume RUN_ID, optionally followed by --facts MESSAGE_ID and the evidence on a new line")
+        }
+        if (Buffer.byteLength(prompt.text, "utf8") > maxTaskBytes) {
+          throw new Error(`the task exceeds ${maxTaskBytes} bytes`)
+        }
+        if (prompt.files?.length || prompt.agents?.length || prompt.skills?.length) {
+          throw new Error("pass the task as text; attachments are not supported by this entry point")
+        }
+
+        const parent = await requireConversation(ctx, sessionID)
+        const skill = await requirePdcaSkill(ctx, sessionID, "pdca")
+
+        const runID = resume ?? newRunID()
+        const workerID = `ses_aut_softfactory_${runID}` as NativeSession["id"]
+        if (active.has(runID)) {
+          await notify(`Soft Factory ${runID} is already being observed.`)
+          return
+        }
+        if (resume) {
+          const worker = await ctx.session.get({ sessionID: workerID })
+          const metadata = worker.metadata
+          if (worker.parentID !== sessionID || worker.agent !== PLANNER ||
+              worker.projectID !== parent.projectID || worker.location.directory !== parent.location.directory ||
+              metadata?.source !== "soft-factory" || metadata.runID !== runID ||
+              typeof metadata.promptID !== "string") {
+            throw new Error("the assigned PLAN does not belong to this chat")
+          }
+          plan = { runID, workerID, promptID: metadata.promptID, pdcaPath: skill.path }
+        } else {
+          const promptID = newMessageID()
+          await pdcaChild(ctx, parent, PLANNER, workerID, { source: "soft-factory", phase: "PLAN", runID, promptID })
+          const text = [
+            "PDCA fresh entry; no persisted plan.",
+            "contract: pdca",
+            "form: UNDECIDED",
+            `plan_reference_path: ${join(dirname(skill.path), "references", "plan.md")}`,
+            "Available fact pointers: none supplied. Request missing facts if required by the plan reference.",
+            "In the normal PLAN report, state the selected machine form (cycle, incremental, collection) and the selected specialized skill (or none) explicitly.",
+            `${itemDecisionInstructions}\nFor a collection, state the form as its own Form: collection line, with no transport footer.`,
+            PLAN_TASK_MARKER + prompt.text,
+          ].join("\n")
+          await sendPdcaBrief(ctx, workerID, promptID, text)
+          plan = { runID, workerID, promptID, pdcaPath: skill.path }
+        }
+      } catch (error) {
+        await notify(`Soft Factory could not start PLAN: ${errorMessage(error)}`)
+        return
+      }
+
+      if (active.has(plan.runID)) return
+      active.add(plan.runID)
+      const progress = (text: string) => ctx.session.synthetic({
+        sessionID, text: `Soft Factory ${plan.runID} · ${text}`,
+        description: "Soft Factory", delivery: "queue", resume: false,
+      })
+      void (async () => {
+        if (!resume) await notify(`Soft Factory ${plan.runID} · started.`)
+        await ctx.session.wait({ sessionID: plan.workerID }, { signal: shutdown.signal })
+        if (shutdown.signal.aborted) return
+        const messages = await roleMessages(ctx, plan.workerID)
+        const report = pdcaReport(messages, plan.promptID, PLANNER)
+        await requireConversation(ctx, sessionID)
+        if (!report) {
+          if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID })
+          throw new Error(`no completed PLAN report for ${plan.workerID}/${plan.promptID}; no DO was dispatched`)
+        }
+        const original = messages.find((message) => message.type === "user" && message.id === plan.promptID)?.text
+        const boundary = original?.indexOf(PLAN_TASK_MARKER) ?? -1
+        if (original === undefined || boundary < 0) throw new Error("the original task is unavailable in the assigned PLAN")
+        const initial = {
+          ctx, sessionID, runID: plan.runID, pdcaPath: plan.pdcaPath,
+          task: original.slice(boundary + PLAN_TASK_MARKER.length),
+          plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
+          suppliedFacts, terminalReportPin,
+        }
+        const resolved = await finishPendingPlan(initial, "entry-plan")
+        if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
+        const input = { ...initial, plan: resolved }
+        const decision = plannerDecision(resolved.text, !original.slice(0, boundary).includes("For a dispatchable ordinary cycle, end with:"))
+        if (!decision) throw new Error("the PLAN did not declare an unambiguous form and overlay; no DO was dispatched")
+        if (decision.form === "collection") {
+          await drivePdcaCollection(input)
+        } else if (decision.form === "cycle") {
+          const prepared = await preparePdcaCycle(input, decision)
+          if (prepared.execute) await prepared.execute()
+          else await progress(`PLAN → ACT completed: ${terminalLabels[prepared.terminal]}. Status: ${prepared.statusPath}.`)
+        } else {
+          await drivePdcaCampaign(input, decision)
+        }
+      })().catch(async (error) => {
+        if (shutdown.signal.aborted) return
+        await requireConversation(ctx, sessionID)
+        await progress(`Blocked: ${errorMessage(error)}`)
+      }).catch((error) => {
+        console.error(`soft-factory: observing ${plan.runID}: ${errorMessage(error)}`)
+      }).finally(() => {
+        active.delete(plan.runID)
+      })
+    },
+  }))
+  return () => shutdown.abort()
+}

@@ -1,0 +1,962 @@
+// Modified for Soft Factory: exercise reusable workers on a real OpenCode server.
+import { once } from "node:events"
+import { spawn } from "node:child_process"
+import { createHash } from "node:crypto"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { promises as fs } from "node:fs"
+import net from "node:net"
+import os from "node:os"
+import path from "node:path"
+import { describe, expect, it } from "vitest"
+
+const enabled = process.env.OPENCODE_MODEL_INTEGRATION === "1"
+const bin = process.env.OPENCODE_BIN ?? "opencode"
+const repo = process.cwd()
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+type ModelRequest = {
+  model?: string
+  messages?: Array<{ role?: string; content?: string }>
+  tools?: Array<{ name?: string; function?: { name?: string } }>
+}
+
+async function listen(server: ReturnType<typeof createServer>): Promise<number> {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("local server did not bind a TCP port")
+  return address.port
+}
+
+async function port(): Promise<number> {
+  const server = net.createServer()
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("local server did not bind a TCP port")
+  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+  return address.port
+}
+
+async function body(request: IncomingMessage): Promise<ModelRequest> {
+  let text = ""
+  for await (const chunk of request) text += chunk
+  return JSON.parse(text) as ModelRequest
+}
+
+function respond(
+  request: ModelRequest, response: ServerResponse, text: string, toolCall?: { name: string; args: object },
+) {
+  response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+  const chunk = (delta: Record<string, unknown>, finish: string | null = null) =>
+    response.write(
+      `data: ${JSON.stringify({
+        id: "chatcmpl-soft-factory-test",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: request.model,
+        choices: [{ index: 0, delta, finish_reason: finish }],
+      })}\n\n`,
+    )
+
+  if (toolCall) {
+    chunk({
+      role: "assistant",
+      tool_calls: [
+        {
+          index: 0,
+          id: "call_soft_factory_test",
+          type: "function",
+          function: { name: toolCall.name, arguments: JSON.stringify(toolCall.args) },
+        },
+      ],
+    })
+    chunk({}, "tool_calls")
+  } else {
+    chunk({ role: "assistant", content: text })
+    chunk({}, "stop")
+  }
+  response.end("data: [DONE]\n\n")
+}
+
+async function waitForSoftFactory(server: string, authorization: string, project: string) {
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
+    const response = await fetch(`${server}/api/command`, {
+      headers: { authorization, "x-opencode-directory": project },
+    })
+    if (response.ok) {
+      const result = await response.json() as { data: Array<{ name?: string; id?: string }> }
+      const names = result.data.map(({ name, id }) => name ?? id)
+      if (names.includes("soft-factory")) {
+        expect(names).not.toContain("flowgraph")
+        return
+      }
+    }
+    await wait(250)
+  }
+  throw new Error("OpenCode did not register /soft-factory")
+}
+
+async function serve(project: string, home: string) {
+  const serverPort = await port()
+  const password = "soft-factory-test-password"
+  const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`
+  let logs = ""
+  const child = spawn(bin, ["serve", "--hostname", "127.0.0.1", "--port", String(serverPort)], {
+    cwd: project,
+    env: {
+      ...process.env,
+      HOME: home,
+      XDG_CONFIG_HOME: path.join(home, ".config"),
+      XDG_DATA_HOME: path.join(home, ".local", "share"),
+      OPENCODE_SERVER_PASSWORD: password,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  for (const stream of [child.stdout, child.stderr]) {
+    stream?.on("data", (chunk: Buffer) => {
+      logs = `${logs}${chunk.toString()}`.slice(-8_000)
+    })
+  }
+  const baseURL = `http://127.0.0.1:${serverPort}`
+  const stop = async () => {
+    if (child.exitCode !== null) return
+    child.kill("SIGTERM")
+    await Promise.race([once(child, "exit"), wait(3_000)])
+    if (child.exitCode === null) child.kill("SIGKILL")
+  }
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (child.exitCode !== null) throw new Error(`OpenCode exited before startup: ${logs}`)
+    try {
+      const response = await fetch(`${baseURL}/global/health`, { headers: { authorization } })
+      if (response.ok) return { baseURL, authorization, stop, logs: () => logs }
+    } catch {
+      // The listener is not ready yet.
+    }
+    await wait(250)
+  }
+  await stop()
+  throw new Error(`OpenCode did not become ready: ${logs}`)
+}
+
+async function onceProject(providerPort: number, prefix: string) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), prefix))
+  const project = path.join(directory, "project")
+  const home = path.join(directory, "home")
+  await fs.mkdir(project)
+  await fs.mkdir(home, { recursive: true })
+  await fs.writeFile(
+    path.join(project, "opencode.jsonc"),
+    JSON.stringify(
+      {
+        plugins: [repo],
+        providers: {
+          local: {
+            name: "Local test provider",
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: { baseURL: `http://127.0.0.1:${providerPort}/v1`, apiKey: "test" },
+            models: { alpha: { name: "Alpha", capabilities: { tools: true, input: ["text"], output: ["text"] } } },
+          },
+        },
+        agents: { alpha: { description: "Alpha", mode: "primary", model: "local/alpha" } },
+      },
+      null,
+      2,
+    ),
+  )
+  return { directory, project, home }
+}
+
+describe.skipIf(!enabled)("OpenCode model inference integration", () => {
+  it.each(["accepted", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
+    const pinDenied = scenario === "terminal-plan-pin-denied"
+    const terminal = scenario === "terminal-plan" || pinDenied
+    const actDenied = scenario === "act-write-denied"
+    const legacy = scenario === "legacy-act"
+    const cannotFinish = scenario === "incomplete-do" || actDenied || legacy
+    const outcome = terminal ? "goal-unmeasurable" : cannotFinish ? "incomplete" : "accepted"
+    const plan = terminal ?
+      'Goal cannot be measured under the available means.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"goal-unmeasurable"}' :
+      '**Form:** cycle\n**Specialized skill:** none\nAC-1: return the value.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"ready"}'
+    const turns: string[] = []
+    let project = ""
+    let status = ""
+    let evidence = ""
+    let reference = ""
+    let candidate = ""
+    let retrospective = ""
+    let completedPlan = plan
+    const evidenceRequest = "Re-gather the numeric evidence for AC-1 on the frozen result."
+    const pinTool = "softfactory_pin_terminal_report"
+    const retrospectiveReport = "Retrospective complete."
+    const retrospectiveRef = () => {
+      const digest = createHash("sha256").update(retrospectiveReport).digest("hex")
+      return { path: `${evidence}/report-${digest}.md`, sha256: digest }
+    }
+    const preparedAct = legacy ? "" : ',"actReady":true'
+    const pin = async (kind: string, text: string) => {
+      const sha256 = createHash("sha256").update(text).digest("hex")
+      const file = `${evidence}/${kind}-${sha256}.md`
+      await fs.mkdir(path.join(project, evidence), { recursive: true })
+      await fs.writeFile(path.join(project, file), text)
+      return JSON.stringify({ path: file, sha256 })
+    }
+    const record = async (state: string) => {
+      await fs.mkdir(path.dirname(path.join(project, status)), { recursive: true })
+      await fs.writeFile(path.join(project, status), [
+        "## Current state", `- cycle: \`N=1\` · revision: \`r=1\` · attempt: \`n=${terminal ? 0 : 1}\``,
+        state, "## Original task", "Compute the value",
+        "## PLAN record", reference, "## Approval record", "not applicable: autonomous mode",
+        "## DO result", cannotFinish ? "Result incomplete." : "Candidate evidence.",
+        "## CHECK record", terminal || cannotFinish ? "not run" : "Verdict: accepted. AC-1 met.",
+        "## ACT record", "", "Exact outcome and evidence from the preceding phase.", "",
+        "## Lessons learned", "", terminal ? "pending: retrospective not yet conducted" :
+          "`pending: retrospective not yet conducted`", "",
+        "## Revision history", "none", "## Defect history", "none", "## Changed files", "none",
+        "## Git state", "not committed", "## Progress log", "Existing history.", "",
+      ].join("\n"))
+    }
+    const recordOpenAct = () => record(`- phase: \`ACT\` · record: \`open\` · outcome: \`${outcome}\``)
+    const provider = createServer(async (request, response) => {
+      try {
+        const parsed = await body(request)
+        const messages = parsed.messages ?? []
+        const user = messages.map((message) => message.role).lastIndexOf("user")
+        const brief = messages[user]?.content
+        const hasPinTool = parsed.tools?.some((tool) => (tool.function?.name ?? tool.name) === pinTool) ?? false
+        const pinPlan = brief?.includes("Record only the original PLAN's terminal resolution")
+        expect(hasPinTool).toBe(Boolean(pinPlan))
+        const toolResult = messages.slice(user + 1).find((message) => message.role === "tool")
+        if (pinPlan && !toolResult) {
+          turns.push("pin-terminal-plan")
+          return respond(parsed, response, "", { name: pinTool, args: {} })
+        }
+        let text = "Auxiliary response"
+        if (brief?.includes("PDCA fresh entry;")) {
+          turns.push("plan")
+          text = scenario === "accepted" ? 'Need a fact.\nSOFT-FACTORY {"state":"needs-facts","question":"Where is the supplied value recorded?"}' : plan
+        } else if (brief?.includes("Read-only fact gather requested by pdca-planner")) {
+          turns.push("scout")
+          expect(brief).toContain("Where is the supplied value recorded?")
+          text = "The value is in source.txt:1."
+        } else if (brief?.includes("Continue the same pending PLAN")) {
+          turns.push("finish-plan")
+          expect(brief).toContain("The value is in source.txt:1.")
+          text = plan
+        } else if (brief?.includes("Clarify the same pending PLAN")) {
+          turns.push("clarify")
+          expect(brief).toContain("The measurement unit is missing.")
+          completedPlan = plan.replace("return the value.", "return the value in meters.")
+          text = completedPlan
+        } else if (brief?.includes("Record only the original PLAN's terminal resolution")) {
+          expect(brief).toContain("zero consumed attempts")
+          status = /^status_path: (.+)$/mu.exec(brief)![1]!
+          evidence = /^evidence_root: (.+)$/mu.exec(brief)![1]!
+          const digest = createHash("sha256").update(plan).digest("hex")
+          const pinned = `${evidence}/report-${digest}.md`
+          if (pinDenied) {
+            turns.push("pin-denied")
+            expect(toolResult?.content).toMatch(/denied|rule/u)
+            await expect(fs.readFile(path.join(project, pinned), "utf8")).rejects.toMatchObject({ code: "ENOENT" })
+            return respond(parsed, response, "The PLAN pin was denied.")
+          }
+          turns.push("record-terminal-plan")
+          reference = JSON.stringify({ path: pinned, sha256: digest })
+          expect(toolResult?.content).toContain(reference)
+          expect(await fs.readFile(path.join(project, pinned), "utf8")).toBe(plan)
+          await recordOpenAct()
+          retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
+          text = `PLAN outcome recorded.\nSOFT-FACTORY {"plan":${reference},"packet":${retrospective}${preparedAct}}`
+        } else if (brief?.includes("PLAN recording only.")) {
+          if (!cannotFinish && !turns.includes("clarify")) {
+            turns.push("withheld")
+            text = 'The measurement unit is missing.\nSOFT-FACTORY {"state":"clarify-plan","missing":"measurement unit"}'
+          } else {
+            turns.push("record")
+            status = /^status_path: (.+)$/mu.exec(brief)![1]!
+            evidence = /^evidence_root: (.+)$/mu.exec(brief)![1]!
+            reference = await pin("report", completedPlan)
+            await record("- phase: `PLAN` · record: `open` · outcome: `pending`")
+            text = `PLAN recorded.\nSOFT-FACTORY {"state":"ready","plan":${reference}}`
+          }
+        } else if (brief?.includes("Carry out DO under the frozen contract.")) {
+          turns.push("do")
+          if (cannotFinish) {
+            text = 'Cannot finish under the frozen contract: prerequisite unavailable.\nSOFT-FACTORY {"outcome":"cannot-finish"}'
+          } else {
+            candidate = await pin("check", "mode: candidate\n<!-- end CHECK handoff -->\n")
+            text = `Candidate complete.\nSOFT-FACTORY {"packet":${candidate}}`
+          }
+        } else if (brief?.includes("Exact DO → ACT source:")) {
+          turns.push("record-incomplete-do")
+          expect(brief).toContain("CHECK did not run")
+          retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
+          await recordOpenAct()
+          text = `DO outcome recorded.\nSOFT-FACTORY {"packet":${retrospective}${preparedAct}}`
+        } else if (brief === candidate && candidate) {
+          turns.push("check")
+          text = turns.includes("gather-check-evidence") ? "Verdict: accepted. AC-1 met." : evidenceRequest
+        } else if (brief?.includes("Original CHECK source:")) {
+          turns.push("record-check")
+          if (turns.includes("gather-check-evidence")) {
+            retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
+            await recordOpenAct()
+            text = `CHECK recorded.\nSOFT-FACTORY {"verdict":"accepted","packet":${retrospective}${preparedAct}}`
+          } else {
+            const requested = await pin("report", evidenceRequest)
+            text = `CHECK request recorded.\nSOFT-FACTORY {"route":"regather","check":${requested},"criteria":["AC-1"],"scout":false}`
+          }
+        } else if (brief?.includes("CHECK evidence re-gather only.")) {
+          turns.push("gather-check-evidence")
+          expect(brief).toContain("Preserve the frozen product, tests and identity")
+          candidate = await pin("check", "mode: candidate\nObserved evidence for AC-1\n<!-- end CHECK handoff -->\n")
+          text = `Evidence gathered.\nSOFT-FACTORY {"packet":${candidate}}`
+        } else if (brief === retrospective && retrospective) {
+          turns.push("retrospective")
+          text = retrospectiveReport
+        } else if (brief?.includes("Exact retrospective source:")) {
+          expect(legacy).toBe(true)
+          turns.push("act")
+          await record(`- phase: ACT · record: completed · outcome: ${outcome}`)
+          text = 'ACT closed.\nSOFT-FACTORY {"state":"completed"}'
+        }
+        respond(parsed, response, text)
+      } catch (error) {
+        response.writeHead(500).end(String(error))
+      }
+    })
+    const fixture = await onceProject(await listen(provider), "soft-factory-bounded-")
+    project = fixture.project
+    const configPath = path.join(project, "opencode.jsonc")
+    const config = JSON.parse(await fs.readFile(configPath, "utf8"))
+    const roles = ["pdca-planner", "pdca-executor", "pdca-check"]
+    if (scenario === "accepted") roles.push("pdca-scout")
+    for (const role of roles) {
+      config.agents[role] = {
+        description: role, mode: "subagent", ...(role === "pdca-scout" ? {} : { model: "local/alpha" }),
+        permissions: [
+          { action: "*", resource: "*", effect: "deny" },
+          ...(role === "pdca-executor" ? [
+            ...(terminal ? [{ action: pinTool, resource: "*", effect: "allow" }] : []),
+            { action: "edit", resource: "*.pdca/sf-*/rv1/report-*.md", effect: pinDenied ? "deny" : "allow" },
+            { action: "edit", resource: "*.pdca/status/sf-*.md", effect: actDenied ? "deny" : "allow" },
+          ] : []),
+        ],
+      }
+    }
+    config.agents["pdca-orchestrator"] = { description: "Configured driver model", mode: "subagent", model: "local/alpha" }
+    config.permissions = [
+      { action: "skill", resource: "pdca", effect: "allow" },
+      ...roles.map((role) => ({ action: "subagent", resource: role, effect: "allow" })),
+    ]
+    await fs.writeFile(configPath, JSON.stringify(config))
+    const skill = path.join(project, ".opencode/skills/pdca")
+    await fs.mkdir(skill, { recursive: true })
+    await fs.writeFile(path.join(skill, "SKILL.md"), "---\nname: pdca\ndescription: Fixture\n---\nDrive a single cycle.\n")
+    const server = await serve(project, fixture.home)
+    try {
+      const api = async (endpoint: string, input?: unknown) => {
+        const response = await fetch(`${server.baseURL}/api/session${endpoint}`, {
+          ...(input === undefined ? {} : { method: "POST", body: JSON.stringify(input) }),
+          headers: { authorization: server.authorization, "content-type": "application/json", "x-opencode-directory": project },
+        })
+        const text = await response.text()
+        if (!response.ok) throw new Error(`${response.status}: ${text}`)
+        const result = text ? JSON.parse(text) : undefined
+        return result?.data ?? result
+      }
+      await waitForSoftFactory(server.baseURL, server.authorization, project)
+      const chat = await api("", { title: "Origin", location: { directory: project } })
+      const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
+      const completed = pinDenied ? "Blocked: terminal PLAN handoff was not recorded" : actDenied ? "Blocked:" :
+        terminal ? "PLAN → ACT completed: goal cannot be measured under the available means." :
+        cannotFinish ? "DO → ACT completed without acceptance." : "Accepted status:"
+      const closureNotices = async (count: number) => {
+        let inbox: Array<{ payload?: { text?: string } }> = []
+        for (let attempt = 0; attempt < 100; attempt++) {
+          inbox = await api(`/${chat.id}/inbox`)
+          const matching = inbox.filter((item) => item.payload?.text?.includes(completed))
+          if (matching.length === count) return matching
+          if (inbox.some((item) => item.payload?.text?.includes("Blocked:") &&
+              !item.payload.text.includes(completed))) break
+          await wait(150)
+        }
+        throw new Error(JSON.stringify({ inbox, turns, logs: server.logs() }))
+      }
+      await command("Compute the value")
+      const [done] = await closureNotices(1)
+      let finalStatus: string | undefined
+      if (pinDenied) await expect(fs.stat(path.join(project, status))).rejects.toMatchObject({ code: "ENOENT" })
+      else {
+        finalStatus = await fs.readFile(path.join(project, status), "utf8")
+        if (actDenied) {
+          expect(done?.payload?.text).toMatch(/denied|rule/u)
+          expect(finalStatus).toContain("record: `open`")
+          await expect(fs.stat(path.join(project, retrospectiveRef().path))).rejects.toMatchObject({ code: "ENOENT" })
+        } else {
+          expect(done?.payload?.text).toContain(status)
+          if (!legacy) {
+            expect(finalStatus).toContain(`record: \`completed\` · outcome: \`${outcome}\``)
+            expect(finalStatus).toContain("Exact outcome and evidence from the preceding phase.")
+            expect(finalStatus).toContain(`## Lessons learned\n\n${JSON.stringify(retrospectiveRef())}`)
+            expect(finalStatus).toContain("Existing history.\n")
+            expect(await fs.readFile(path.join(project, retrospectiveRef().path), "utf8")).toBe(retrospectiveReport)
+          }
+        }
+      }
+      expect(turns).toEqual(pinDenied ? ["plan", "pin-terminal-plan", "pin-denied"] :
+        terminal ? ["plan", "pin-terminal-plan", "record-terminal-plan", "retrospective"] : [
+        "plan", ...(cannotFinish ? [] : ["scout", "finish-plan", "withheld", "clarify"]), "record", "do",
+        ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
+        "retrospective", ...(legacy ? ["act"] : []),
+      ])
+      const firstTurns = [...turns]
+      const children = await api(`?parentID=${chat.id}`)
+      expect(children.map((item: { agent: string }) => item.agent).sort()).toEqual(roles.filter((role) => !pinDenied || role !== "pdca-check").sort())
+      const id = /run_[a-z0-9_]+/u.exec(done!.payload!.text!)![0]
+      await command(`--resume ${id}`)
+      await closureNotices(2)
+      expect(turns).toEqual(firstTurns)
+      if (finalStatus) expect(await fs.readFile(path.join(project, status), "utf8")).toBe(finalStatus)
+    } finally {
+      await server.stop()
+      await new Promise<void>((resolve) => provider.close(() => resolve()))
+      await fs.rm(fixture.directory, { recursive: true, force: true })
+    }
+  }, 90_000)
+
+  it("runs one incremental measurement step and applies a preset STOP after separate whole-goal CHECK", async () => {
+    const plan = 'Campaign entry and measurement contract.\nSOFT-FACTORY {"form":"incremental","first":{"overlay":"none","kind":"current-state"}}'
+    const turns: string[] = []
+    const briefs = new Map<string, string>()
+    let project = "", campaign = "", evidence = "", stepPlan = ""
+    let finalized = false
+    const save = async (file: string, text: string) => {
+      await fs.mkdir(path.dirname(path.join(project, file)), { recursive: true })
+      await fs.writeFile(path.join(project, file), text)
+      return { path: file, sha256: createHash("sha256").update(text).digest("hex") }
+    }
+    const pin = async (root: string, kind: string, text: string) =>
+      save(`${root}/${kind}-${createHash("sha256").update(text).digest("hex")}.md`, text)
+    const packet = async (root: string, key: string) => {
+      const pinned = await pin(root, "check", key)
+      briefs.set(JSON.stringify(pinned), key)
+      return pinned
+    }
+    const stepStatus = (phase: string, state: string, outcome: string) => save(campaign, [
+      `Status: ${finalized ? "met" : "running"}`, "## Step records", "### Step 1", "#### Current state",
+      `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
+      "#### PLAN record", stepPlan, "#### Approval record", "not applicable: autonomous",
+    ].join("\n"))
+    const provider = createServer(async (request, response) => {
+      try {
+        const parsed = await body(request)
+        const brief = parsed.messages?.filter((message) => message.role === "user").at(-1)?.content ?? ""
+        const field = (name: string) => new RegExp(`^${name}: ([^\\n]+)$`, "mu").exec(brief)?.[1] ?? ""
+        const reply = (key: string, text: string | object) => {
+          turns.push(key)
+           respond(parsed, response, typeof text === "string" ? text : `SOFT-FACTORY ${JSON.stringify(text)}`)
+        }
+        if (brief.includes("PDCA fresh entry;")) return reply("entry", plan)
+        if (brief.includes("Preparation only. Pin and adopt")) {
+          campaign = field("campaign_status_path")
+          evidence = field("campaign_evidence_root")
+          const charter = /first charter at (.+?), with/u.exec(brief)![1]!
+          return reply("prepare", { preparation: await save(charter, "Immutable charter") })
+        }
+        if (brief.includes("step_kind: current-state")) {
+          const frozen = await pin(field("step_evidence_root"), "report", plan)
+          stepPlan = JSON.stringify(frozen)
+          await stepStatus("PLAN", "open", "pending")
+          return reply("open-step", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
+        }
+        if (brief.includes("Carry out DO under the frozen contract.")) {
+          expect(brief).toContain("This step measures only; no product changes.")
+          return reply("measure", { packet: await packet(field("evidence_root"), "check-measurement") })
+        }
+        if (brief.includes("Original CHECK source:")) {
+          return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro") })
+        }
+        if (brief.includes("Exact retrospective source:")) {
+          await stepStatus("ACT", "completed", "accepted")
+          return reply("step-act", { state: "completed" })
+        }
+        if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
+        if (brief.includes("Choose the boundary and its full next brief")) {
+          return reply("boundary", { route: "final-check", onPass: "met" })
+        }
+        if (brief.includes("Exact authorized whole-goal CHECK brief")) return reply("final-packet", { packet: await packet(evidence, "check-goal") })
+        if (brief.includes("Pin and record the exact whole-goal CHECK")) {
+          if (!turns.includes("check-goal-recheck")) {
+            return reply("record-evidence-request", {
+              route: "regather", criteria: ["GOAL-1"], scout: false,
+              check: await pin(evidence, "report", "Missing whole-goal evidence for GOAL-1."),
+            })
+          }
+          return reply("record-final", { verdict: "accepted" })
+        }
+        if (brief.includes("CHECK evidence re-gather only.")) {
+          expect(brief).toContain("Do not change the revision, attempt, or defect history.")
+          return reply("gather-goal-evidence", { packet: await packet(evidence, "check-goal-recheck") })
+        }
+        if (brief.includes("Finalize campaign outcome met")) return reply("prepare-act", { packet: await packet(evidence, "campaign-retro") })
+        if (brief.includes("Exact campaign retrospective")) {
+          finalized = true
+          await stepStatus("ACT", "completed", "accepted")
+          return reply("campaign-act", { state: "completed" })
+        }
+        const check = briefs.get(brief)
+        if (check === "check-goal") return reply(check, "Missing whole-goal evidence for GOAL-1.")
+        if (check) return reply(check, "Independent review report.")
+        throw new Error(`Unexpected campaign brief: ${brief}`)
+      } catch (error) {
+        response.writeHead(500).end(String(error))
+      }
+    })
+    const fixture = await onceProject(await listen(provider), "soft-factory-incremental-")
+    project = fixture.project
+    const configPath = path.join(project, "opencode.jsonc")
+    const config = JSON.parse(await fs.readFile(configPath, "utf8"))
+    const roles = ["pdca-planner", "pdca-executor", "pdca-check", "pdca-scout"]
+    for (const role of roles) {
+      config.agents[role] = {
+        description: role, mode: "subagent", model: "local/alpha",
+        permissions: [{ action: "*", resource: "*", effect: "deny" }],
+      }
+    }
+    const skills = ["pdca", "pdca-incremental"]
+    config.permissions = [
+      ...skills.map((resource) => ({ action: "skill", resource, effect: "allow" })),
+      ...roles.map((resource) => ({ action: "subagent", resource, effect: "allow" })),
+    ]
+    await fs.writeFile(configPath, JSON.stringify(config))
+    for (const skill of skills) {
+      await save(`.opencode/skills/${skill}/SKILL.md`, `---\nname: ${skill}\ndescription: Fixture\n---\nTest the transport.\n`)
+    }
+    const server = await serve(project, fixture.home)
+    try {
+      const api = async (endpoint: string, input?: unknown) => {
+        const response = await fetch(`${server.baseURL}/api/session${endpoint}`, {
+          ...(input === undefined ? {} : { method: "POST", body: JSON.stringify(input) }),
+          headers: { authorization: server.authorization, "content-type": "application/json", "x-opencode-directory": project },
+        })
+        const text = await response.text()
+        if (!response.ok) throw new Error(`${response.status}: ${text}`)
+        const data = text ? JSON.parse(text) : undefined
+        return data?.data ?? data
+      }
+      await waitForSoftFactory(server.baseURL, server.authorization, project)
+      const chat = await api("", { title: "Campaign origin", location: { directory: project } })
+      const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
+      const completion = async (count: number) => {
+        for (let i = 0; i < 150; i++) {
+          const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string } }>
+          const messages = inbox.flatMap((item) => item.payload?.text ? [item.payload.text] : [])
+          const notices = messages.filter((text) => text.includes("Campaign ACT completed: met."))
+          if (notices.length === count) return notices.at(-1)!
+          const blocker = messages.find((text) => text.includes("Blocked:"))
+          if (blocker) throw new Error(`${blocker}\n${turns.join(", ")}\n${server.logs()}`)
+          await wait(150)
+        }
+        throw new Error(`Missing campaign outcome: ${turns.join(", ")}\n${server.logs()}`)
+      }
+      await command("Verify the campaign goal")
+      const done = await completion(1)
+      expect(turns).toEqual([
+        "entry", "prepare", "open-step", "measure", "check-measurement", "record-check", "step-retro", "step-act",
+        "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
+        "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",
+      ])
+      const firstTurns = [...turns]
+      await command(`--resume ${/run_[a-z0-9_]+/u.exec(done)![0]}`)
+      await completion(2)
+      expect(turns).toEqual(firstTurns)
+    } finally {
+      await server.stop()
+      await new Promise<void>((resolve) => provider.close(() => resolve()))
+      await fs.rm(fixture.directory, { recursive: true, force: true })
+    }
+  }, 90_000)
+
+  it("starts the native PDCA planner from /soft-factory without invoking the parent or Flowgraph reports", async () => {
+    const requests: ModelRequest[] = []
+    const provider = createServer(async (request, response) => {
+      try {
+        const parsed = await body(request)
+        requests.push(parsed)
+         respond(parsed, response, "**Форма:** `collection`")
+      } catch (error) {
+        response.writeHead(500).end(String(error))
+      }
+    })
+    const providerPort = await listen(provider)
+    const { directory, project, home } = await onceProject(providerPort, "soft-factory-pdca-command-")
+    const configPath = path.join(project, "opencode.jsonc")
+    const config = JSON.parse(await fs.readFile(configPath, "utf8"))
+    config.providers.local.models.parent = { ...config.providers.local.models.alpha, name: "Parent" }
+    config.model = "local/parent"
+    config.agents["pdca-planner"] = {
+      description: "PDCA planner", mode: "subagent", model: "local/alpha",
+      permissions: [{ action: "*", resource: "*", effect: "deny" }],
+    }
+    config.permissions = [
+      { action: "skill", resource: "pdca", effect: "allow" },
+      { action: "skill", resource: "pdca-collection", effect: "allow" },
+      { action: "subagent", resource: "pdca-planner", effect: "allow" },
+    ]
+    await fs.writeFile(configPath, JSON.stringify(config))
+    const skillDirectory = path.join(project, ".opencode/skills/pdca")
+    await fs.mkdir(path.join(skillDirectory, "references"), { recursive: true })
+    await fs.writeFile(path.join(skillDirectory, "SKILL.md"), "---\nname: pdca\ndescription: PDCA transport fixture\n---\nThe driver dispatches PLAN.\n")
+    await fs.writeFile(path.join(skillDirectory, "references/plan.md"), "# PLAN\nReturn the plan.\n")
+    const server = await serve(project, home)
+    try {
+      const api = async (endpoint: string, input?: unknown) => {
+        const response = await fetch(`${server.baseURL}/api/session${endpoint}`, {
+          ...(input === undefined ? {} : { method: "POST", body: JSON.stringify(input) }),
+          headers: {
+            authorization: server.authorization,
+            "content-type": "application/json",
+            "x-opencode-directory": project,
+          },
+        })
+        const text = await response.text()
+        if (!response.ok) throw new Error(`${response.status}: ${text}`)
+        const data = text ? JSON.parse(text) : undefined
+        return data?.data ?? data
+      }
+      await waitForSoftFactory(server.baseURL, server.authorization, project)
+      const chat = await api("", { title: "Origin", location: { directory: project }, model: { providerID: "local", id: "parent" } })
+      const task = "1. Первая задача.\n2. Вторая задача."
+      const eventType = "rpc.soft-factory.pdcaPlanFinished"
+      const events = await fetch(`${server.baseURL}/api/event?types=${eventType}`, {
+        headers: { authorization: server.authorization },
+        signal: AbortSignal.timeout(18_000),
+      })
+      expect(events.ok).toBe(true)
+      await api(`/${chat.id}/command`, { name: "soft-factory", text: task, delivery: "queue" })
+
+      let child: { id: string; parentID: string; agent: string; outcome?: string } | undefined
+      const deadline = Date.now() + 20_000
+      while (Date.now() < deadline) {
+        const children = await api(`?parentID=${chat.id}`)
+        if (children.length === 1) child = await api(`/${children[0].id}`)
+        if (child?.outcome === "succeeded") break
+        await wait(200)
+      }
+      expect(child, server.logs()).toMatchObject({ parentID: chat.id, agent: "pdca-planner", outcome: "succeeded" })
+      expect(child!.id).toMatch(/^ses_aut_softfactory_/u)
+      const plannerRequests = requests.filter((request) => request.messages?.some((message) =>
+        message.role === "user" && message.content?.includes("PDCA fresh entry")))
+      expect(plannerRequests).toHaveLength(1)
+      const brief = plannerRequests[0]!.messages!.find((message) => message.role === "user")!.content
+      expect(brief).toContain(`plan_reference_path: ${path.join(skillDirectory, "references/plan.md")}\n`)
+      expect(brief?.endsWith(task)).toBe(true)
+      expect(plannerRequests[0]!.tools?.some((tool) => (tool.function?.name ?? tool.name) === "flowgraph_report") ?? false).toBe(false)
+      const workerContext = await api(`/${child!.id}/context`) as Array<{ id: string; type: string }>
+      const report = workerContext.find((message) => message.type === "assistant")
+      expect(report).toBeDefined()
+      const blocker = JSON.stringify('OpenCode did not resolve the full "pdca-collection" skill').slice(1, -1)
+      let notices = ""
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const [transcript, inbox] = await Promise.all([api(`/${chat.id}/context`), api(`/${chat.id}/inbox`)])
+        notices = JSON.stringify({ transcript, inbox })
+        if (notices.includes(blocker)) break
+        await wait(100)
+      }
+      expect(notices).not.toContain("PLAN report:")
+      expect(notices, server.logs()).toContain(blocker)
+      expect(await api(`?parentID=${chat.id}`)).toHaveLength(1)
+      const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader()
+      try {
+        let received = ""
+        let firstEventEnd = -1
+        while (firstEventEnd < 0) {
+          const frame = await reader.read()
+          if (frame.done) break
+          received += frame.value
+          const eventStart = received.indexOf(eventType)
+          if (eventStart >= 0) firstEventEnd = received.indexOf("\n", eventStart)
+        }
+        const eventLine = received.split("\n").find((line) => line.startsWith("data:") &&
+          line.includes(eventType))
+        expect(eventLine, received).toBeDefined()
+        expect(JSON.parse(eventLine!.slice(5))).toMatchObject({
+          type: eventType,
+          data: { sessionID: chat.id, workerID: child!.id, reportID: report!.id },
+        })
+      } finally {
+        await reader.cancel()
+      }
+      expect(requests.some((request) => request.model === "parent")).toBe(false)
+
+      const denied = await api("", {
+        title: "No delegate", location: { directory: project },
+        model: { providerID: "local", id: "parent" },
+        permissions: [{ action: "subagent", resource: "pdca-planner", effect: "deny" }],
+      })
+      await api(`/${denied.id}/command`, { name: "soft-factory", text: task, delivery: "queue" })
+      expect(await api(`?parentID=${denied.id}`)).toEqual([])
+    } finally {
+      await server.stop()
+      await new Promise<void>((resolve) => provider.close(() => resolve()))
+      await fs.rm(directory, { recursive: true, force: true })
+    }
+  }, 90_000)
+
+  it.each(["accepted", "unrepresentable", "stopped"])("routes collection items through the PLAN barrier (%s)", async (scenario) => {
+    const unrepresentable = scenario === "unrepresentable"
+    const stopped = scenario === "stopped"
+    const task = "1. Existing result\n\n2. Add a program"
+    const cause = unrepresentable ? "goal-unmeasurable" : "already-established"
+    const entryPlan = "**Form:** collection"
+    const terminalPlan = `Terminal resolution.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"${cause}"}`
+    const readyPlan = 'Program contract.\nSOFT-FACTORY {"form":"cycle","overlay":"coder","state":"ready"}'
+    const turns: string[] = []
+    const checkBriefs = new Map<string, string>()
+    const rows = [
+      { state: "pending", plan: "pending", terminal: "execution", file: "-", rev: "-", group: "-" },
+      { state: "pending", plan: "pending", terminal: "execution", file: "-", rev: "-", group: "-" },
+    ]
+    let project = ""
+    let collection = ""
+    let group = ""
+    let collectionEnd = ""
+
+    const ref = (file: string, text: string) => ({ path: file, sha256: createHash("sha256").update(text).digest("hex") })
+    const write = async (file: string, text: string) => {
+      await fs.mkdir(path.dirname(path.join(project, file)), { recursive: true })
+      await fs.writeFile(path.join(project, file), text)
+      return ref(file, text)
+    }
+    const pin = (root: string, prefix: string, text: string) => write(`${root}/${prefix}-${ref("", text).sha256}.md`, text)
+    const record = () => write(collection, [
+      "## Items",
+      "| id | status | plan_state | terminal | status_path | plan_revision | group | attempts |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      ...rows.map((row, i) => `| t${i + 1} | ${row.state} | ${row.plan} | ${row.terminal} | ${row.file} | ${row.rev} | ${row.group} | 0 |`),
+      "", "## Groups", "| id | order | status |", "| --- | --- | --- |",
+      ...(group ? [`| g1 | t2 | ${group} |`] : []),
+      "", collectionEnd,
+    ].join("\n"))
+    const packet = async (root: string, label: string) => {
+      const fileRef = await pin(root, "check", label)
+      checkBriefs.set(JSON.stringify(fileRef), label)
+      return fileRef
+    }
+    const provider = createServer(async (request, response) => {
+      try {
+        const parsed = await body(request)
+        const brief = parsed.messages?.filter((message) => message.role === "user").at(-1)?.content ?? ""
+        const root = /^evidence_root: (.+)$/mu.exec(brief)?.[1] ?? ""
+        const file = /^status_path: (.+)$/mu.exec(brief)?.[1] ?? ""
+        const sources = [terminalPlan, readyPlan]
+        const index = file.endsWith("-t1-1.md") ? 0 : 1
+        const saved = ref("", sources[index]!)
+        const planRef = ref(`${root}/report-${saved.sha256}.md`, sources[index]!)
+        const saveCycle = (phase: string, state: string, outcome: string) => write(file, [
+          "## Current state", `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
+          "## Original task", "Task", "## PLAN record", JSON.stringify(planRef), "## Approval record",
+        ].join("\n"))
+        const reply = (turn: string, text: string | object) => {
+          turns.push(turn)
+           respond(parsed, response, typeof text === "string" ? text : `SOFT-FACTORY ${JSON.stringify(text)}`)
+        }
+        if (brief.includes("PDCA fresh entry;")) return reply("entry", entryPlan)
+        if (brief.includes("Initialize the collection status only.")) {
+          collection = /^collection status: (.+)$/mu.exec(brief)![1]!
+          return reply("open", { record: await record(), entry: await pin(root, "report", entryPlan) })
+        }
+        if (brief.includes("COLLECTION TASK PLAN for t1.")) return reply("t1-plan", terminalPlan)
+        if (brief.includes("COLLECTION TASK PLAN for t2.")) {
+          expect(brief).toContain("Define observable acceptance criteria without prescribing implementation or verification")
+          expect(brief).toContain(`collection_status_path: ${path.join(project, collection)}`)
+          return reply("t2-plan", unrepresentable ? readyPlan : { state: "needs-facts", question: "Locate the baseline." })
+        }
+        if (brief.includes("Read-only fact gather requested by pdca-planner")) {
+          return reply("t2-scout", "The original baseline is unavailable in the current worktree.")
+        }
+        if (brief.includes("The exact read-only report with fact pointers")) {
+          return reply("t2-pending", { state: "needs-facts", question: "Supply the original baseline reference." })
+        }
+        if (brief.includes("The caller supplied the following evidence for your exact pending request.")) {
+          expect(brief).toContain("Original baseline: archive tree.")
+          return reply("t2-resolved", readyPlan)
+        }
+        if (brief.includes("Record only the original PLAN's terminal resolution")) {
+          rows[0]!.file = file
+          await saveCycle("ACT", "open", cause)
+          return reply("t1-terminal", { plan: await pin(root, "report", terminalPlan), packet: await packet(root, "t1-retro") })
+        }
+        if (brief.includes("PLAN recording only.")) {
+          expect(brief).toContain("Soft Factory adds no baseline or verification gate")
+          rows[1]!.file = file
+          await saveCycle("PLAN", "open", "pending")
+          return reply("t2-record", {
+            state: "ready",
+            plan: await pin(root, "report", readyPlan),
+          })
+        }
+        if (brief.includes("Exact retrospective source:")) {
+          await saveCycle("ACT", "completed", index === 0 ? cause : stopped ? "incomplete" : "accepted")
+          return reply(`t${index + 1}-act`, { state: "completed" })
+        }
+        if (brief.includes("Record t1 as incomplete")) {
+          if (unrepresentable) return reply("t1-unprojectable", { state: "unprojectable" })
+          Object.assign(rows[0]!, { state: "incomplete", terminal: cause, rev: "r1" })
+          return reply("t1-project", { record: await record() })
+        }
+        if (brief.includes("Record t2 as pending")) {
+          Object.assign(rows[1]!, { plan: "ready", rev: "r1" })
+          return reply("t2-project", { record: await record() })
+        }
+        if (brief.includes("Collection clustering after the ALL PLAN barrier")) {
+          return reply("schedule", { groups: [["t2"]] })
+        }
+        if (brief.includes("Persist the completed ALL PLAN barrier")) {
+          rows[1]!.group = "g1"
+          group = "pending"
+          return reply("schedule-record", { record: await record() })
+        }
+        if (brief.includes("Apply the persisted schedule:")) {
+          rows[1]!.state = group = "in-progress"
+          return reply("t2-start", { record: await record() })
+        }
+        if (brief.includes("Carry out DO under the frozen contract.")) {
+          expect(brief).toContain("Load pdca-coder by exact skill ID")
+          return reply("t2-do", stopped ? { outcome: "cannot-finish" } : { packet: await packet(root, "t2-check") })
+        }
+        if (brief.includes("Exact DO → ACT source:")) {
+          return reply("t2-incomplete-do", { packet: await packet(root, "t2-retro") })
+        }
+        if (brief.includes("Original CHECK source:")) {
+          return reply("t2-record-check", { verdict: "accepted", packet: await packet(root, "t2-retro") })
+        }
+        if (brief.includes("Project t2 as done")) {
+          rows[1]!.state = group = "done"
+          return reply("t2-done", { record: await record() })
+        }
+        if (brief.includes("Project execution failure of t2")) {
+          rows[1]!.state = group = "incomplete"
+          return reply("t2-incomplete", { record: await record() })
+        }
+        if (brief.includes("COLLECTION integration evidence.")) {
+          expect(brief.includes("The sole group stopped.")).toBe(stopped)
+          return reply("integration-evidence", { record: await record(), packet: await packet(root, "integration-check") })
+        }
+        if (brief.includes("Pin the independent integration CHECK")) {
+          if (stopped && !turns.includes("integration-recheck")) {
+            return reply("integration-request", {
+              route: "regather", criteria: ["INT-1"], scout: false, record: await record(),
+              check: await pin(root, "report", "Missing integration evidence for INT-1."),
+            })
+          }
+          return reply("integration-record", { verdict: "accepted", record: await record(), packet: await packet(root, "integration-retro") })
+        }
+        if (brief.includes("CHECK evidence re-gather only.")) {
+          return reply("gather-integration-evidence", { packet: await packet(root, "integration-recheck") })
+        }
+        if (brief.includes("Finalize parent ACT.")) {
+          collectionEnd = "- integrated-tree CHECK: `pass`\n- completeness: `partial`"
+          return reply("collection-act", { record: await record() })
+        }
+        const check = checkBriefs.get(brief)
+        if (stopped && check === "integration-check") return reply(check, "Missing integration evidence for INT-1.")
+        if (check) return reply(check, "Accepted / retrospective complete.")
+        throw new Error(`Unexpected request: ${brief}`)
+      } catch (error) {
+        response.writeHead(500).end(String(error))
+      }
+    })
+    const fixture = await onceProject(await listen(provider), "soft-factory-collection-")
+    project = fixture.project
+    const configPath = path.join(project, "opencode.jsonc")
+    const config = JSON.parse(await fs.readFile(configPath, "utf8"))
+    const roles = ["pdca-planner", "pdca-executor", "pdca-check", ...(!unrepresentable ? ["pdca-scout"] : [])]
+    const skills = ["pdca", "pdca-collection", "pdca-coder"]
+    for (const role of roles) {
+      config.agents[role] = {
+        description: role, mode: "subagent", model: "local/alpha",
+        permissions: [{ action: "*", resource: "*", effect: "deny" }],
+      }
+    }
+    config.permissions = [
+      ...skills.map((resource) => ({ action: "skill", resource, effect: "allow" })),
+      ...roles.map((resource) => ({ action: "subagent", resource, effect: "allow" })),
+    ]
+    await fs.writeFile(configPath, JSON.stringify(config))
+    for (const skill of skills) {
+      const folder = path.join(project, ".opencode/skills", skill)
+      await fs.mkdir(folder, { recursive: true })
+      await fs.writeFile(path.join(folder, "SKILL.md"), `---\nname: ${skill}\ndescription: Fixture\n---\nTest the transport.\n`)
+    }
+    const server = await serve(project, fixture.home)
+    try {
+      const api = async (endpoint: string, input?: unknown) => {
+        const response = await fetch(`${server.baseURL}/api/session${endpoint}`, {
+          ...(input === undefined ? {} : { method: "POST", body: JSON.stringify(input) }),
+          headers: { authorization: server.authorization, "content-type": "application/json", "x-opencode-directory": project },
+        })
+        const text = await response.text()
+        if (!response.ok) throw new Error(`${response.status}: ${text}`)
+        const result = text ? JSON.parse(text) : undefined
+        return result?.data ?? result
+      }
+      await waitForSoftFactory(server.baseURL, server.authorization, project)
+      const chat = await api("", { title: "Origin", location: { directory: project } })
+      const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
+      const expected = unrepresentable ? `cannot represent terminal=${cause}` : "Integration accepted; collection partial."
+      const completion = async (count: number, expectedText = expected) => {
+        for (let attempt = 0; attempt < 140; attempt++) {
+          const inbox = await api(`/${chat.id}/inbox`)
+          const messages = inbox.map((item: { payload?: { text?: string } }) => item.payload?.text ?? "")
+          const matches = messages.filter((text: string) => text.includes(expectedText))
+          if (matches.length === count) return matches.at(-1) as string
+          const wrongBlocker = messages.find((text: string) => text.includes("Blocked:") &&
+            !text.includes(expectedText) && !text.includes("the requested facts did not resolve the pending PLAN"))
+          if (wrongBlocker) throw new Error(`${wrongBlocker}\n${turns.join(", ")}\n${server.logs()}`)
+          await wait(150)
+        }
+        throw new Error(`Missing collection completion notice: ${turns.join(", ")}\n${server.logs()}`)
+      }
+      await command(task)
+      if (!unrepresentable) {
+        const pending = await completion(1, "the requested facts did not resolve the pending PLAN")
+        const run = /run_[a-z0-9_]+/u.exec(pending)![0]
+        const report = /\/(msg_[a-zA-Z0-9]+)/u.exec(pending)![1]
+        expect(turns).not.toContain("schedule")
+        await command(`--resume ${run} --facts ${report}\nOriginal baseline: archive tree.`)
+      }
+      const done = await completion(1)
+      expect(turns).toEqual([
+        "entry", "open", "t1-plan", "t1-terminal", "t1-retro", "t1-act",
+        unrepresentable ? "t1-unprojectable" : "t1-project", "t2-plan",
+        ...(unrepresentable ? [] : ["t2-scout", "t2-pending", "t2-resolved"]),
+        "t2-record", "t2-project",
+        ...(unrepresentable ? [] : [
+          "schedule", "schedule-record", "t2-start", "t2-do",
+          ...(stopped ? ["t2-incomplete-do", "t2-retro", "t2-act", "t2-incomplete"] : [
+            "t2-check", "t2-record-check", "t2-retro", "t2-act", "t2-done",
+          ]),
+          "integration-evidence", "integration-check",
+          ...(stopped ? ["integration-request", "gather-integration-evidence", "integration-recheck"] : []),
+          "integration-record", "integration-retro", "collection-act",
+        ]),
+      ])
+      expect((await api(`?parentID=${chat.id}`)).map((item: { agent: string }) => item.agent).sort()).toEqual([...roles].sort())
+      const firstTurns = [...turns]
+      await command(`--resume ${/run_[a-z0-9_]+/u.exec(done)![0]}`)
+      await completion(2)
+      expect(turns).toEqual(firstTurns)
+    } finally {
+      await server.stop()
+      await new Promise<void>((resolve) => provider.close(() => resolve()))
+      await fs.rm(fixture.directory, { recursive: true, force: true })
+    }
+  }, 90_000)
+})

@@ -188,6 +188,7 @@ Plugins live under [`opencode/plugins/`](opencode/plugins/), one directory per p
 
 | Plugin | Description |
 | --- | --- |
+| [Soft Factory](opencode/plugins/soft-factory/README.md) | OpenCode V2 plugin that runs the installed PDCA roles through `/soft-factory` in the current chat. |
 | [`pdca-handoff`](opencode/plugins/pdca-handoff/README.md) | Optional OpenCode V2 adapter for autonomous PLAN → DO handoff, CHECK packets, phase-event recording, and background shell recovery. |
 | [`opencode-git-status`](opencode/plugins/git-status) [![npm](https://img.shields.io/npm/v/opencode-git-status)](https://www.npmjs.com/package/opencode-git-status) | Git working-tree status in the OpenCode CLI sidebar footer — path, branch, ahead/behind and only the non-zero `git status --porcelain=v2` counters (staged, modified, added, deleted, untracked, conflicts, stashes) on one line, refreshed on a timer and on filesystem, git and session events without ever blocking the terminal. |
 | [`opencode-git-status-v1`](opencode/plugins/git-status-v1) [![npm](https://img.shields.io/npm/v/opencode-git-status-v1)](https://www.npmjs.com/package/opencode-git-status-v1) | The same one-line git status for **OpenCode V1** (`tui.tsx` entry) — branch, ahead/behind and porcelain-v2 counters, updated while you work. |
@@ -203,3 +204,5 @@ package directory intact: the entry point uses JavaScript and Python files shipp
 ## License
 
 [MIT](LICENSE) © 2026 Alexey Shirshov
+
+Soft Factory retains its upstream [Apache 2.0 license](opencode/plugins/soft-factory/LICENSE).

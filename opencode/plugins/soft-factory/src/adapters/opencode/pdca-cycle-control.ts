@@ -1,0 +1,380 @@
+import { lstat, readFile, realpath } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { z } from "zod"
+import { sha256 } from "../../util/hash.js"
+import { pdcaPayload, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
+import { actPreparation, finalizePreparedAct, type PreparedPdcaAct } from "./pdca-act.js"
+import { finishPendingPlan } from "./pdca-plan.js"
+import { terminalReportPinTool, type TerminalReportPin } from "./pdca-report-pin.js"
+import { pdcaSource, type pdcaTurns, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
+
+const executor = "pdca-executor"
+const checker = "pdca-check"
+const packetReceipt = z.object({ packet: Ref }).strict()
+const actReady = z.literal(true).optional()
+const actPacketReceipt = packetReceipt.extend({ actReady })
+export const countersSchema = z.object({
+  N: z.number().int().positive(),
+  r: z.number().int().positive(),
+  n: z.number().int().min(1).max(3),
+  rv: z.number().int().positive(),
+}).strict()
+type Counters = z.infer<typeof countersSchema>
+type DoGuard = (state: Counters) => Promise<void>
+type RebindPlan = (revision: { plan: Ref; state: Counters; report: PdcaReport }) => Promise<void>
+type Attempt = { plan: Ref; state: Counters; finding?: Ref }
+
+export const regatherRoute = z.object({
+  route: z.literal("regather"),
+  check: Ref,
+  criteria: z.array(z.string().trim().min(1)).min(1),
+  scout: z.boolean(),
+}).strict()
+const checkRoute = z.discriminatedUnion("route", [
+  regatherRoute,
+  z.object({ route: z.literal("do"), check: Ref, state: countersSchema, defect: z.string().trim().min(1) }).strict(),
+  z.object({ route: z.literal("plan"), check: Ref }).strict(),
+  z.object({
+    route: z.literal("escalate"), check: Ref, state: countersSchema,
+    input: z.string().trim().min(1).max(20_000),
+  }).strict(),
+  z.object({ route: z.literal("stop"), check: Ref, packet: Ref, actReady }).strict(),
+  z.object({ route: z.literal("blocked"), check: Ref, reason: z.string().trim().min(1) }).strict(),
+])
+const accepted = z.object({ verdict: z.literal("accepted"), packet: Ref, actReady }).strict()
+const candidate = z.union([packetReceipt, z.object({ outcome: z.literal("cannot-finish") }).strict()])
+
+type CycleControl = {
+  input: PdcaDrive
+  invoke: ReturnType<typeof pdcaTurns>
+  root: string
+  statusPath: string
+  evidenceBase: string
+  plan: Ref
+  initial?: Counters
+  overlayInstructions: string
+  plannerInstructions: string
+  profile: string
+  requireStatus: (plan: Ref) => Promise<string>
+  assessRevision: (report: PdcaReport) => { terminal?: string; outcome?: string }
+  collection: boolean
+  rebindPlan?: RebindPlan
+  onAccepted?: (check: PdcaReport) => void
+}
+
+export async function regatherPdcaEvidence(options: {
+  invoke: CycleControl["invoke"]
+  root: string
+  evidence: string
+  profile: string
+  checked: PdcaReport
+  request: z.infer<typeof regatherRoute>
+  packet: Ref
+  allowance: Set<string>
+  suffix: string
+}): Promise<Ref> {
+  const { invoke, root, evidence, profile, checked, request, packet, allowance, suffix } = options
+  requirePdcaRef(request.check, `${evidence}/report-${request.check.sha256}.md`)
+  if (request.check.sha256 !== sha256(checked.text)) throw new Error("re-gather request did not reference the exact original CHECK")
+  if (request.criteria.some((id) => allowance.has(id))) {
+    throw new Error("CHECK requested evidence after that criterion's allowance was spent")
+  }
+  request.criteria.forEach((id) => allowance.add(id))
+  const observation = request.scout ? await invoke("pdca-scout", `check-observe${suffix}`, [
+    `Workspace: ${root}\nExact pinned CHECK request: ${JSON.stringify(request.check)}.`,
+    "Gather only the requested read-only facts on the same frozen candidate. Return facts and exact evidence pointers. Do not edit, run proving commands or judge.",
+  ].join("\n")) : undefined
+  const gathered = await invoke(executor, `check-gather${suffix}`, [
+    profile,
+    `CHECK evidence re-gather only. Exact frozen request: ${JSON.stringify(request.check)}. Candidate CHECK packet: ${JSON.stringify(packet)}.`,
+    ...(observation ? [`Exact observation report: ${pdcaSource(observation)}.`] : []),
+    "Execute only the proving action explicitly requested by CHECK, if any. Preserve the frozen product, tests and identity. Do not change the revision, attempt, or defect history. Record evidence and diagnostics from the request in the existing CHECK.",
+    "Package a fresh candidate CHECK handoff for the same candidate with the evidence or actual resource failure. Include the complete CHECK contract and applicable PLAN-selected sections. The checker decides on the result.",
+    'After recording and packaging, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+  ].join("\n"))
+  return receipt(gathered.text, packetReceipt).packet
+}
+
+export async function closePdcaAct(options: {
+  invoke: CycleControl["invoke"]
+  profile: string
+  plan: Ref
+  packet: Ref
+  evidence: string
+  turn: string
+  source: string
+  accepted: boolean
+  requireStatus: CycleControl["requireStatus"]
+  pin?: { invoke: TerminalReportPin; input: Pick<PdcaDrive, "sessionID" | "runID" | "signal"> }
+  prepared?: PreparedPdcaAct
+}) {
+  const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared } = options
+  requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
+  if (prepared) {
+    await Promise.all([
+      verifyPdcaArtifact(prepared.root, packet, packet.path),
+      verifyPdcaArtifact(prepared.root, plan, `${evidence}/report-${plan.sha256}.md`),
+    ])
+  }
+  const lessons = await invoke(checker, "retrospective", JSON.stringify(packet))
+  if (prepared) {
+    await finalizePreparedAct(prepared, evidence, plan, lessons)
+    return
+  }
+  const pinSource = `First call ${terminalReportPinTool} with no arguments to pin the completed retrospective for this ACT.`
+  const brief = [
+    profile,
+    `Exact retrospective source: ${pdcaSource(lessons)}. ${source}`,
+    ...(pin ? [pinSource, "Use the verified {path, sha256} from the tool. There is no need to export a session."] : []),
+    "Load pdca and read references/act.md. Pin the retrospective and record it in Lessons learned before finalizing ACT.",
+    "Preserve the originating outcome. Do not reinterpret it, edit product files, run verification or commit.",
+    'After recording the completed ACT, return: SOFT-FACTORY {"state":"completed"}',
+  ].join("\n")
+  const close = (key: string, text: string) => {
+    const dispatch = () => invoke(executor, key, text)
+    return pin ? pin.invoke({ ...pin.input, source: lessons, role: checker }, key, dispatch) : dispatch()
+  }
+  let closure = await close(turn, brief)
+  if (pin && pdcaPayload(closure.text) === undefined && !closure.brief.includes(pinSource)) {
+    closure = await close(`${turn}:pin`, [
+      `Recover the pending ACT write. Prior executor report: ${pdcaSource(closure)}.`,
+      "Reuse any verified existing report or completed ACT record. Don't repeat the retrospective.",
+      brief,
+    ].join("\n"))
+  }
+  receipt(closure.text, z.object({ state: z.literal("completed") }).strict())
+  const state = await requireStatus(plan)
+  const closed = /^- phase: (?:`ACT`|ACT) · record: (?:`completed`|completed) · outcome: (?:`([^`\r\n]+)`|([^`\r\n]+))/mu.exec(state)
+  const outcome = (closed?.[1] ?? closed?.[2])?.trim()
+  const isAccepted = outcome !== undefined && ["accepted", "done", "PASS"].includes(outcome)
+  if (!outcome || /^pending(?:\b|$)/u.test(outcome) || isAccepted !== accepted) {
+    throw new Error("the ACT receipt is not backed by the originating outcome in completed status")
+  }
+}
+
+export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): Promise<"accepted" | "incomplete"> {
+  const { invoke, root, statusPath, input, requireStatus, overlayInstructions, evidenceBase } = work
+  const { notify } = input
+  let attempt: Attempt = { plan: work.plan, state: work.initial ?? { N: 1, r: 1, n: 1, rv: 1 } }
+  const evidence = () => `${evidenceBase}/rv${attempt.state.rv}`
+  const profile = () => [
+    work.profile,
+    `status_path: ${statusPath}\nevidence_root: ${evidence()}`,
+    `Recorded counters: N=${attempt.state.N}, r=${attempt.state.r}, n=${attempt.state.n}/3. Preserve the existing history.`,
+  ].join("\n")
+  const turn = () => attempt.state.r === 1 && attempt.state.n === 1 ? "" : `:r${attempt.state.r}:n${attempt.state.n}`
+  const corrections = new Set<string>()
+  const evidenceAllowance = new Map<number, Set<string>>()
+
+  async function finish(packet: Ref, name: string, source: string, from: "DO" | "CHECK" | "PLAN",
+    outcome: string, origin?: PdcaReport,
+  ) {
+    const isAccepted = outcome === "accepted"
+    await closePdcaAct({
+      ...work, profile: profile(), plan: attempt.plan, packet, evidence: evidence(),
+      turn: name, source, accepted: isAccepted,
+      prepared: origin && !work.collection ? { ...work, origin, outcome, counters: attempt.state } : undefined,
+    })
+    if (isAccepted) {
+      await notify(`PLAN → DO → CHECK → ACT completed. Accepted status: ${statusPath}.`)
+      return "accepted" as const
+    }
+    await notify(`${from} → ACT completed without acceptance. Status: ${statusPath}.`)
+    return "incomplete" as const
+  }
+
+  async function runDo() {
+    return invoke(executor, `do${turn()}`, [
+      profile(),
+      `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Follow the original task, criteria and scope by exact reference in ${statusPath}.`,
+      "Load the installed pdca skill. Carry out DO under the frozen contract. Preserve the original task, record DO and freeze the candidate.",
+      ...(attempt.finding ? [
+        `Exact CHECK finding: ${JSON.stringify(attempt.finding)}. Correct only the authorized implementation defect. Preserve the unchanged contract and record the actual attempt when you begin work.`,
+      ] : []),
+      overlayInstructions,
+      "For a complete candidate, write the ready CHECK brief and package it using the installed scripts/check_handoff.py candidate procedure. Include only the applicable overlay sections verbatim; give CHECK no installed file paths.",
+      'For a ready candidate, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+      'If DO cannot finish under the contract and you are returning DO → ACT, report cause, evidence and remaining requirements, then end with: SOFT-FACTORY {"outcome":"cannot-finish"}. A transport issue or pending verification is not this outcome.',
+    ].join("\n"), async () => {
+      const state = await requireStatus(attempt.plan)
+      const phase = attempt.finding ? "DO" : "PLAN"
+      if (!state.includes(`- phase: \`${phase}\` · record: \`open\` · outcome: \`pending\``)) {
+        throw new Error(`PDCA status has not recorded the authorized ${phase} boundary`)
+      }
+      if (turn() !== "") {
+        const { N, r, n } = attempt.state
+        if (!state.includes(`cycle: \`N=${N}\` · revision: \`r=${r}\``) ||
+            (!state.includes(`attempt: \`n=${n}\``) && !(attempt.finding && state.includes(`attempt: \`n=${n - 1}\``)))) {
+          throw new Error("the recorded cycle counters disagree with the DO handoff")
+        }
+      }
+      await beforeDo?.(attempt.state)
+    })
+  }
+
+  async function revise(finding: Ref, check: PdcaReport) {
+    const revisionKey = `${turn()}:${check.id}`
+    const revised = await invoke("pdca-planner", `revise-plan${revisionKey}`, [
+      `CHECK → PLAN. Same cycle, task, scope and selected overlay; do not classify again.`,
+      `plan_reference_path: ${join(dirname(input.pdcaPath), "references", "plan.md")}`,
+      `Exact CHECK report (${pdcaSource(check)}, pinned at ${JSON.stringify(finding)}):`,
+      check.text,
+      "Return the genuine revised result contract or the applicable terminal PLAN. Preserve user-supplied criteria and requirements verbatim. Record why the contract changes; leave counters to the executor.",
+      work.plannerInstructions,
+    ].join("\n"))
+    const resolved = await finishPendingPlan({ ...input, plan: revised }, `revise-plan${revisionKey}`)
+    const decision = work.assessRevision(resolved)
+    const written = await invoke(executor, `record-revision${revisionKey}`, [
+      profile(),
+      `Original CHECK finding: ${JSON.stringify(finding)}. Exact revised PLAN source: ${pdcaSource(resolved)}.`,
+      "Read pdca and references/act.md. Pin the exact report. Preserve original requirements, older PLAN refs, outgoing attempt and cross-revision defect history.",
+      ...(decision.terminal ? [
+        `The revised PLAN is terminal: ${decision.terminal}. Record PLAN → ACT without starting DO or a new candidate CHECK. Package the mandatory retrospective.`,
+        ...(!work.collection && decision.outcome ? [actPreparation(decision.outcome)] : []),
+      ] : [
+        "Record the genuine revised PLAN, ready at PLAN → DO. Update r, rv and n by the base rules. Do not start product work.",
+      ]),
+      'End with the exact PLAN reference and actual recorded counters: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"state":{"N":1,"r":2,"n":1,"rv":2}}. For a terminal PLAN include "packet" with the retrospective reference, retaining the current counters if there was no substantive result-contract change.',
+    ].join("\n"))
+    const next = receipt(written.text, z.object({ plan: Ref, state: countersSchema, packet: Ref.optional(), actReady }).strict())
+    const old = attempt.state
+    if (next.plan.sha256 !== sha256(resolved.text) || Boolean(next.packet) !== Boolean(decision.terminal)) {
+      throw new Error("revision receipt did not preserve the exact planner decision")
+    }
+    if (next.state.N !== old.N) throw new Error("revised PLAN changed the cycle number")
+    const stateUnchanged = next.state.r === old.r && next.state.rv === old.rv && next.state.n === old.n
+    const newRevision = next.state.r === old.r + 1 && next.state.rv >= old.rv && next.state.rv <= old.rv + 1 && next.state.n === 1
+    if (!newRevision && !(decision.terminal && stateUnchanged)) {
+      throw new Error("revised PLAN receipt changed identity or contradicted the recorded revision")
+    }
+    await requirePdcaDirectories(root, [`${evidenceBase}/rv${next.state.rv}`])
+    requirePdcaRef(next.plan, `${evidenceBase}/rv${next.state.rv}/report-${next.plan.sha256}.md`)
+    return {
+      ...next, report: resolved, frozen: decision.terminal && stateUnchanged ? attempt.plan : next.plan,
+      outcome: decision.outcome, origin: next.actReady ? written : undefined,
+    }
+  }
+
+  for (;;) {
+    const doReport = await runDo()
+    const result = receipt(doReport.text, candidate)
+    if ("outcome" in result) {
+      const closed = await invoke(executor, "record-incomplete-do", [
+        profile(),
+        `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Exact DO → ACT source: ${pdcaSource(doReport)}.`,
+        "Load pdca and read references/act.md. Pin the complete DO result and record DO → ACT (open) with the cause, evidence and residual requirements from DO. CHECK did not run. Add no attempt or goal credit.",
+        "Package the mandatory ACT retrospective from the actual phase reports using scripts/check_handoff.py retrospective.",
+        'After recording, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+        ...(!work.collection ? [actPreparation("incomplete")] : []),
+      ].join("\n"))
+      const result = receipt(closed.text, actPacketReceipt)
+      return finish(result.packet, "close-incomplete-act",
+        `Incomplete DO source: ${pdcaSource(doReport)}. No candidate CHECK ran; no PASS or goal credit.`,
+        "DO", "incomplete", result.actReady ? closed : undefined)
+    }
+
+    const regathered = evidenceAllowance.get(attempt.state.r) ?? new Set<string>()
+    evidenceAllowance.set(attempt.state.r, regathered)
+    let packet = result.packet
+    let suffix = turn()
+    let consulted: string | undefined
+    for (;;) {
+      requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
+      const check = await invoke(checker, `check${suffix}`, JSON.stringify(packet))
+      const recorded = await invoke(executor, `record-check${suffix}`, [
+        profile(),
+        `Original CHECK source: ${pdcaSource(check)}. DO source: ${pdcaSource(doReport)}. Frozen PLAN: ${JSON.stringify(attempt.plan)}.`,
+        ...(consulted ? [`Prior expert review for this candidate: ${consulted}. No new attempt has run since it.`] : []),
+        "Read pdca and references/act.md. Pin the original CHECK report. Record its actual disposition before further work, applying the base counter and recurrence rules. Do not rejudge, modify the product or synthesize an exit.",
+        'For CHECK acceptance, record CHECK→ACT (open), prepare the mandatory retrospective, and end with: SOFT-FACTORY {"verdict":"accepted","packet":{"path":"...","sha256":"..."}}',
+        ...(!work.collection ? [actPreparation("accepted")] : []),
+        'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"scout":false}',
+        'For authorized CHECK → DO: SOFT-FACTORY {"route":"do","check":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":2,"rv":1},"defect":"recorded stable key"}',
+        "For CHECK → DO record the authorized transition to open DO, pending, before dispatch. Return the authorized next attempt from the record. Never grant one if required expert review is outstanding or the revision is exhausted.",
+        'For a criteria defect routed by CHECK → PLAN: SOFT-FACTORY {"route":"plan","check":{"path":"...","sha256":"..."}}',
+        'For required expert review: SOFT-FACTORY {"route":"escalate","check":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":3,"rv":1},"input":"complete decision question and evidence, per escalate.md"}',
+        'For an authorized STOP already determined by CHECK with any required expert review, record CHECK → ACT (open), package the retrospective and end with: SOFT-FACTORY {"route":"stop","check":{"path":"...","sha256":"..."},"packet":{"path":"...","sha256":"..."}}',
+        ...(!work.collection ? [actPreparation("STOP")] : []),
+        'For a resource-blocked CHECK, retain its phase and counters: SOFT-FACTORY {"route":"blocked","check":{"path":"...","sha256":"..."},"reason":"..."}',
+        "Use the exact pinned CHECK source in check. Set scout only if CHECK requested outside observation. Do not replace missing evidence with a defect or an expert review.",
+      ].join("\n"))
+      const route = receipt(recorded.text, z.union([accepted, checkRoute]))
+      if ("verdict" in route) {
+        const outcome = await finish(route.packet, "close-act", `Source of the accepted CHECK verdict: ${pdcaSource(check)}.`,
+          "CHECK", "accepted", route.actReady ? recorded : undefined)
+        work.onAccepted?.(check)
+        return outcome
+      }
+      requirePdcaRef(route.check, `${evidence()}/report-${route.check.sha256}.md`)
+      if (route.check.sha256 !== sha256(check.text)) throw new Error("CHECK transition did not reference the exact original report")
+
+      if (route.route === "blocked") throw new Error(`CHECK remains open at ${statusPath}: ${route.reason}`)
+      if (route.route === "stop") {
+        if (!consulted) throw new Error("CHECK STOP has no preceding expert review for this candidate")
+        return finish(route.packet, "close-check-stop", `Exact terminal CHECK source: ${pdcaSource(check)}.`,
+          "CHECK", "STOP", route.actReady ? recorded : undefined)
+      }
+      if (route.route === "do") {
+        const current = attempt.state
+        if (route.state.N !== current.N || route.state.r !== current.r || route.state.rv !== current.rv || route.state.n !== current.n + 1 ||
+            (corrections.has(route.defect) && !consulted)) {
+          throw new Error("the authorized correction contradicted the attempt or required expert review")
+        }
+        corrections.add(route.defect)
+        attempt = { plan: attempt.plan, state: route.state, finding: route.check }
+        break
+      }
+      if (route.route === "plan") {
+        if (work.collection && !work.rebindPlan) throw new Error(`the item must rebind its collection schedule before revising PLAN; see ${statusPath}`)
+        const revision = await revise(route.check, check)
+        attempt = { plan: revision.frozen, state: revision.state }
+        if (revision.packet) {
+          return finish(revision.packet, "close-terminal-act", `Frozen terminal PLAN: ${JSON.stringify(revision.plan)}.`,
+            "PLAN", revision.outcome ?? "STOP", revision.origin)
+        }
+        await work.rebindPlan?.(revision)
+        break
+      }
+      if (route.route === "escalate") {
+        if (consulted || JSON.stringify(route.state) !== JSON.stringify(attempt.state)) {
+          throw new Error("the expert-review request repeated a consultation or changed the recorded counters")
+        }
+        suffix = `:expert:${check.id}`
+        const contract = await escalationProtocol(input.pdcaPath)
+        const expert = await invoke("pdca-escalate", `escalate${suffix}`, [
+          contract,
+          "## Scope and evidence from the originating CHECK",
+          profile(),
+          `Original task in ${statusPath}. Frozen PLAN: ${JSON.stringify(attempt.plan)}. Exact CHECK: ${JSON.stringify(route.check)}.`,
+          route.input,
+        ].join("\n\n"))
+        consulted = pdcaSource(expert)
+        const handed = await invoke(executor, `record-expert${suffix}`, [
+          profile(),
+          `Exact expert source: ${consulted}. Originating CHECK: ${pdcaSource(check)}. Candidate packet: ${JSON.stringify(packet)}.`,
+          "Pin and record the expert opinion without reinterpreting it. Package a CHECK handoff to the same checking role for the same candidate with the exact opinion and limits. Preserve counters, history and original contract.",
+          'After recording it, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+        ].join("\n"))
+        packet = receipt(handed.text, packetReceipt).packet
+        continue
+      }
+
+      suffix = `:evidence:${check.id}`
+      packet = await regatherPdcaEvidence({
+        invoke, root, evidence: evidence(), profile: profile(), checked: check,
+        request: route, packet, allowance: regathered, suffix,
+      })
+    }
+  }
+}
+
+async function escalationProtocol(pdcaPath: string): Promise<string> {
+  const path = join(await realpath(dirname(pdcaPath)), "references", "escalate.md")
+  const stat = await lstat(path)
+  if (!stat.isFile() || stat.size > 64 * 1024 || await realpath(path) !== path) {
+    throw new Error("cannot resolve the complete pdca escalation protocol")
+  }
+  const text = await readFile(path, "utf8")
+  if (!text.trim()) throw new Error("pdca escalation protocol is empty")
+  return text
+}
