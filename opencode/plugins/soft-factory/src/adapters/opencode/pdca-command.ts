@@ -12,6 +12,7 @@ import { registerTerminalReportPin } from "./pdca-report-pin.js"
 
 const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
+const maxTitleLength = 80
 const RESUME = /^--resume (run_[a-z0-9_]+)(?: --facts (msg_[a-zA-Z0-9]+)\r?\n([\s\S]+))?$/u
 
 export async function registerPdcaCommand(
@@ -82,6 +83,21 @@ export async function registerPdcaCommand(
           ].join("\n")
           await sendPdcaBrief(ctx, workerID, promptID, text)
           plan = { runID, workerID, promptID, pdcaPath: skill.path }
+          if (!parent.title?.trim()) {
+            try {
+              const chat = await ctx.session.get({ sessionID })
+              if (!chat.title?.trim()) {
+                const firstLine = prompt.text.trim().split(/\r?\n/u, 1)[0]!.trim().replace(/\s+/gu, " ")
+                const characters = Array.from(firstLine)
+                const title = characters.length > maxTitleLength
+                  ? characters.slice(0, maxTitleLength - 1).join("").trimEnd() + "…"
+                  : firstLine
+                await ctx.session.update({ sessionID, title })
+              }
+            } catch (error) {
+              console.warn(`soft-factory: naming ${sessionID}: ${errorMessage(error)}`)
+            }
+          }
         }
       } catch (error) {
         await notify(`Soft Factory could not start PLAN: ${errorMessage(error)}`)
@@ -124,7 +140,11 @@ export async function registerPdcaCommand(
         } else if (decision.form === "cycle") {
           const prepared = await preparePdcaCycle(input, decision)
           if (prepared.execute) await prepared.execute()
-          else await progress(`PLAN → ACT completed: ${terminalLabels[prepared.terminal]}. Status: ${prepared.statusPath}.`)
+          else await progress([
+            `PLAN → ACT completed: ${terminalLabels[prepared.terminal]}. DO was not started.`,
+            `PLAN report: \`${prepared.planRef.path}\`.`,
+            `Status: \`${prepared.statusPath}\`.`,
+          ].join("\n"))
         } else {
           await drivePdcaCampaign(input, decision)
         }

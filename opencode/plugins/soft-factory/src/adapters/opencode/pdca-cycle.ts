@@ -127,7 +127,7 @@ async function prepareCycle(input: PdcaDrive, decision: CycleDecision, itemID?: 
   await requirePdcaDirectories(root, [`.pdca/${taskID}`, evidenceRoot])
   const roleContext = `contract: pdca\nmode: autonomous\nform: cycle\nspecialized skill: ${decision.overlay}\n` +
     `pdca skill entry: ${pdcaPath}\nworkspace: ${root}\n` +
-    "The PDCA skill and linked references remain authoritative. No commit or push is authorized."
+    "The PDCA skill and linked references remain authoritative."
   const profile = `${roleContext}\nstatus_path: ${statusPath}\nevidence_root: ${evidenceRoot}\n` +
     `N=1, r=1, ${decision.state === "terminal" ? "no DO attempt has run" : "n=1"}. ` +
     "Do not reset existing history."

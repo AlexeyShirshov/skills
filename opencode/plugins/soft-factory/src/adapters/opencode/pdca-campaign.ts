@@ -48,7 +48,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
     `form: incremental; mode: autonomous; workspace: ${root}`,
     `campaign_status_path: ${status}\ncampaign_evidence_root: ${evidence}`,
     `base_pdca: ${pdcaPath}\nincremental_contract: ${incremental.path}`,
-    "Load both governing skills by exact IDs. The one canonical campaign status holds all step records; the executor writes it and preserves its shared log. No commit or push is authorized.",
+    "Load both governing skills by exact IDs. The one canonical campaign status holds all step records; the executor writes it and preserves its shared log.",
   ].join("\n")
 
   const preparation = await invoke(executor, "campaign:prepare", [

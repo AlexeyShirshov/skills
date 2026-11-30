@@ -127,7 +127,10 @@ export async function closePdcaAct(options: {
     `Exact retrospective source: ${pdcaSource(lessons)}. ${source}`,
     ...(pin ? [pinSource, "Use the verified {path, sha256} from the tool. There is no need to export a session."] : []),
     "Load pdca and read references/act.md. Pin the retrospective and record it in Lessons learned before finalizing ACT.",
-    "Preserve the originating outcome. Do not reinterpret it, edit product files, run verification or commit.",
+    "Preserve the originating outcome and frozen candidate. Do not edit product files or run verification.",
+    accepted
+      ? "Before returning completion, carry out any Git action assigned to this ACT by the governing skill and authorized by the original task or its recorded policy. Report its result or blocker."
+      : "This ACT does not commit or push.",
     'After recording the completed ACT, return: SOFT-FACTORY {"state":"completed"}',
   ].join("\n")
   const close = (key: string, text: string) => {
@@ -287,7 +290,10 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         ...(consulted ? [`Prior expert review for this candidate: ${consulted}. No new attempt has run since it.`] : []),
         "Read pdca and references/act.md. Pin the original CHECK report. Record its actual disposition before further work, applying the base counter and recurrence rules. Do not rejudge, modify the product or synthesize an exit.",
         'For CHECK acceptance, record CHECK→ACT (open), prepare the mandatory retrospective, and end with: SOFT-FACTORY {"verdict":"accepted","packet":{"path":"...","sha256":"..."}}',
-        ...(!work.collection ? [actPreparation("accepted")] : []),
+        ...(!work.collection ? [
+          actPreparation("accepted"),
+          "If the original task or its recorded policy assigns a pending Git action to accepted ACT under the governing skill, leave ACT open and omit actReady so the executor can finalize it after the retrospective.",
+        ] : []),
         'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"scout":false}',
         'For authorized CHECK → DO: SOFT-FACTORY {"route":"do","check":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":2,"rv":1},"defect":"recorded stable key"}',
         "For CHECK → DO record the authorized transition to open DO, pending, before dispatch. Return the authorized next attempt from the record. Never grant one if required expert review is outstanding or the revision is exhausted.",

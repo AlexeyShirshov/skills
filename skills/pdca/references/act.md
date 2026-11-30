@@ -350,6 +350,13 @@ handoff), refreshed only for paths the cycle knows it touched; with no baseline,
 record unknown attribution honestly instead of claiming untracked names. Work outside the task's own
 delta stays untouched and unclaimed.
 
+**Autocommit.** Treat `autocommit`, `автокомит`, or `автокоммит` in the original user request as
+explicit authorization to commit the accepted task's own changes in its authorized scope.
+Follow the selected form's commit policy, if any. For an ordinary cycle, do this in accepted ACT
+after independent CHECK; keep ACT with the executor if a commit is still due. Record the commit
+hash or the blocker in `## Git state`, and reuse a verified existing commit on recovery. A commit
+request does not authorize a push or add PDCA records to the commit scope.
+
 **Approval slots (normal mode only).** The slots exist only when a ready plan exists and an approval
 was actually requested; a `PLAN → ACT` outcome has no pending ref, since there is no DO to authorize.
 `Pending approval ref` (§Approval record) binds the stable task/`cycle_id`, cycle `N`, plan revision

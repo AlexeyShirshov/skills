@@ -173,11 +173,14 @@ async function onceProject(providerPort: number, prefix: string) {
 }
 
 describe.skipIf(!enabled)("OpenCode model inference integration", () => {
-  it.each(["accepted", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
+  it.each(["accepted", "accepted-autocommit", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
     const pinDenied = scenario === "terminal-plan-pin-denied"
     const terminal = scenario === "terminal-plan" || pinDenied
     const actDenied = scenario === "act-write-denied"
     const legacy = scenario === "legacy-act"
+    const autocommit = scenario === "accepted-autocommit"
+    const needsFacts = scenario === "accepted" || autocommit
+    const task = autocommit ? "Compute the value. Автокомит." : "Compute the value"
     const cannotFinish = scenario === "incomplete-do" || actDenied || legacy
     const outcome = terminal ? "goal-unmeasurable" : cannotFinish ? "incomplete" : "accepted"
     const plan = terminal ?
@@ -198,7 +201,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const digest = createHash("sha256").update(retrospectiveReport).digest("hex")
       return { path: `${evidence}/report-${digest}.md`, sha256: digest }
     }
-    const preparedAct = legacy ? "" : ',"actReady":true'
+    const preparedAct = legacy || autocommit ? "" : ',"actReady":true'
     const pin = async (kind: string, text: string) => {
       const sha256 = createHash("sha256").update(text).digest("hex")
       const file = `${evidence}/${kind}-${sha256}.md`
@@ -206,17 +209,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       await fs.writeFile(path.join(project, file), text)
       return JSON.stringify({ path: file, sha256 })
     }
-    const record = async (state: string) => {
+    const record = async (state: string, lessons?: string) => {
       await fs.mkdir(path.dirname(path.join(project, status)), { recursive: true })
       await fs.writeFile(path.join(project, status), [
         "## Current state", `- cycle: \`N=1\` · revision: \`r=1\` · attempt: \`n=${terminal ? 0 : 1}\``,
-        state, "## Original task", "Compute the value",
+        state, "## Original task", task,
         "## PLAN record", reference, "## Approval record", "not applicable: autonomous mode",
         "## DO result", cannotFinish ? "Result incomplete." : "Candidate evidence.",
         "## CHECK record", terminal || cannotFinish ? "not run" : "Verdict: accepted. AC-1 met.",
         "## ACT record", "", "Exact outcome and evidence from the preceding phase.", "",
-        "## Lessons learned", "", terminal ? "pending: retrospective not yet conducted" :
-          "`pending: retrospective not yet conducted`", "",
+        lessons ? `## Lessons learned\n\n${lessons}` :
+          `## Lessons learned\n\n${terminal ? "pending: retrospective not yet conducted" : "`pending: retrospective not yet conducted`"}`, "",
         "## Revision history", "none", "## Defect history", "none", "## Changed files", "none",
         "## Git state", "not committed", "## Progress log", "Existing history.", "",
       ].join("\n"))
@@ -239,7 +242,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         let text = "Auxiliary response"
         if (brief?.includes("PDCA fresh entry;")) {
           turns.push("plan")
-          text = scenario === "accepted" ? 'Need a fact.\nSOFT-FACTORY {"state":"needs-facts","question":"Where is the supplied value recorded?"}' : plan
+          text = needsFacts ? 'Need a fact.\nSOFT-FACTORY {"state":"needs-facts","question":"Where is the supplied value recorded?"}' : plan
         } else if (brief?.includes("Read-only fact gather requested by pdca-planner")) {
           turns.push("scout")
           expect(brief).toContain("Where is the supplied value recorded?")
@@ -304,6 +307,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         } else if (brief?.includes("Original CHECK source:")) {
           turns.push("record-check")
           if (turns.includes("gather-check-evidence")) {
+            if (autocommit) expect(brief).toContain("leave ACT open and omit actReady")
             retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
             await recordOpenAct()
             text = `CHECK recorded.\nSOFT-FACTORY {"verdict":"accepted","packet":${retrospective}${preparedAct}}`
@@ -320,9 +324,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           turns.push("retrospective")
           text = retrospectiveReport
         } else if (brief?.includes("Exact retrospective source:")) {
-          expect(legacy).toBe(true)
+          expect(legacy || autocommit).toBe(true)
+          if (autocommit) {
+            expect(brief).toContain("authorized by the original task")
+            expect(brief).not.toContain("No commit or push is authorized")
+            expect(await fs.readFile(path.join(project, status), "utf8")).toContain(task)
+            const ref = await pin("report", retrospectiveReport)
+            await record(`- phase: \`ACT\` · record: \`completed\` · outcome: \`${outcome}\``, ref)
+          } else {
+            await record(`- phase: ACT · record: completed · outcome: ${outcome}`)
+          }
           turns.push("act")
-          await record(`- phase: ACT · record: completed · outcome: ${outcome}`)
           text = 'ACT closed.\nSOFT-FACTORY {"state":"completed"}'
         }
         respond(parsed, response, text)
@@ -335,7 +347,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const configPath = path.join(project, "opencode.jsonc")
     const config = JSON.parse(await fs.readFile(configPath, "utf8"))
     const roles = ["pdca-planner", "pdca-executor", "pdca-check"]
-    if (scenario === "accepted") roles.push("pdca-scout")
+    if (needsFacts) roles.push("pdca-scout")
     for (const role of roles) {
       config.agents[role] = {
         description: role, mode: "subagent", ...(role === "pdca-scout" ? {} : { model: "local/alpha" }),
@@ -388,7 +400,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         throw new Error(JSON.stringify({ inbox, turns, logs: server.logs() }))
       }
-      await command("Compute the value")
+      await command(task)
       const [done] = await closureNotices(1)
       let finalStatus: string | undefined
       if (pinDenied) await expect(fs.stat(path.join(project, status))).rejects.toMatchObject({ code: "ENOENT" })
@@ -400,6 +412,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           await expect(fs.stat(path.join(project, retrospectiveRef().path))).rejects.toMatchObject({ code: "ENOENT" })
         } else {
           expect(done?.payload?.text).toContain(status)
+          if (terminal) {
+            const digest = createHash("sha256").update(plan).digest("hex")
+            expect(done?.payload?.text).toContain("DO was not started.")
+            expect(done?.payload?.text).toContain(`PLAN report: \`${evidence}/report-${digest}.md\`.`)
+          }
           if (!legacy) {
             expect(finalStatus).toContain(`record: \`completed\` · outcome: \`${outcome}\``)
             expect(finalStatus).toContain("Exact outcome and evidence from the preceding phase.")
@@ -413,7 +430,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         terminal ? ["plan", "pin-terminal-plan", "record-terminal-plan", "retrospective"] : [
         "plan", ...(cannotFinish ? [] : ["scout", "finish-plan", "withheld", "clarify"]), "record", "do",
         ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
-        "retrospective", ...(legacy ? ["act"] : []),
+        "retrospective", ...(legacy || autocommit ? ["act"] : []),
       ])
       const firstTurns = [...turns]
       const children = await api(`?parentID=${chat.id}`)
@@ -421,6 +438,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const id = /run_[a-z0-9_]+/u.exec(done!.payload!.text!)![0]
       await command(`--resume ${id}`)
       await closureNotices(2)
+      expect(await api(`/${chat.id}`)).toMatchObject({ title: "Origin" })
       expect(turns).toEqual(firstTurns)
       if (finalStatus) expect(await fs.readFile(path.join(project, status), "utf8")).toBe(finalStatus)
     } finally {
@@ -631,7 +649,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         return data?.data ?? data
       }
       await waitForSoftFactory(server.baseURL, server.authorization, project)
-      const chat = await api("", { title: "Origin", location: { directory: project }, model: { providerID: "local", id: "parent" } })
+      const chat = await api("", { location: { directory: project }, model: { providerID: "local", id: "parent" } })
       const task = "1. Первая задача.\n2. Вторая задача."
       const eventType = "rpc.soft-factory.pdcaPlanFinished"
       const events = await fetch(`${server.baseURL}/api/event?types=${eventType}`, {
@@ -671,6 +689,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(notices).not.toContain("PLAN report:")
       expect(notices, server.logs()).toContain(blocker)
+      expect(await api(`/${chat.id}`)).toMatchObject({ title: "1. Первая задача." })
       expect(await api(`?parentID=${chat.id}`)).toHaveLength(1)
       const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader()
       try {
