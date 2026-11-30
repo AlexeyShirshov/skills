@@ -26,8 +26,12 @@ export async function registerPdcaCommand(
     name: "soft-factory",
     description: "Run PDCA with the installed roles",
     async execute({ sessionID, prompt, delivery }) {
-      const notify = (text: string) => ctx.session.synthetic({
-        sessionID, text, description: "Soft Factory", delivery, resume: false,
+      const notify = (text: string, mode = delivery, runID?: string) => ctx.session.synthetic({
+        sessionID,
+        text: runID ? `Soft Factory ${runID} · ${text}` : text,
+        description: `Soft Factory: ${text}${runID ? `\nRun: ${runID}` : ""}`,
+        delivery: mode,
+        resume: false,
       })
 
       if (!prompt.text.trim()) {
@@ -55,7 +59,7 @@ export async function registerPdcaCommand(
         const runID = resume ?? newRunID()
         const workerID = `ses_aut_softfactory_${runID}` as NativeSession["id"]
         if (active.has(runID)) {
-          await notify(`Soft Factory ${runID} is already being observed.`)
+          await notify("Run is already being observed.", delivery, runID)
           return
         }
         if (resume) {
@@ -100,18 +104,15 @@ export async function registerPdcaCommand(
           }
         }
       } catch (error) {
-        await notify(`Soft Factory could not start PLAN: ${errorMessage(error)}`)
+        await notify(`Could not start PLAN: ${errorMessage(error)}`)
         return
       }
 
       if (active.has(plan.runID)) return
       active.add(plan.runID)
-      const progress = (text: string) => ctx.session.synthetic({
-        sessionID, text: `Soft Factory ${plan.runID} · ${text}`,
-        description: "Soft Factory", delivery: "queue", resume: false,
-      })
+      const progress = (text: string) => notify(text, "queue", plan.runID)
       void (async () => {
-        if (!resume) await notify(`Soft Factory ${plan.runID} · started.`)
+        if (!resume) await notify("PLAN started.", delivery, plan.runID)
         await ctx.session.wait({ sessionID: plan.workerID }, { signal: shutdown.signal })
         if (shutdown.signal.aborted) return
         const messages = await roleMessages(ctx, plan.workerID)
@@ -142,6 +143,7 @@ export async function registerPdcaCommand(
           if (prepared.execute) await prepared.execute()
           else await progress([
             `PLAN → ACT completed: ${terminalLabels[prepared.terminal]}. DO was not started.`,
+            ...(prepared.reason ? [prepared.reason] : []),
             `PLAN report: \`${prepared.planRef.path}\`.`,
             `Status: \`${prepared.statusPath}\`.`,
           ].join("\n"))

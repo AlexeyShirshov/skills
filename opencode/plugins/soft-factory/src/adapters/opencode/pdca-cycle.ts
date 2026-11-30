@@ -31,7 +31,7 @@ export const terminalLabels: Record<z.infer<typeof TerminalCause>, string> = {
 }
 export const ItemDecision = z.union([
   z.object({ form: z.literal("cycle"), overlay: ReportedOverlay, state: z.literal("ready") }).strict(),
-  z.object({ form: z.literal("cycle"), overlay: ReportedOverlay, state: z.literal("terminal"), cause: TerminalCause }).strict(),
+  z.object({ form: z.literal("cycle"), overlay: ReportedOverlay, state: z.literal("terminal"), cause: TerminalCause, reason: z.string().trim().optional() }).strict(),
   z.object({ form: z.literal("incremental") }).strict(),
   z.object({
     form: z.literal("incremental"),
@@ -77,7 +77,8 @@ export function plannerDecision(text: string, allowLegacyCycle: boolean): Planne
 export const itemDecisionInstructions = [
   "Define observable acceptance criteria without prescribing implementation or verification. Carry forward supplied constraints and fact pointers unchanged.",
   'For a dispatchable ordinary cycle, end with: SOFT-FACTORY {"form":"cycle","overlay":"none","state":"ready"}; replace none with the selected exact overlay ID.',
-  'For a terminal ordinary cycle, end with: SOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"..."}',
+  'For a terminal ordinary cycle, end with: SOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"...","reason":"..."}',
+  "In reason, state the concrete finding or the decision needed from the user in one short sentence in the task's language.",
   `Terminal cause values: ${Object.entries(terminalLabels).map(([id, label]) => `${id} = ${label}`).join("; ")}.`,
   factRequestInstruction,
   'For a standalone incremental entry, include its first step: SOFT-FACTORY {"form":"incremental","first":{"overlay":"none","kind":"current-state"}}. Use the selected overlay and the first action chosen in PLAN: current-state, change, or whole-goal-check. If choosing whole-goal-check, also include its preset onPass outcome (met or limited) in first. For a collection charter with no first step yet, use {"form":"incremental"}. If the plan is incomplete omit the transport line.',
@@ -199,7 +200,7 @@ async function prepareCycle(input: PdcaDrive, decision: CycleDecision, itemID?: 
         input, root, statusPath, origin, outcome: decision.cause, counters: { N: 1, r: 1, n: 0 },
       } } : {}),
     })
-    return { statusPath, planRef, terminal: decision.cause } as const
+    return { statusPath, planRef, terminal: decision.cause, reason: decision.reason } as const
   }
 
   const noAdditionalGate = "Use only the existing PLAN→DO requirements; Soft Factory adds no baseline or verification gate."

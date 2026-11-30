@@ -184,7 +184,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const cannotFinish = scenario === "incomplete-do" || actDenied || legacy
     const outcome = terminal ? "goal-unmeasurable" : cannotFinish ? "incomplete" : "accepted"
     const plan = terminal ?
-      'Goal cannot be measured under the available means.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"goal-unmeasurable"}' :
+      'Goal cannot be measured under the available means.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"goal-unmeasurable","reason":"The required measurement is unavailable."}' :
       '**Form:** cycle\n**Specialized skill:** none\nAC-1: return the value.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"ready"}'
     const turns: string[] = []
     let project = ""
@@ -389,7 +389,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         terminal ? "PLAN → ACT completed: goal cannot be measured under the available means." :
         cannotFinish ? "DO → ACT completed without acceptance." : "Accepted status:"
       const closureNotices = async (count: number) => {
-        let inbox: Array<{ payload?: { text?: string } }> = []
+        let inbox: Array<{ payload?: { text?: string; description?: string } }> = []
         for (let attempt = 0; attempt < 100; attempt++) {
           inbox = await api(`/${chat.id}/inbox`)
           const matching = inbox.filter((item) => item.payload?.text?.includes(completed))
@@ -416,6 +416,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             const digest = createHash("sha256").update(plan).digest("hex")
             expect(done?.payload?.text).toContain("DO was not started.")
             expect(done?.payload?.text).toContain(`PLAN report: \`${evidence}/report-${digest}.md\`.`)
+            expect(done?.payload?.description).toContain("DO was not started.")
+            expect(done?.payload?.description).toContain("The required measurement is unavailable.")
+            expect(done?.payload?.description).toContain(`PLAN report: \`${evidence}/report-${digest}.md\`.`)
           }
           if (!legacy) {
             expect(finalStatus).toContain(`record: \`completed\` · outcome: \`${outcome}\``)
