@@ -6,7 +6,7 @@ workers do not wake the chat's model when they finish.
 
 ## Set up and run
 
-1. Use OpenCode **2.4.2** and Bun. From this package directory, run
+1. Use OpenCode **2.4.2** or **2.4.3** and Bun. From this package directory, run
    `bun install --frozen-lockfile`.
 2. [Install the PDCA skills and roles](../../../docs/install.md). Configure
    models for `pdca-planner`, `pdca-executor`, and `pdca-check`. A role without
