@@ -76,7 +76,7 @@ conditions under which they apply.
   the probe: a contract-defined bounded evidence probe is authorized through the driver and executed
   by its own role — evidence gathering, not product DO.
 - A criterion that cannot be made determinate is the `acceptance criteria cannot be determined`
-  outcome (§Terminal PLAN outcomes), never a `ready` placeholder.
+  outcome (§Terminal PLAN outcomes) unless §User clarification applies, never a `ready` placeholder.
 - A measurable goal whose value no available method computes is its own rejection — `goal cannot be
   measured under the available means` — never a campaign that measures by improvisation.
 
@@ -95,6 +95,20 @@ A refuted decision-critical premise means the draft is not ready: revise the fea
 approved scope, or use an existing terminal PLAN outcome when its conditions are proven. Do not begin
 DO from the refuted choice or invent an unapproved API/design. Existing scope, permission, user-criteria
 and phase-transition rules remain unchanged.
+
+## User clarification
+
+After any authorized fact gathering, in **normal mode** return `pending user clarification` if a
+specific user decision about the requested scope or acceptance would resolve the ambiguity. State
+the exact question in the dialogue language, the conflicting or missing input, and its evidence
+pointers. Return that question to the driver in place of a ready or terminal plan. When the driver
+returns the user's answer, continue the same pending PLAN. Keep the original task and supplied
+criteria verbatim; record the answer separately. If the answer replaces the task or supplied
+criteria, it is new explicit input, not a clarification of the old one.
+
+In **autonomous mode**, use the applicable terminal outcome for the same unresolved ambiguity.
+This clarification does not apply to a proven impossibility or a defective user-supplied criteria
+set that would have to be changed (§Terminal PLAN outcomes).
 
 ## Terminal PLAN outcomes
 
@@ -314,6 +328,8 @@ step and adds no call.
 - **Measurement method** (for a measurable goal): metric and unit, denominator, filters, comparability
   conditions, threshold and its provenance — the specification that makes the goal computable and two
   values comparable.
+- **Pending user clarification** (normal mode only, in place of a plan): exact question, missing or
+  conflicting input and evidence pointers (§User clarification).
 - **Terminal outcome** (in place of a plan when it applies): `acceptance criteria cannot be
   determined` with the missing information and reason; `goal cannot be measured under the available
   means` with the missing metric/instrument/basis and the evidence; `original task is infeasible

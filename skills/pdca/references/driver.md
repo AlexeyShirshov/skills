@@ -1,14 +1,11 @@
 # DRIVER: dispatcher mechanics
 
 The driver (`pdca-orchestrator`, or the normal-mode primary) reads this file in full right after it
-loads the contract (`../SKILL.md` §References). Every context loads the **base `pdca` entry contract
-first, by exact ID**, and resolves this file, `references/check.md` and `references/escalate.md` against
-the **base directory its load result returns**; a form contract never supplies that directory, so it
-is loaded in addition, never instead. It records **only mechanics no phase or form contract owns**:
-adopting a fresh decision, composing a dispatch and its read scope. Each policy stays with its owner;
-the contract wins conflicts, and a missing rule blocks rather than invites reconstruction. After
-each PLAN selects a form/overlay, base §Preflight — required skill contracts owns the exact-ID
-dependency closure and must pass before dependent preparation, DO or work dispatch.
+loads the **base `pdca` entry contract by exact ID** (`../SKILL.md` §References). Resolve this file,
+`references/check.md` and `references/escalate.md` against the base directory its load result returns;
+load form contracts in addition. This file owns only dispatch mechanics; governing contracts win
+conflicts and missing rules block. The base §Preflight — required skill contracts owns the exact-ID
+closure after PLAN selects a form/overlay; pass it before dependent preparation, DO or work dispatch.
 
 | Rule | Owner |
 |---|---|
@@ -29,8 +26,8 @@ A fresh dispatch carries `contract: pdca`, `form: UNDECIDED` and no persisted pl
 
 1. Go straight to the planner. Dispatch `pdca-scout` only if the planner names a fact it needs to
    decide. Return the fact pointers to the same pending PLAN.
-2. One `pdca-planner` call carries the unchanged goal and supplied criteria, available fact pointers,
-   decision-relevant unknowns, any user-named form/overlay as a constraint, and the
+2. One `pdca-planner` call carries the control mode, unchanged goal and supplied criteria, available
+   fact pointers, decision-relevant unknowns, any user-named form/overlay as a constraint, and the
    `plan_reference_path` (the loaded `pdca` skill's absolute `references/plan.md` path). The
    **only** form/overlay discriminator is `plan.md` §Entry and first step: no copy of the base §Forms
    routing table or second form-selection text. Never read or inline that file, or forward its contents.
@@ -51,7 +48,7 @@ A fresh dispatch carries `contract: pdca`, `form: UNDECIDED` and no persisted pl
 
 ## Dispatch transport
 
-**Role transport.** On resume after a restart, reload or checkpoint, reread this section before sending a new role brief. Reconcile pending work by its original handle; keep its sender.
+**Role transport.** On resume reread this section before sending a new role brief. For a pending user question also reread §Routed, not taken. Reconcile pending work by its original handle; keep its sender.
 For an authorized new follow-up to an idle direct child, **call `pdca_dispatch_v1` instead of `subagent`** when it is available and [managed child dispatch](adapters.md#managed-child-dispatch) applies. If unavailable, use native `subagent`; keep any route already owned by another adapter.
 
 **Optional handoff.** At an authorized autonomous boundary with unchanged loaded contracts and no outstanding gate, piggyback `arm` on an existing executor turn (its procedure: `act.md` §Optional handoff). Pass a standalone `PDCA-HANDOFF <ticket>` line to the named planner; request a final `PDCA-HANDOFF <ticket> ready` only for a dispatchable plan within that authorization. The adapter routes `ready`; never dispatch DO twice.
@@ -61,7 +58,7 @@ The driver cannot fill that gap, and DO discovery cannot replace the plan's targ
 
 Compose a dispatch from the receiving phase's own contract inputs, plus only these transport items:
 
-- **PLAN** — `plan_reference_path` above; the task by exact reference; the facts as pointers.
+- **PLAN** — `plan_reference_path` above; the control mode; the task by exact reference; the facts as pointers.
 - **DO** — frozen plan by exact reference, the cycle's `evidence_root`, phase-specific deltas, and the phase report exactly as returned or an exact reference to its complete readable artefact. A digest, retelling or translation is not a source. An overlay's helper lives in that overlay's `scripts/`; the project's `.pdca/scripts/` starts empty and the executor stages byte-identical copies as needed — a missing copy is never a substitute-check, waiver or `Notice:` ground. For code work, apply the selected-overlay section rule below.
 - **CHECK** — in every `pdca-check` dispatch (first check, recheck, campaign step, collection lane/item, integration check), forward only the executor's ready `.pdca/**` handoff path. The file contains the **complete contents** of `check.md` and applicable PLAN-selected overlay sections **verbatim inline**; for installed files give CHECK no path and no instruction to read it. If it cannot be loaded whole, return a blocker before dispatch.
 - **ACT retrospective CHECK** — use the same `{path, sha256}` transport, with complete `check.md` and the `act.md` retrospective contract; omit selected-overlay proving/run sections.
@@ -107,6 +104,11 @@ Metadata — status path, form, contract, overlay, dispatch rule and refs — ar
 - Planner decisions are routed, never re-decided: the next step or the STOP exactly as the loaded
   `pdca-incremental` contract's §Step boundary says, including a pre-approved STOP on PASS; a
   non-PASS goes back to the planner as a loop-back.
+- **`pending user clarification` (normal mode):** preserve the question and PLAN report handle in
+  the handoff and via the executor in any assigned status. Relay to the primary, who asks the exact
+  question in the originating dialogue. Keep PLAN open without DO or ACT; return the exact answer
+  and report reference to the same planner, with unchanged counters and any selected form/overlay.
+  The answer is not plan approval.
 - Route terminal PLAN and `cannot finish` DO to **ACT** with cause and evidence, never back to PLAN.
   Established campaign steps still need independent CHECK. Relay ACT's compatibility question to
   your caller; the primary asks the user (`act.md` §User decision on compatibility).

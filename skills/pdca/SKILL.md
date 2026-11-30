@@ -321,8 +321,8 @@ carries the original task, criteria, constraints, prohibitions and scope **by ex
 cycle's `evidence_root` (§Workspace and durable status), and no frozen verification procedure; the plan
 is pinned by path and SHA-256; normal mode adds the user's approval. `pdca-executor` logs `DO started`.
 Choosing, validating and running the verification is CHECK's work at CHECK time, not a pre-DO
-prerequisite; an unusable method is re-chosen, not a plan defect. PLAN does not solicit criteria; an
-indeterminate criterion blocks DO and routes **PLAN → ACT**.
+prerequisite; an unusable method is re-chosen, not a plan defect. An indeterminate criterion blocks
+DO and routes **PLAN → ACT** unless `references/plan.md` §User clarification applies.
 
 **PLAN → ACT** — four terminal outcomes, each with its payload in `references/plan.md`:
 `acceptance criteria cannot be determined`, `goal cannot be measured under the available means`,
