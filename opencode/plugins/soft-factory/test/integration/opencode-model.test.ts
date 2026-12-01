@@ -361,7 +361,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           if (turns.includes("gather-check-evidence")) {
             if (recoverCheck && !turns.includes("check-recover")) {
               const blocked = await pin("report", "Verdict: not accepted. Test endpoint unavailable.")
-              await record("- phase: `CHECK` · record: `open` · outcome: `pending`")
+              await record("- phase: `CHECK` · record: `open` · outcome: `pending`\n- Recovery: Current evidence remains unverified.")
               return respond(parsed, response, `CHECK pending.\nSOFT-FACTORY {"route":"blocked","check":${blocked},"reason":"Test endpoint unavailable."}`)
             }
             if (autocommit) expect(brief).toContain("leave ACT open and omit actReady")
@@ -464,18 +464,19 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           if (matching.length === count) return matching
           if (inbox.some((item) => item.payload?.text?.includes("Blocked:") &&
               !item.payload.text.includes(expected) &&
-              !(recoverCheck && item.payload.text.includes("Test endpoint unavailable.")))) break
+              !(recoverCheck && item.payload.text.includes("Current evidence remains unverified.")))) break
           await wait(150)
         }
         throw new Error(JSON.stringify({ inbox, turns, logs: server.logs() }))
       }
       await command(task)
       if (recoverCheck) {
-        const [pending] = await closureNotices(1, "Test endpoint unavailable.")
+        const [pending] = await closureNotices(1, "Current evidence remains unverified.")
+        expect(pending!.payload!.text).not.toContain("Test endpoint unavailable.")
         const [, run, check] = /--resume (run_[a-z0-9_]+) --check-evidence (msg_[a-zA-Z0-9]+)/u.exec(pending!.payload!.text!)!
         const beforeRecovery = [...turns]
         await command(`--resume ${run}`)
-        await closureNotices(2, "Test endpoint unavailable.")
+        await closureNotices(2, "Current evidence remains unverified.")
         expect(turns).toEqual(beforeRecovery)
         const children = await api(`?parentID=${chat.id}`)
         const scout = children.find((worker: { agent: string }) => worker.agent === "pdca-scout")
