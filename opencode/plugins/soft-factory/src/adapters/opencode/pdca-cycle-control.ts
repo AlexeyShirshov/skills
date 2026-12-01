@@ -82,13 +82,16 @@ export async function regatherPdcaEvidence(options: {
   request.criteria.forEach((id) => allowance.add(id))
   const observation = request.scout ? await invoke("pdca-scout", `check-observe${suffix}`, [
     `Workspace: ${root}\nExact pinned CHECK request: ${JSON.stringify(request.check)}.`,
-    "Gather only the requested read-only facts on the same frozen candidate. Return facts and exact evidence pointers. Do not edit, run proving commands or judge.",
+    "Gather only the requested read-only facts on the same frozen candidate. For a requested baseline comparison, look for available pre-work records and independent history under your existing permissions. Return facts and exact evidence pointers. Do not edit, run proving commands or judge.",
   ].join("\n")) : undefined
   const gathered = await invoke(executor, `check-gather${suffix}`, [
     profile,
     `CHECK evidence re-gather only. Exact frozen request: ${JSON.stringify(request.check)}. Candidate CHECK packet: ${JSON.stringify(packet)}.`,
     ...(observation ? [`Exact observation report: ${pdcaSource(observation)}.`] : []),
     "Execute only the proving action explicitly requested by CHECK, if any. Preserve the frozen product, tests and identity. Do not change the revision, attempt, or defect history. Record evidence and diagnostics from the request in the existing CHECK.",
+    "Handle routine verification setup failures within the authorized request and existing permissions. Complete the independent parts of the consolidated request even if one part is blocked. Ask for input only if the governing contract requires a user decision or authorization.",
+    "For each requested observation, use the available evidence and authorized methods that answer that same question. For a requested preservation comparison, use the recorded baseline or look for existing pre-work snapshots and independently attributable change history within your permissions. Do not use current Git status alone as proof of the starting contents.",
+    "In the handoff, account for every item in the consolidated request with the observed result and evidence pointer, or the concrete diagnostic that prevented obtaining it.",
     "Package a fresh candidate CHECK handoff for the same candidate with the evidence or actual resource failure. Include the complete CHECK contract and applicable PLAN-selected sections. The checker decides on the result.",
     'After recording and packaging, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
   ].join("\n"))
@@ -255,6 +258,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       profile(),
       `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Follow the original task, criteria and scope by exact reference in ${statusPath}.`,
       "Load the installed pdca skill. Carry out DO under the frozen contract. Preserve the original task, record DO and freeze the candidate.",
+      "When the frozen contract requires proving preservation of a checkout or existing work, capture the necessary pre-work baseline in the elected evidence root before modifying the candidate. Include comparison data for in-scope untracked files when needed and permitted; Git status alone does not record their contents. Preserve the baseline on retries.",
       ...(attempt.finding ? [
         `Exact CHECK finding: ${JSON.stringify(attempt.finding)}. Correct only the authorized implementation defect. Preserve the unchanged contract and record the actual attempt when you begin work.`,
       ] : []),

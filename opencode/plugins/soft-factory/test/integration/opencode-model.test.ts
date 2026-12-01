@@ -237,6 +237,26 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         const messages = parsed.messages ?? []
         const user = messages.map((message) => message.role).lastIndexOf("user")
         const brief = messages[user]?.content
+        function fixtureEndpointReady() {
+          const outputs = messages.slice(user + 1).filter((message) => message.role === "tool")
+          if (outputs.length === 0) {
+            turns.push("port-bind")
+            respond(parsed, response, "", {
+              name: "shell", id: "call_fixture_port_bind", args: { command: "printf 'WSAEADDRINUSE\\n'; exit 1" },
+            })
+            return false
+          }
+          expect(outputs[0]?.content).toContain("WSAEADDRINUSE")
+          if (outputs.length === 1) {
+            turns.push("alternate-port")
+            respond(parsed, response, "", {
+              name: "shell", id: "call_fixture_alternate_port", args: { command: "printf 'Alternate port ready\\n'" },
+            })
+            return false
+          }
+          expect(outputs[1]?.content).toContain("Alternate port ready")
+          return true
+        }
         const hasPinTool = parsed.tools?.some((tool) => (tool.function?.name ?? tool.name) === pinTool) ?? false
         const pinPlan = brief?.includes("Record only the original PLAN's terminal resolution")
         expect(hasPinTool).toBe(Boolean(pinPlan))
@@ -328,6 +348,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           candidate = await pin("check", "mode: candidate\n<!-- end CHECK handoff -->\n")
           text = `Candidate complete.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.includes("Carry out DO under the frozen contract.")) {
+          expect(brief).toContain("capture the necessary pre-work baseline")
           if (delegatedDo) {
             if (!messages.slice(user + 1).some((message) => message.role === "tool")) {
               turns.push("do")
@@ -374,8 +395,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             text = `CHECK request recorded.\nSOFT-FACTORY {"route":"regather","check":${requested},"criteria":["AC-1"],"scout":false}`
           }
         } else if (brief?.includes("CHECK evidence re-gather only.")) {
-          turns.push("gather-check-evidence")
           expect(brief).toContain("Preserve the frozen product, tests and identity")
+          expect(brief).toContain("Complete the independent parts of the consolidated request")
+          expect(brief).toContain("look for existing pre-work snapshots and independently attributable change history")
+          expect(brief).toContain("account for every item in the consolidated request")
+          if (delegatedDo && !fixtureEndpointReady()) return
+          turns.push("gather-check-evidence")
           candidate = await pin("check", "mode: candidate\nObserved evidence for AC-1\n<!-- end CHECK handoff -->\n")
           text = `Evidence gathered.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.startsWith("Soft Factory recovery turn:")) {
@@ -383,21 +408,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(brief).toContain("Verify rollback on the frozen candidate in an isolated environment.")
             expect(brief).toContain("You own the verification setup and recovery from routine infrastructure failures")
             expect(brief).not.toContain("Do not rerun tests")
-            const toolOutputs = messages.slice(user + 1).filter((message) => message.role === "tool")
-            if (toolOutputs.length === 0) {
-              turns.push("port-bind")
-              return respond(parsed, response, "", {
-                name: "shell", id: "call_fixture_port_bind", args: { command: "printf 'WSAEADDRINUSE\\n'; exit 1" },
-              })
-            }
-            expect(toolOutputs[0]?.content).toContain("WSAEADDRINUSE")
-            if (toolOutputs.length === 1) {
-              turns.push("alternate-port")
-              return respond(parsed, response, "", {
-                name: "shell", id: "call_fixture_alternate_port", args: { command: "printf 'Alternate port ready\\n'" },
-              })
-            }
-            expect(toolOutputs[1]?.content).toContain("Alternate port ready")
+            if (!fixtureEndpointReady()) return
           } else {
             expect(brief).toContain("attempts/live-results.xml")
             expect(brief).toContain("Do not rerun tests")
@@ -441,7 +452,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           ...(role === "pdca-executor" ? [
             ...(terminal ? [{ action: pinTool, resource: "*", effect: "allow" }] : []),
             ...(delegatedDo ? [{ action: "subagent", resource: "fixture-worker", effect: "allow" }] : []),
-            ...(authorizeVerification ? [{ action: "shell", resource: "*", effect: "allow" }] : []),
+            ...(authorizeVerification || delegatedDo ? [{ action: "shell", resource: "*", effect: "allow" }] : []),
             { action: "edit", resource: "*.pdca/sf-*/rv1/report-*.md", effect: pinDenied ? "deny" : "allow" },
             { action: "edit", resource: "*.pdca/status/sf-*.md", effect: actDenied ? "deny" : "allow" },
           ] : []),
@@ -555,7 +566,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         terminal ? ["plan", "pin-terminal-plan", "record-terminal-plan", "retrospective"] : [
         "plan", ...(cannotFinish ? [] : ["scout", "request-quote", "scout-quote", "finish-plan", "withheld", "clarify"]), "record", "do",
         ...(delegatedDo ? ["do-progress", "do-child", "do-finish"] : []),
-        ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
+        ...(cannotFinish ? ["record-incomplete-do"] : [
+          "check", "record-check", ...(delegatedDo ? ["port-bind", "alternate-port"] : []),
+          "gather-check-evidence", "check", "record-check",
+        ]),
         ...(recoverCheck ? [
           ...(authorizeVerification ? ["port-bind", "alternate-port"] : ["evidence-notice"]),
           "check-recover", "check", "record-check",
