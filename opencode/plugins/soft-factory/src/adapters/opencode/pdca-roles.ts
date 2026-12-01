@@ -6,6 +6,7 @@ import { errorMessage } from "../../util/redact.js"
 import type { TerminalReportPin } from "./pdca-report-pin.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
 import type { SessionMessage } from "./types.js"
+import { projectOverlayBrief } from "./pdca-project-overlay.js"
 
 export type PdcaRole = "pdca-planner" | "pdca-executor" | "pdca-check" | "pdca-scout" | "pdca-escalate"
 export type PdcaReport = { sessionID: string; id: string; text: string; promptID?: string }
@@ -170,6 +171,7 @@ export type PdcaDrive = {
   sessionID: string
   runID: string
   pdcaPath: string
+  projectOverlay?: string
   task: string
   plan: PdcaReport
   terminalReportPin?: TerminalReportPin
@@ -197,8 +199,11 @@ function roleBusy(session: NativeSession, messages: readonly SessionMessage[]) {
     (busy > (idle ?? -1) || (busy === idle && messages.at(-1)?.type !== "idle"))
 }
 
-export function pdcaTurns({ ctx, sessionID, runID, signal }: PdcaDrive) {
+export function pdcaTurns({ ctx, sessionID, runID, signal, projectOverlay }: PdcaDrive) {
   return async (agent: PdcaRole, turn: string, brief: string, beforeSend?: () => Promise<void>): Promise<PdcaReport & { brief: string }> => {
+    if (projectOverlay && (agent === "pdca-planner" || agent === "pdca-executor")) {
+      brief += `\n\n${projectOverlayBrief(projectOverlay, agent)}`
+    }
     signal.throwIfAborted()
     const parent = await requireConversation(ctx, sessionID)
     const id = pdcaWorkerID(runID, agent)

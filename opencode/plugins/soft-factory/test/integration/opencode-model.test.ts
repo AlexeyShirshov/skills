@@ -228,6 +228,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const recordOpenAct = () => record(`- phase: \`ACT\` · record: \`open\` · outcome: \`${outcome}\``)
     const delegatedDo = scenario === "accepted"
     const recoverCheck = autocommit
+    const projectOverlay = delegatedDo || recoverCheck
+    const projectCheck = "## CHECK\nCheck the fixture's project constraint."
+    const candidatePacket = (brief: string, body = "") => pin("check", [
+      "mode: candidate", body, brief.match(/^## CHECK\n[^\n]+/mu)?.[0] ?? "", "<!-- end CHECK handoff -->\n",
+    ].join("\n"))
     let finishChild!: () => void
     const childMayFinish = new Promise<void>((resolve) => { finishChild = resolve })
     const delegatedTask = "Produce the candidate fixture for the executor."
@@ -280,6 +285,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           })}`
         } else if (brief?.includes("PDCA fresh entry;")) {
           expect(brief).toContain("mode: autonomous")
+          if (projectOverlay) expect(brief).toContain("Keep the project constraint in PLAN.")
           turns.push("plan")
           text = needsFacts ? 'Need a fact.\nSOFT-FACTORY {"state":"needs-facts","question":"Where is the supplied value recorded?"}' : plan
         } else if (brief?.includes("Read-only fact gather requested by pdca-planner")) {
@@ -345,10 +351,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           message.content?.includes("Delegated candidate fixture is ready.")) &&
           !candidate) {
           turns.push("do-finish")
-          candidate = await pin("check", "mode: candidate\n<!-- end CHECK handoff -->\n")
+          const doBrief = messages.find((message) => message.role === "user" &&
+            message.content?.includes("Carry out DO under the frozen contract."))
+          candidate = await candidatePacket(doBrief?.content ?? "")
           text = `Candidate complete.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.includes("Carry out DO under the frozen contract.")) {
           expect(brief).toContain("capture the necessary pre-work baseline")
+          if (projectOverlay) {
+            expect(brief).toContain("Apply the project constraint in DO.")
+            expect(brief).toContain("copy the applicable project CHECK sections verbatim")
+          }
           if (delegatedDo) {
             if (!messages.slice(user + 1).some((message) => message.role === "tool")) {
               turns.push("do")
@@ -364,7 +376,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           if (cannotFinish) {
             text = 'Cannot finish under the frozen contract: prerequisite unavailable.\nSOFT-FACTORY {"outcome":"cannot-finish"}'
           } else {
-            candidate = await pin("check", "mode: candidate\n<!-- end CHECK handoff -->\n")
+            candidate = await candidatePacket(brief)
             text = `Candidate complete.\nSOFT-FACTORY {"packet":${candidate}}`
           }
         } else if (brief?.includes("Exact DO → ACT source:")) {
@@ -375,6 +387,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           text = `DO outcome recorded.\nSOFT-FACTORY {"packet":${retrospective}${preparedAct}}`
         } else if (brief === candidate && candidate) {
           turns.push("check")
+          if (projectOverlay) {
+            const { path: packet } = JSON.parse(candidate)
+            expect(await fs.readFile(path.join(project, packet), "utf8")).toContain(projectCheck)
+          }
           text = !turns.includes("gather-check-evidence") ? evidenceRequest :
             recoverCheck && !turns.includes("check-recover") ? "Verdict: not accepted. Test endpoint unavailable." :
               "Verdict: accepted. AC-1 met."
@@ -399,11 +415,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(brief).toContain("Complete the independent parts of the consolidated request")
           expect(brief).toContain("look for existing pre-work snapshots and independently attributable change history")
           expect(brief).toContain("account for every item in the consolidated request")
+          if (projectOverlay) expect(brief).toContain(projectCheck)
           if (delegatedDo && !fixtureEndpointReady()) return
           turns.push("gather-check-evidence")
-          candidate = await pin("check", "mode: candidate\nObserved evidence for AC-1\n<!-- end CHECK handoff -->\n")
+          candidate = await candidatePacket(brief, "Observed evidence for AC-1")
           text = `Evidence gathered.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.startsWith("Soft Factory recovery turn:")) {
+          expect(brief).toContain(projectCheck)
           if (authorizeVerification) {
             expect(brief).toContain("Verify rollback on the frozen candidate in an isolated environment.")
             expect(brief).toContain("You own the verification setup and recovery from routine infrastructure failures")
@@ -414,7 +432,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(brief).toContain("Do not rerun tests")
           }
           turns.push("check-recover")
-          candidate = await pin("check", "mode: candidate\nNew evidence: attempts/live-results.xml\n<!-- end CHECK handoff -->\n")
+          candidate = await candidatePacket(brief, "New evidence: attempts/live-results.xml")
           text = `Availability confirmed.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief === retrospective && retrospective) {
           turns.push("retrospective")
@@ -466,12 +484,22 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     config.agents["pdca-orchestrator"] = { description: "Configured driver model", mode: "subagent", model: "local/alpha" }
     config.permissions = [
       { action: "skill", resource: "pdca", effect: "allow" },
+      ...(projectOverlay ? [{ action: "skill", resource: "fixture-pdca", effect: "allow" }] : []),
       ...roles.map((role) => ({ action: "subagent", resource: role, effect: "allow" })),
     ]
     await fs.writeFile(configPath, JSON.stringify(config))
     const skill = path.join(project, ".opencode/skills/pdca")
     await fs.mkdir(skill, { recursive: true })
     await fs.writeFile(path.join(skill, "SKILL.md"), "---\nname: pdca\ndescription: Fixture\n---\nDrive a single cycle.\n")
+    const projectSkill = path.join(project, ".opencode/skills/fixture-pdca/SKILL.md")
+    if (projectOverlay) {
+      await fs.mkdir(path.dirname(projectSkill), { recursive: true })
+      await fs.writeFile(projectSkill, [
+        "---", "name: fixture-pdca", "description: Project PDCA fixture", "---",
+        "## PLAN", "Keep the project constraint in PLAN.",
+        "## DO", "Apply the project constraint in DO.", projectCheck,
+      ].join("\n"))
+    }
     const server = await serve(project, fixture.home)
     try {
       const api = async (endpoint: string, input?: unknown) => {
@@ -508,6 +536,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         const [pending] = await closureNotices(1, "Current evidence remains unverified.")
         expect(pending!.payload!.text).not.toContain("Test endpoint unavailable.")
         const [, run, check] = /--resume (run_[a-z0-9_]+) --check-evidence (msg_[a-zA-Z0-9]+)/u.exec(pending!.payload!.text!)!
+        await fs.writeFile(projectSkill, "Changed after PLAN.\n")
         const beforeRecovery = [...turns]
         await command(`--resume ${run}`)
         await closureNotices(2, "Current evidence remains unverified.")

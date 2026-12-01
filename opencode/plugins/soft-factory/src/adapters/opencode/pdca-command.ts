@@ -10,6 +10,7 @@ import { drivePdcaCampaign } from "./pdca-campaign.js"
 import { finishPendingPlan } from "./pdca-plan.js"
 import { registerTerminalReportPin } from "./pdca-report-pin.js"
 import { registerPdcaCheckEvents } from "./pdca-check-events.js"
+import { projectOverlayBrief, projectPdcaInstructions } from "./pdca-project-overlay.js"
 
 const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
@@ -48,7 +49,7 @@ export async function registerPdcaCommand(
       const suppliedCheckEvidence = option === "--check-evidence" ? supplied : undefined
       const continuation = additional && !option ? additional : undefined
       let checkContinuation: { reportID: string; text: string } | undefined
-      let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string }
+      let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string; projectOverlay?: string }
       try {
         if ((!resume && /^--resume(?:\s|$)/u.test(prompt.text.trimStart())) || continuation?.startsWith("--")) {
           throw new Error("use --resume RUN_ID, followed by an authorized verification request or by --facts MESSAGE_ID / --check-evidence MESSAGE_ID with the evidence")
@@ -85,10 +86,16 @@ export async function registerPdcaCommand(
             }
             checkContinuation = { reportID: pending.reportID, text: continuation }
           }
-          plan = { runID, workerID, promptID: metadata.promptID, pdcaPath: skill.path }
+          const projectOverlay = await ctx.storage.get(`project-overlay:${runID}`)
+          plan = {
+            runID, workerID, promptID: metadata.promptID, pdcaPath: skill.path,
+            projectOverlay: typeof projectOverlay === "string" ? projectOverlay : undefined,
+          }
         } else {
           const promptID = newMessageID()
+          const projectOverlay = await projectPdcaInstructions(ctx, sessionID)
           await pdcaChild(ctx, parent, PLANNER, workerID, { source: "soft-factory", phase: "PLAN", runID, promptID })
+          if (projectOverlay) await ctx.storage.set(`project-overlay:${runID}`, projectOverlay)
           const text = [
             "PDCA fresh entry; no persisted plan.",
             "contract: pdca",
@@ -98,10 +105,11 @@ export async function registerPdcaCommand(
             "Available fact pointers: none supplied. Request missing facts if required by the plan reference.",
             "In the normal PLAN report, state the selected machine form (cycle, incremental, collection) and the selected specialized skill (or none) explicitly.",
             `${itemDecisionInstructions}\nFor a collection, state the form as its own Form: collection line, with no transport footer.`,
+            ...(projectOverlay ? [projectOverlayBrief(projectOverlay, PLANNER)] : []),
             PLAN_TASK_MARKER + prompt.text,
           ].join("\n")
           await sendPdcaBrief(ctx, workerID, promptID, text)
-          plan = { runID, workerID, promptID, pdcaPath: skill.path }
+          plan = { runID, workerID, promptID, pdcaPath: skill.path, projectOverlay }
           if (!parent.title?.trim()) {
             try {
               const chat = await ctx.session.get({ sessionID })
@@ -141,6 +149,7 @@ export async function registerPdcaCommand(
         if (original === undefined || boundary < 0) throw new Error("the original task is unavailable in the assigned PLAN")
         const initial = {
           ctx, sessionID, runID: plan.runID, pdcaPath: plan.pdcaPath,
+          projectOverlay: plan.projectOverlay,
           task: original.slice(boundary + PLAN_TASK_MARKER.length),
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
           suppliedFacts, suppliedCheckEvidence, checkContinuation, terminalReportPin,
