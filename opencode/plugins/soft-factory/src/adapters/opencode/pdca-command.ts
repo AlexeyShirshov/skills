@@ -14,7 +14,7 @@ import { registerPdcaCheckEvents } from "./pdca-check-events.js"
 const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
 const maxTitleLength = 80
-const RESUME = /^--resume (run_[a-z0-9_]+)(?: (--facts|--check-evidence) (msg_[a-zA-Z0-9]+)\r?\n([\s\S]+))?$/u
+const RESUME = /^--resume (run_[a-z0-9_]+)(?: (--facts|--check-evidence|--check-work) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*))?$/u
 
 export async function registerPdcaCommand(
   ctx: OpenCodePluginContext,
@@ -43,11 +43,12 @@ export async function registerPdcaCommand(
       const [, resume, option, reportID, text] = RESUME.exec(prompt.text.trim()) ?? []
       const supplied = reportID && text ? { reportID, text } : undefined
       const suppliedFacts = option === "--facts" ? supplied : undefined
-      const suppliedCheckEvidence = option === "--check-evidence" ? supplied : undefined
+      const suppliedCheckEvidence = option === "--check-evidence" || option === "--check-work" ?
+        supplied && { ...supplied, work: option === "--check-work" } : undefined
       let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string }
       try {
         if (!resume && /^--resume(?:\s|$)/u.test(prompt.text.trimStart())) {
-          throw new Error("use --resume RUN_ID, optionally followed by --facts MESSAGE_ID or --check-evidence MESSAGE_ID and evidence on a new line")
+          throw new Error("use --resume RUN_ID, or append --facts MESSAGE_ID with facts, --check-evidence MESSAGE_ID with evidence references, or --check-work MESSAGE_ID with the explicitly authorized verification work")
         }
         if (Buffer.byteLength(prompt.text, "utf8") > maxTaskBytes) {
           throw new Error(`the task exceeds ${maxTaskBytes} bytes`)
@@ -108,7 +109,8 @@ export async function registerPdcaCommand(
           }
         }
       } catch (error) {
-        await notify(`Could not start PLAN: ${errorMessage(error)}`)
+        const operation = /^--resume(?:\s|$)/u.test(prompt.text.trimStart()) ? "resume run" : "start PLAN"
+        await notify(`Could not ${operation}: ${errorMessage(error)}`)
         return
       }
 

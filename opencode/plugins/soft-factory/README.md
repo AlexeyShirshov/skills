@@ -63,6 +63,13 @@ Provide references to existing results from the same candidate. The executor
 confirms the change and packages the evidence for the same checker. This
 keeps the PLAN, candidate, and attempt counters unchanged.
 
+To authorize Soft Factory to obtain evidence in a separate verification job,
+use `/soft-factory --resume RUN_ID --check-work CHECK_MESSAGE_ID` followed by
+the exact work and its constraints. Soft Factory assigns it to the executor,
+then sends the resulting package to the same checker. This leaves product
+code, tests, PLAN, and attempt counters unchanged. It does not grant an
+additional CHECK re-gather.
+
 ## What the plugin does
 
 `pdca-planner` classifies the task and sets the acceptance criteria.
