@@ -71,16 +71,88 @@ export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeS
   return await ctx.session.context({ sessionID: workerID }) as unknown as readonly SessionMessage[]
 }
 
-export function pdcaReport(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
+function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
   const start = messages.findIndex((message) => message.type === "user" && message.id === promptID)
-  if (start < 0) return
-  const end = messages.findIndex((message, index) => index > start && (message.type === "idle" || message.type === "user"))
-  if (end < 0 || messages[end]?.type !== "idle" || messages[end]?.outcome !== "succeeded") return
-  const report = messages.slice(start + 1, end).reverse().find((message) => message.type === "assistant")
-  if (report?.agent !== agent) return
-  const texts = (report.content ?? []).filter((part) => part.type === "text")
-  if (texts.length !== 1 || !texts[0]?.text?.trim()) return
-  return { id: report.id, text: texts[0].text, promptID }
+  if (start < 0) return {}
+  const children = new Map<string, boolean>()
+  let assistant: SessionMessage | undefined
+  let idleOutcome: SessionMessage["outcome"]
+  let continuation = true
+  let report: { id: string; text: string; promptID: string } | undefined
+  for (const message of messages.slice(start + 1)) {
+    if (message.type === "user") return { report }
+    if (message.type === "synthetic") {
+      const { source, childID, state } = message.metadata ?? {}
+      if (source === "subagent" && childID && state && children.has(childID)) {
+        // A child can complete a model turn while its own background work is
+        // still active. The native notice header distinguishes that case.
+        const notice = /^<background-result kind="subagent" sessionID="([^"]+)" state="([^"]+)"/u.exec(message.text ?? "")
+        const status = notice?.[1] === childID ? notice[2] : state
+        children.set(childID, status === "running")
+        continuation = true
+        idleOutcome = undefined
+        report = undefined
+      }
+    } else if (continuation && message.type === "assistant") {
+      assistant = message
+      for (const part of message.content ?? []) {
+        const job = part.state?.metadata
+        if (part.type === "tool" && part.name === "subagent" && job?.sessionID && job.status === "running") {
+          children.set(job.sessionID, true)
+        }
+      }
+    } else if (continuation && message.type === "idle") {
+      idleOutcome = message.outcome
+      continuation = false
+      const texts = assistant?.content?.filter((part) => part.type === "text")
+      if (message.outcome === "succeeded" && ![...children.values()].some(Boolean) &&
+          assistant?.agent === agent && texts?.length === 1 && texts[0]?.text?.trim()) {
+        report = { id: assistant.id, text: texts[0].text, promptID }
+      }
+      assistant = undefined
+    }
+  }
+  return {
+    report,
+    pending: children.size > 0 &&
+      (continuation || (idleOutcome === "succeeded" && [...children.values()].some(Boolean))),
+  }
+}
+
+export function pdcaReport(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
+  return pdcaTurn(messages, promptID, agent).report
+}
+
+async function waitForPdcaReport(
+  ctx: OpenCodePluginContext, sessionID: NativeSession["id"], promptID: string, agent: PdcaRole, signal: AbortSignal,
+) {
+  await ctx.session.wait({ sessionID }, { signal })
+  const read = async () => pdcaTurn(await roleMessages(ctx, sessionID), promptID, agent)
+  const state = await read()
+  if (!state.pending) return state.report
+
+  const subscription = new AbortController()
+  const events = ctx.event.subscribe({
+    types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"],
+    signal: AbortSignal.any([signal, subscription.signal]),
+  })[Symbol.asyncIterator]()
+  try {
+    // Subscribe before rereading the transcript so an idle during setup is not lost.
+    let event = events.next()
+    void event.catch(() => undefined)
+    let latest = await read()
+    while (latest.pending) {
+      const next = await event
+      signal.throwIfAborted()
+      if (next.done) throw new Error(`OpenCode stopped reporting continuations for ${sessionID}/${promptID}`)
+      if (next.value.data.sessionID === sessionID) latest = await read()
+      if (latest.pending) event = events.next()
+    }
+    return latest.report
+  } finally {
+    subscription.abort()
+    await events.return?.()
+  }
 }
 
 export async function sendPdcaBrief(
@@ -129,18 +201,17 @@ export function pdcaTurns({ ctx, sessionID, runID, signal }: PdcaDrive) {
       (busyAt > (idleAt ?? -1) || (busyAt === idleAt && messages.at(-1)?.type !== "idle"))
     const prior = messages.find((message) => message.type === "user" && message.id === promptID)
     if (prior) {
-      const existing = pdcaReport(messages, promptID, agent)
-      if (existing) return { ...existing, sessionID: id, brief: prior.text ?? "" }
-      if (!busy) throw new Error(`cannot reconcile ${turn} in ${id}/${promptID}`)
+      const existing = pdcaTurn(messages, promptID, agent)
+      if (existing.report) return { ...existing.report, sessionID: id, brief: prior.text ?? "" }
+      if (!busy && !existing.pending) throw new Error(`cannot reconcile ${turn} in ${id}/${promptID}`)
     } else {
       if (messages.length && busy) throw new Error(`${agent} is still working in ${id}`)
       await beforeSend?.()
       signal.throwIfAborted()
       await sendPdcaBrief(ctx, id, promptID, brief)
     }
-    await ctx.session.wait({ sessionID: id }, { signal })
+    const report = await waitForPdcaReport(ctx, id, promptID, agent, signal)
     signal.throwIfAborted()
-    const report = pdcaReport(await roleMessages(ctx, id), promptID, agent)
     if (!report) throw new Error(`${agent} supplied no completed report for ${id}/${promptID}`)
     return { ...report, sessionID: id, brief: prior?.text ?? brief }
   }

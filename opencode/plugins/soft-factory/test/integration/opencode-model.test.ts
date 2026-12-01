@@ -225,6 +225,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       ].join("\n"))
     }
     const recordOpenAct = () => record(`- phase: \`ACT\` · record: \`open\` · outcome: \`${outcome}\``)
+    const delegatedDo = scenario === "accepted"
+    let finishChild!: () => void
+    const childMayFinish = new Promise<void>((resolve) => { finishChild = resolve })
+    const delegatedTask = "Produce the candidate fixture for the executor."
     const provider = createServer(async (request, response) => {
       try {
         const parsed = await body(request)
@@ -299,7 +303,28 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             await record("- phase: `PLAN` · record: `open` · outcome: `pending`")
             text = `PLAN recorded.\nSOFT-FACTORY {"state":"ready","plan":${reference}}`
           }
+        } else if (brief?.includes(delegatedTask) && !brief.includes("Carry out DO under the frozen contract.")) {
+          await childMayFinish
+          turns.push("do-child")
+          text = "Delegated candidate fixture is ready."
+        } else if (delegatedDo && messages.some((message) =>
+          message.content?.includes("Delegated candidate fixture is ready.")) &&
+          !candidate) {
+          turns.push("do-finish")
+          candidate = await pin("check", "mode: candidate\n<!-- end CHECK handoff -->\n")
+          text = `Candidate complete.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.includes("Carry out DO under the frozen contract.")) {
+          if (delegatedDo) {
+            if (!messages.slice(user + 1).some((message) => message.role === "tool")) {
+              turns.push("do")
+              return respond(parsed, response, "", {
+                name: "subagent",
+                args: { agent: "fixture-worker", description: "Prepare candidate fixture", prompt: delegatedTask },
+              })
+            }
+            turns.push("do-progress")
+            return respond(parsed, response, "Implementation started; the child is still working.")
+          }
           turns.push("do")
           if (cannotFinish) {
             text = 'Cannot finish under the frozen contract: prerequisite unavailable.\nSOFT-FACTORY {"outcome":"cannot-finish"}'
@@ -367,11 +392,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           { action: "*", resource: "*", effect: "deny" },
           ...(role === "pdca-executor" ? [
             ...(terminal ? [{ action: pinTool, resource: "*", effect: "allow" }] : []),
+            ...(delegatedDo ? [{ action: "subagent", resource: "fixture-worker", effect: "allow" }] : []),
             { action: "edit", resource: "*.pdca/sf-*/rv1/report-*.md", effect: pinDenied ? "deny" : "allow" },
             { action: "edit", resource: "*.pdca/status/sf-*.md", effect: actDenied ? "deny" : "allow" },
           ] : []),
         ],
       }
+    }
+    if (delegatedDo) config.agents["fixture-worker"] = {
+      description: "Delegated candidate producer", mode: "subagent", model: "local/alpha",
+      permissions: [{ action: "*", resource: "*", effect: "deny" }],
     }
     config.agents["pdca-orchestrator"] = { description: "Configured driver model", mode: "subagent", model: "local/alpha" }
     config.permissions = [
@@ -413,6 +443,20 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         throw new Error(JSON.stringify({ inbox, turns, logs: server.logs() }))
       }
       await command(task)
+      if (delegatedDo) {
+        await expect.poll(async () => {
+          const children = await api(`?parentID=${chat.id}`)
+          const executor = children.find((item: { agent: string }) => item.agent === "pdca-executor")
+          if (!executor) return false
+          const messages = await api(`/${executor.id}/message`)
+          return messages[0]?.type === "idle" && messages[1]?.content?.some((part: { text?: string }) =>
+            part.text === "Implementation started; the child is still working.")
+        }, { timeout: 15_000 }).toBe(true)
+        expect((await api(`?parentID=${chat.id}`)).some((item: { agent: string }) => item.agent === "pdca-check")).toBe(false)
+        expect((await api(`/${chat.id}/inbox`)).some((item: { payload?: { text?: string } }) =>
+          item.payload?.text?.includes("Blocked:"))).toBe(false)
+        finishChild()
+      }
       const [done] = await closureNotices(1)
       let finalStatus: string | undefined
       if (pinDenied) await expect(fs.stat(path.join(project, status))).rejects.toMatchObject({ code: "ENOENT" })
@@ -444,6 +488,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(turns).toEqual(pinDenied ? ["plan", "pin-terminal-plan", "pin-denied"] :
         terminal ? ["plan", "pin-terminal-plan", "record-terminal-plan", "retrospective"] : [
         "plan", ...(cannotFinish ? [] : ["scout", "request-quote", "scout-quote", "finish-plan", "withheld", "clarify"]), "record", "do",
+        ...(delegatedDo ? ["do-progress", "do-child", "do-finish"] : []),
         ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
         "retrospective", ...(legacy || autocommit ? ["act"] : []),
       ])
@@ -457,6 +502,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(turns).toEqual(firstTurns)
       if (finalStatus) expect(await fs.readFile(path.join(project, status), "utf8")).toBe(finalStatus)
     } finally {
+      finishChild()
       await server.stop()
       await new Promise<void>((resolve) => provider.close(() => resolve()))
       await fs.rm(fixture.directory, { recursive: true, force: true })
