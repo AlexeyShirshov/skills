@@ -687,7 +687,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("open-step", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
         }
         if (brief.includes("Carry out DO under the frozen contract.")) {
+          expect(brief).toMatch(/^Current assignment: execute DO for cycle N=1, revision r1, attempt n1\./u)
           expect(brief).toContain("This step measures only; no product changes.")
+          expect(brief).not.toContain("The executor closes the step in the shared status")
+          if (isolated) {
+            if (!turns.includes("do-echoed-plan")) {
+              return reply("do-echoed-plan", { plan: JSON.parse(stepPlan), state: { N: 1, r: 1, n: 1, rv: 1 } })
+            }
+            expect(brief).toContain("only confirmed PLAN")
+            expect(brief).toContain("Do not record PLAN again, restart the attempt, or revisit earlier steps.")
+            expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
+          }
           return reply("measure", `**Measurement finished; the baseline is recorded.** See [the report](https://example.invalid/report) and \`baseline.json\` for the exact measurement inputs and results.\n\nSOFT-FACTORY ${JSON.stringify({
             packet: await packet(field("evidence_root"), "check-measurement"),
           })}`)
@@ -850,7 +860,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
         "entry", "prepare", ...(isolated ? ["wrong-step-receipt", "wrong-reconciliation-receipt"] : []),
-        "open-step", "measure", "check-measurement", "record-step-evidence-request",
+        "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered"] : []),
         "record-check", "step-retro", "step-act",

@@ -209,8 +209,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         profile: [
           campaignContext,
           `Active step: ${step}; kind: ${kind}; overlay: ${overlay}. Apply the base cycle to this step, and record it only inside the campaign's status.`,
-          kind === "current-state" ? "This step measures only; no product changes. On accepted ACT, record the accepted baseline." : "For change DO, preserve the accepted baseline and the authorized step scope.",
-          "On ACT, record the step result, accepted basis where applicable, shared counters and checkpoint according to pdca-incremental. The executor closes the step in the shared status after the independent retrospective; do not return actReady for mechanical closure.",
+          kind === "current-state" ? "This step measures only; no product changes." : "Preserve the accepted baseline and the authorized step scope.",
         ].join("\n"),
         overlayInstructions, plannerInstructions: itemDecisionInstructions, collection: false,
         assessRevision(revision) {

@@ -43,6 +43,7 @@ const checkRoute = z.discriminatedUnion("route", [
 ])
 const accepted = z.object({ verdict: z.literal("accepted"), packet: Ref, actReady }).strict()
 const candidate = z.union([packetReceipt, z.object({ outcome: z.literal("cannot-finish") }).strict()])
+const planReceipt = z.object({ plan: Ref, state: countersSchema }).strict()
 
 type CycleControl = {
   input: PdcaDrive
@@ -253,8 +254,11 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     outcome: string, origin?: PdcaReport,
   ) {
     const isAccepted = outcome === "accepted"
+    const actProfile = work.nestedCampaignStep
+      ? `${profile()}\nRecord the step result, accepted basis where applicable, shared counters and checkpoint according to pdca-incremental. The executor closes the step in the shared status after the independent retrospective.`
+      : profile()
     const closure = await closePdcaAct({
-      ...work, profile: profile(), plan: attempt.plan, packet, evidence: evidence(),
+      ...work, profile: actProfile, plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
     })
@@ -267,8 +271,12 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     return "incomplete" as const
   }
 
-  async function runDo() {
-    return invoke(executor, `do${turn()}`, [
+  async function runDo(previous?: PdcaReport) {
+    return invoke(executor, previous ? `do${turn()}:reconcile-plan-echo` : `do${turn()}`, [
+      `Current assignment: execute DO for cycle N=${attempt.state.N}, revision r${attempt.state.r}, attempt n${attempt.state.n}. The PLAN is already recorded; its receipt is not a DO result.`,
+      ...(previous ? [
+        `The previous response ${pdcaSource(previous)} only confirmed PLAN. Inspect the assigned step and worktree first; preserve any existing work and evidence for this attempt. Then carry out the authorized DO and return its candidate or incomplete result. Do not record PLAN again, restart the attempt, or revisit earlier steps.`,
+      ] : []),
       profile(),
       `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Follow the original task, criteria and scope by exact reference in ${statusPath}.`,
       "Load the installed pdca skill. Carry out DO under the frozen contract. Preserve the original task, record DO and freeze the candidate.",
@@ -280,13 +288,14 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       "For a complete candidate, write the ready CHECK brief and package it using the installed scripts/check_handoff.py candidate procedure. Include only the applicable overlay sections verbatim; give CHECK no installed file paths.",
       'For a ready candidate, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
       'If DO cannot finish under the contract and you are returning DO → ACT, report cause, evidence and remaining requirements, then end with: SOFT-FACTORY {"outcome":"cannot-finish"}. A transport issue or pending verification is not this outcome.',
+      ...(previous ? ["Exact authorized planner report follows:", input.plan.text] : []),
     ].join("\n"), async () => {
       const state = await requireStatus(attempt.plan)
       const phase = attempt.finding ? "DO" : "PLAN"
       const lines = state.split(/\r?\n/u)
       const isOpen = (name: string) => lines.includes(`- phase: \`${name}\` · record: \`open\` · outcome: \`pending\``)
       // A campaign can persist its first PLAN→DO transition before the executor starts work.
-      const alreadyOpen = work.nestedCampaignStep && turn() === "" && isOpen("DO")
+      const alreadyOpen = !previous && work.nestedCampaignStep && turn() === "" && isOpen("DO")
       if (!isOpen(phase) && !alreadyOpen) {
         throw new Error(`PDCA status has not recorded the authorized ${phase} boundary`)
       }
@@ -302,7 +311,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           throw new Error("the recorded cycle counters disagree with the DO handoff")
         }
       }
-      if (alreadyOpen) await verifyPdcaArtifact(root, attempt.plan, attempt.plan.path)
+      if (alreadyOpen || previous) await verifyPdcaArtifact(root, attempt.plan, attempt.plan.path)
       await beforeDo?.(attempt.state)
     })
   }
@@ -354,13 +363,27 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
   }
 
   for (;;) {
-    const doReport = await runDo()
+    let doReport = await runDo()
     let result: z.infer<typeof candidate>
     try {
-      result = receipt(doReport.text, candidate)
+      const response = receipt(doReport.text, work.nestedCampaignStep && turn() === ""
+        ? z.union([candidate, planReceipt]) : candidate)
+      if ("plan" in response) {
+        const { plan, state } = attempt
+        if (response.plan.path !== plan.path || response.plan.sha256 !== plan.sha256 ||
+            response.state.N !== state.N || response.state.r !== state.r ||
+            response.state.n !== state.n || response.state.rv !== state.rv) {
+          throw new Error("the PLAN receipt does not match this DO assignment")
+        }
+        await publish("DO", doReport, "The reply only confirms PLAN. Reissue DO for the same attempt if PLAN is still open.")
+        doReport = await runDo(doReport)
+        result = receipt(doReport.text, candidate)
+      } else {
+        result = response
+      }
     } catch (error) {
       await publish("DO", doReport, "Pause: the executor did not provide a valid candidate or incomplete-DO report.")
-      throw error
+      throw new Error(`DO did not return a candidate or incomplete result from ${pdcaSource(doReport)}: ${error instanceof Error ? error.message : String(error)}`)
     }
     if ("outcome" in result) {
       await publish("DO", doReport, "Record incomplete execution and proceed to ACT without CHECK.")
