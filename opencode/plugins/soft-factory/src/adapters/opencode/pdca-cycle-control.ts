@@ -53,6 +53,7 @@ type CycleControl = {
   plan: Ref
   initial?: Counters
   nestedCampaignStep?: boolean
+  turnPrefix?: string
   overlayInstructions: string
   plannerInstructions: string
   profile: string
@@ -112,6 +113,7 @@ export async function recoverPdcaCheck(options: {
   checked: PdcaReport
   packet: Ref
   reason: string
+  turnPrefix?: string
   currentReason?: () => Promise<string | undefined>
   beforeSend?: () => Promise<void>
 }): Promise<Ref> {
@@ -123,7 +125,7 @@ export async function recoverPdcaCheck(options: {
   const saved = messages.find((message, index) => {
     if (message.type !== "user" || !message.text?.startsWith(marker + prefix)) return false
     const turn = message.text.split("\n", 1)[0]!.slice(marker.length)
-    if (message.id !== pdcaTurnID(input.runID, turn)) return false
+    if (message.id !== pdcaTurnID(input.runID, `${options.turnPrefix ?? ""}${turn}`)) return false
     const { report, pending } = pdcaTurn(messages, message.id, executor)
     if (!report) return message === lastPrompt &&
       (pending || !messages.slice(index + 1).some((entry) => entry.type === "idle"))
@@ -399,6 +401,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       if (route.route === "blocked") {
         packet = await recoverPdcaCheck({
           input, invoke, root, evidence: evidence(), profile: profile(), checked: check, packet,
+          turnPrefix: work.turnPrefix,
           reason: `CHECK remains open at ${statusPath}: ${route.reason}`,
           currentReason: async () => {
             const status = await requireStatus(attempt.plan)

@@ -156,11 +156,13 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         throw new Error("campaign step handoff does not match the exact PLAN and recorded initial counters")
       }
       requirePdcaRef(handoff.plan, `${stepEvidence}/report-${handoff.plan.sha256}.md`)
-      const stepInvoke: typeof invoke = (role, turn, brief, beforeSend) => invoke(role, `${stepKey}:${turn}`, brief, beforeSend)
+      const turnPrefix = `${stepKey}:`
+      const stepInvoke: typeof invoke = (role, turn, brief, beforeSend) => invoke(role, turnPrefix + turn, brief, beforeSend)
       const result = await controlPdcaCycle({
         input: { ...input, plan: current, notify: async () => undefined },
         invoke: stepInvoke, root, statusPath: status, evidenceBase: stepBase, plan: handoff.plan, initial: handoff.state,
         nestedCampaignStep: true,
+        turnPrefix,
         profile: [
           campaignContext,
           `Active step: ${step}; kind: ${kind}; overlay: ${overlay}. Apply the base cycle to this step, and record it only inside the campaign's status.`,

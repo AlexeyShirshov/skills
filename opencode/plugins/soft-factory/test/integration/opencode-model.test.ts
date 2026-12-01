@@ -627,6 +627,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const turns: string[] = []
     const briefs = new Map<string, string>()
     const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
+    const preservationBlocked = "The existing write record is unavailable."
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let finalized = false
     const save = async (file: string, text: string) => {
@@ -685,9 +686,18 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
               check: await pin(field("evidence_root"), "report", preservationRequest),
             })
           }
+          if (isolated && !turns.includes("check-measurement-recovered")) {
+            return reply("record-step-blocked", {
+              route: "blocked", reason: preservationBlocked,
+              check: await pin(field("evidence_root"), "report", preservationBlocked),
+            })
+          }
           await stepStatus("ACT", "open", "accepted")
           // Older campaign receipts can still carry actReady from before this routing change.
           return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro"), actReady: true })
+        }
+        if (brief.startsWith("Soft Factory recovery turn:")) {
+          return reply("recover-step", { packet: await packet(field("evidence_root"), "check-measurement-recovered") })
         }
         if (brief.includes("Exact retrospective source:")) {
           expect(brief).toContain("The executor closes the step in the shared status")
@@ -728,6 +738,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         const check = briefs.get(brief)
         if (check === "check-measurement") return reply(check, preservationRequest)
+        if (isolated && check === "check-measurement-recheck") return reply(check, preservationBlocked)
         if (check === "check-goal") return reply(check, "Missing whole-goal evidence for GOAL-1.")
         if (check) return reply(check, "Independent review report.")
         throw new Error(`Unexpected campaign brief: ${brief}`)
@@ -780,7 +791,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       await waitForSoftFactory(server.baseURL, server.authorization, project)
       const chat = await api("", { title: "Campaign origin", location: { directory: project } })
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
-      const completion = async (count: number) => {
+      const outcome = async (count: number, expectedBlocker = false) => {
         for (let i = 0; i < 150; i++) {
           const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string } }>
           const messages = inbox.flatMap((item) => item.payload?.text ? [item.payload.text] : [])
@@ -789,14 +800,22 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(messages.filter((text) => text.includes("Step 1 accepted; ACT completed."))).toHaveLength(1)
             return notices.at(-1)!
           }
-          const blocker = messages.find((text) => text.includes("Blocked:"))
-          if (blocker) throw new Error(`${blocker}\n${turns.join(", ")}\n${server.logs()}`)
+          const blockers = messages.filter((text) => text.includes("Blocked:"))
+          if (blockers.length > Number(isolated)) throw new Error(`${blockers.join("\n")}\n${turns.join(", ")}\n${server.logs()}`)
+          if (blockers.length) {
+            expect(blockers[0]).toContain(preservationBlocked)
+            if (expectedBlocker) return blockers[0]!
+          }
           await wait(150)
         }
         throw new Error(`Missing campaign outcome: ${turns.join(", ")}\n${server.logs()}`)
       }
       await command(isolated ? "Verify the campaign goal in a separate worktree, including all artifacts." : "Verify the campaign goal")
-      const done = await completion(1)
+      if (isolated) {
+        const blocked = await outcome(1, true)
+        await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]} Verify the newly available write record.`)
+      }
+      const done = await outcome(1)
       if (isolated) {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
         expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")))
@@ -805,13 +824,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
         "entry", "prepare", "open-step", "measure", "check-measurement", "record-step-evidence-request",
-        "observe-doc", "gather-step-evidence", "check-measurement-recheck", "record-check", "step-retro", "step-act",
+        "observe-doc", "gather-step-evidence", "check-measurement-recheck",
+        ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered"] : []),
+        "record-check", "step-retro", "step-act",
         "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
         "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",
       ])
       const firstTurns = [...turns]
       await command(`--resume ${/run_[a-z0-9_]+/u.exec(done)![0]}`)
-      await completion(2)
+      await outcome(2)
       expect(turns).toEqual(firstTurns)
     } finally {
       await server.stop()
