@@ -52,6 +52,7 @@ type CycleControl = {
   evidenceBase: string
   plan: Ref
   initial?: Counters
+  allowOpenInitialDo?: boolean
   overlayInstructions: string
   plannerInstructions: string
   profile: string
@@ -269,16 +270,26 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     ].join("\n"), async () => {
       const state = await requireStatus(attempt.plan)
       const phase = attempt.finding ? "DO" : "PLAN"
-      if (!state.includes(`- phase: \`${phase}\` · record: \`open\` · outcome: \`pending\``)) {
+      const lines = state.split(/\r?\n/u)
+      const isOpen = (name: string) => lines.includes(`- phase: \`${name}\` · record: \`open\` · outcome: \`pending\``)
+      // A campaign can persist its first PLAN→DO transition before the executor starts work.
+      const alreadyOpen = work.allowOpenInitialDo && turn() === "" && isOpen("DO")
+      if (!isOpen(phase) && !alreadyOpen) {
         throw new Error(`PDCA status has not recorded the authorized ${phase} boundary`)
       }
-      if (turn() !== "") {
+      if (turn() !== "" || alreadyOpen) {
         const { N, r, n } = attempt.state
-        if (!state.includes(`cycle: \`N=${N}\` · revision: \`r=${r}\``) ||
-            (!state.includes(`attempt: \`n=${n}\``) && !(attempt.finding && state.includes(`attempt: \`n=${n - 1}\``)))) {
+        const cycle = `cycle: \`N=${N}\` · revision: \`r=${r}\``
+        const currentAttempt = `attempt: \`n=${n}\``
+        const countersMatch = alreadyOpen
+          ? lines.includes(`- ${cycle} · ${currentAttempt}`)
+          : state.includes(cycle) &&
+            (state.includes(currentAttempt) || (attempt.finding && state.includes(`attempt: \`n=${n - 1}\``)))
+        if (!countersMatch) {
           throw new Error("the recorded cycle counters disagree with the DO handoff")
         }
       }
+      if (alreadyOpen) await verifyPdcaArtifact(root, attempt.plan, attempt.plan.path)
       await beforeDo?.(attempt.state)
     })
   }

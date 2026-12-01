@@ -145,7 +145,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       const opened = await invoke(executor, `${stepKey}:record-plan`, [
         campaignContext,
         `step_id: ${step}; step_kind: ${kind}; step_overlay: ${overlay}\nstep_evidence_root: ${stepEvidence}`,
-        `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record, ready at PLAN → DO.`,
+        `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record as open PLAN, pending outcome. Do not start DO or run the step in this turn.`,
         kind === "current-state" ?
           "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT." :
           "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract.",
@@ -160,6 +160,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       const result = await controlPdcaCycle({
         input: { ...input, plan: current, notify: async () => undefined },
         invoke: stepInvoke, root, statusPath: status, evidenceBase: stepBase, plan: handoff.plan, initial: handoff.state,
+        allowOpenInitialDo: true,
         profile: [
           campaignContext,
           `Active step: ${step}; kind: ${kind}; overlay: ${overlay}. Apply the base cycle to this step, and record it only inside the campaign's status.`,

@@ -642,9 +642,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     }
     const stepStatus = (phase: string, state: string, outcome: string) => save(campaign, [
       `Status: ${finalized ? "met" : "running"}`, "## Step records", "### Step 1", "#### Current state",
+      "- cycle: `N=1` · revision: `r=1` · attempt: `n=1`",
       `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
       "#### PLAN record", stepPlan, "#### Approval record", "not applicable: autonomous",
-    ].join("\n"))
+    ].join("\r\n"))
     const provider = createServer(async (request, response) => {
       try {
         const parsed = await body(request)
@@ -664,7 +665,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         if (brief.includes("step_kind: current-state")) {
           const frozen = await pin(field("step_evidence_root"), "report", plan)
           stepPlan = JSON.stringify(frozen)
-          await stepStatus("PLAN", "open", "pending")
+          // The executor can record PLAN→DO before the measurement is dispatched.
+          await stepStatus("DO", "open", "pending")
           return reply("open-step", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
         }
         if (brief.includes("Carry out DO under the frozen contract.")) {
