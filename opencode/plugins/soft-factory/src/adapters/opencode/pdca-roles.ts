@@ -174,7 +174,8 @@ export type PdcaDrive = {
   plan: PdcaReport
   terminalReportPin?: TerminalReportPin
   suppliedFacts?: { reportID: string; text: string }
-  suppliedCheckEvidence?: { reportID: string; text: string; work?: boolean }
+  suppliedCheckEvidence?: { reportID: string; text: string }
+  checkContinuation?: { reportID: string; text: string }
   onCheckPending?: (reportID: string) => Promise<void>
   signal: AbortSignal
   notify: (text: string) => Promise<unknown>

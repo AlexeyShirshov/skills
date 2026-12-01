@@ -14,7 +14,8 @@ import { registerPdcaCheckEvents } from "./pdca-check-events.js"
 const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
 const maxTitleLength = 80
-const RESUME = /^--resume (run_[a-z0-9_]+)(?: (--facts|--check-evidence|--check-work) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*))?$/u
+const RESUME = /^--resume (run_[a-z0-9_]+)(?:[ \t\r\n]+(\S[\s\S]*))?$/u
+const EVIDENCE = /^(--facts|--check-evidence) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
 
 export async function registerPdcaCommand(
   ctx: OpenCodePluginContext,
@@ -40,15 +41,17 @@ export async function registerPdcaCommand(
         return
       }
 
-      const [, resume, option, reportID, text] = RESUME.exec(prompt.text.trim()) ?? []
+      const [, resume, additional] = RESUME.exec(prompt.text.trim()) ?? []
+      const [, option, reportID, text] = EVIDENCE.exec(additional ?? "") ?? []
       const supplied = reportID && text ? { reportID, text } : undefined
       const suppliedFacts = option === "--facts" ? supplied : undefined
-      const suppliedCheckEvidence = option === "--check-evidence" || option === "--check-work" ?
-        supplied && { ...supplied, work: option === "--check-work" } : undefined
+      const suppliedCheckEvidence = option === "--check-evidence" ? supplied : undefined
+      const continuation = additional && !option ? additional : undefined
+      let checkContinuation: { reportID: string; text: string } | undefined
       let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string }
       try {
-        if (!resume && /^--resume(?:\s|$)/u.test(prompt.text.trimStart())) {
-          throw new Error("use --resume RUN_ID, or append --facts MESSAGE_ID with facts, --check-evidence MESSAGE_ID with evidence references, or --check-work MESSAGE_ID with the explicitly authorized verification work")
+        if ((!resume && /^--resume(?:\s|$)/u.test(prompt.text.trimStart())) || continuation?.startsWith("--")) {
+          throw new Error("use --resume RUN_ID, followed by an authorized verification request or by --facts MESSAGE_ID / --check-evidence MESSAGE_ID with the evidence")
         }
         if (Buffer.byteLength(prompt.text, "utf8") > maxTaskBytes) {
           throw new Error(`the task exceeds ${maxTaskBytes} bytes`)
@@ -74,6 +77,13 @@ export async function registerPdcaCommand(
               metadata?.source !== "soft-factory" || metadata.runID !== runID ||
               typeof metadata.promptID !== "string") {
             throw new Error("the assigned PLAN does not belong to this chat")
+          }
+          if (continuation) {
+            const pending = await checkpoint.pending(runID)
+            if (!pending || pending.sessionID !== sessionID) {
+              throw new Error(`no paused CHECK is registered for ${runID}; resume the run without instructions first`)
+            }
+            checkContinuation = { reportID: pending.reportID, text: continuation }
           }
           plan = { runID, workerID, promptID: metadata.promptID, pdcaPath: skill.path }
         } else {
@@ -109,8 +119,7 @@ export async function registerPdcaCommand(
           }
         }
       } catch (error) {
-        const operation = /^--resume(?:\s|$)/u.test(prompt.text.trimStart()) ? "resume run" : "start PLAN"
-        await notify(`Could not ${operation}: ${errorMessage(error)}`)
+        await notify(`Could not ${resume || prompt.text.trimStart().startsWith("--resume") ? "resume" : "start PLAN"}: ${errorMessage(error)}`)
         return
       }
 
@@ -134,8 +143,8 @@ export async function registerPdcaCommand(
           ctx, sessionID, runID: plan.runID, pdcaPath: plan.pdcaPath,
           task: original.slice(boundary + PLAN_TASK_MARKER.length),
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
-          suppliedFacts, suppliedCheckEvidence, terminalReportPin,
-          onCheckPending: (reportID: string) => checkpoint(plan.runID, sessionID, reportID),
+          suppliedFacts, suppliedCheckEvidence, checkContinuation, terminalReportPin,
+          onCheckPending: (reportID: string) => checkpoint.update(plan.runID, sessionID, reportID),
         }
         const resolved = await finishPendingPlan(initial, "entry-plan")
         if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
@@ -156,7 +165,7 @@ export async function registerPdcaCommand(
         } else {
           await drivePdcaCampaign(input, decision)
         }
-        if (!shutdown.signal.aborted) await checkpoint(plan.runID, sessionID)
+        if (!shutdown.signal.aborted) await checkpoint.update(plan.runID, sessionID)
       })().catch(async (error) => {
         if (shutdown.signal.aborted) return
         await requireConversation(ctx, sessionID)

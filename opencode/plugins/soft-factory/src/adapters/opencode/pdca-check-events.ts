@@ -112,7 +112,7 @@ export async function registerPdcaCheckEvents(
   })().catch(log)
   void inspectPending().catch(log)
 
-  return async (runID: string, sessionID: NativeSession["id"], reportID?: string) => {
+  async function update(runID: string, sessionID: NativeSession["id"], reportID?: string) {
     const previous = await pending(runID)
     if (!reportID) {
       if (previous) await ctx.storage.remove(keyPrefix + runID)
@@ -122,4 +122,5 @@ export async function registerPdcaCheckEvents(
       void inspectWorkers(runID, sessionID).catch(log)
     }
   }
+  return { pending, update }
 }

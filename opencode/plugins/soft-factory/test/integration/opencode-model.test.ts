@@ -49,7 +49,7 @@ async function body(request: IncomingMessage): Promise<ModelRequest> {
 }
 
 function respond(
-  request: ModelRequest, response: ServerResponse, text: string, toolCall?: { name: string; args: object },
+  request: ModelRequest, response: ServerResponse, text: string, toolCall?: { name: string; args: object; id?: string },
 ) {
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
   const chunk = (delta: Record<string, unknown>, finish: string | null = null) =>
@@ -69,7 +69,7 @@ function respond(
       tool_calls: [
         {
           index: 0,
-          id: "call_soft_factory_test",
+          id: toolCall.id ?? "call_soft_factory_test",
           type: "function",
           function: { name: toolCall.name, arguments: JSON.stringify(toolCall.args) },
         },
@@ -173,13 +173,13 @@ async function onceProject(providerPort: number, prefix: string) {
 }
 
 describe.skipIf(!enabled)("OpenCode model inference integration", () => {
-  it.each(["accepted", "accepted-autocommit", "accepted-check-work", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
+  it.each(["accepted", "accepted-autocommit", "accepted-check-continuation", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
     const pinDenied = scenario === "terminal-plan-pin-denied"
     const terminal = scenario === "terminal-plan" || pinDenied
     const actDenied = scenario === "act-write-denied"
     const legacy = scenario === "legacy-act"
-    const checkWork = scenario === "accepted-check-work"
-    const autocommit = scenario === "accepted-autocommit" || checkWork
+    const authorizeVerification = scenario === "accepted-check-continuation"
+    const autocommit = scenario === "accepted-autocommit" || authorizeVerification
     const needsFacts = scenario === "accepted" || autocommit
     const task = autocommit ? "Compute the value. Автокомит." : "Compute the value"
     const cannotFinish = scenario === "incomplete-do" || actDenied || legacy
@@ -379,15 +379,30 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           candidate = await pin("check", "mode: candidate\nObserved evidence for AC-1\n<!-- end CHECK handoff -->\n")
           text = `Evidence gathered.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.startsWith("Soft Factory recovery turn:")) {
-          turns.push("check-recover")
-          if (checkWork) {
-            expect(brief).toContain("outside the spent CHECK re-gather")
-            expect(brief).toContain("Run the selected test against an isolated fixture.")
-            expect(brief).toContain("Confirm the candidate identity before and after")
+          if (authorizeVerification) {
+            expect(brief).toContain("Verify rollback on the frozen candidate in an isolated environment.")
+            expect(brief).toContain("You own the verification setup and recovery from routine infrastructure failures")
+            expect(brief).not.toContain("Do not rerun tests")
+            const toolOutputs = messages.slice(user + 1).filter((message) => message.role === "tool")
+            if (toolOutputs.length === 0) {
+              turns.push("port-bind")
+              return respond(parsed, response, "", {
+                name: "shell", id: "call_fixture_port_bind", args: { command: "printf 'WSAEADDRINUSE\\n'; exit 1" },
+              })
+            }
+            expect(toolOutputs[0]?.content).toContain("WSAEADDRINUSE")
+            if (toolOutputs.length === 1) {
+              turns.push("alternate-port")
+              return respond(parsed, response, "", {
+                name: "shell", id: "call_fixture_alternate_port", args: { command: "printf 'Alternate port ready\\n'" },
+              })
+            }
+            expect(toolOutputs[1]?.content).toContain("Alternate port ready")
           } else {
             expect(brief).toContain("attempts/live-results.xml")
             expect(brief).toContain("Do not rerun tests")
           }
+          turns.push("check-recover")
           candidate = await pin("check", "mode: candidate\nNew evidence: attempts/live-results.xml\n<!-- end CHECK handoff -->\n")
           text = `Availability confirmed.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief === retrospective && retrospective) {
@@ -426,6 +441,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           ...(role === "pdca-executor" ? [
             ...(terminal ? [{ action: pinTool, resource: "*", effect: "allow" }] : []),
             ...(delegatedDo ? [{ action: "subagent", resource: "fixture-worker", effect: "allow" }] : []),
+            ...(authorizeVerification ? [{ action: "shell", resource: "*", effect: "allow" }] : []),
             { action: "edit", resource: "*.pdca/sf-*/rv1/report-*.md", effect: pinDenied ? "deny" : "allow" },
             { action: "edit", resource: "*.pdca/status/sf-*.md", effect: actDenied ? "deny" : "allow" },
           ] : []),
@@ -485,8 +501,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         await command(`--resume ${run}`)
         await closureNotices(2, "Current evidence remains unverified.")
         expect(turns).toEqual(beforeRecovery)
-        if (checkWork) {
-          await command(`--resume ${run} --check-work ${check} Run the selected test against an isolated fixture.`)
+        if (authorizeVerification) {
+          await command(`--resume ${run} Verify rollback on the frozen candidate in an isolated environment.`)
         } else {
           const children = await api(`?parentID=${chat.id}`)
           const scout = children.find((worker: { agent: string }) => worker.agent === "pdca-scout")
@@ -540,7 +556,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "plan", ...(cannotFinish ? [] : ["scout", "request-quote", "scout-quote", "finish-plan", "withheld", "clarify"]), "record", "do",
         ...(delegatedDo ? ["do-progress", "do-child", "do-finish"] : []),
         ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
-        ...(recoverCheck ? [...(checkWork ? [] : ["evidence-notice"]), "check-recover", "check", "record-check"] : []),
+        ...(recoverCheck ? [
+          ...(authorizeVerification ? ["port-bind", "alternate-port"] : ["evidence-notice"]),
+          "check-recover", "check", "record-check",
+        ] : []),
         "retrospective", ...(legacy || autocommit ? ["act"] : []),
       ])
       const firstTurns = [...turns]

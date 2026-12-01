@@ -63,12 +63,11 @@ Provide references to existing results from the same candidate. The executor
 confirms the change and packages the evidence for the same checker. This
 keeps the PLAN, candidate, and attempt counters unchanged.
 
-To authorize Soft Factory to obtain evidence in a separate verification job,
-use `/soft-factory --resume RUN_ID --check-work CHECK_MESSAGE_ID` followed by
-the exact work and its constraints. Soft Factory assigns it to the executor,
-then sends the resulting package to the same checker. This leaves product
-code, tests, PLAN, and attempt counters unchanged. It does not grant an
-additional CHECK re-gather.
+To continue a paused CHECK by authorizing a separate verification, put the
+request after `/soft-factory --resume RUN_ID` in the original chat. Soft Factory
+assigns it to the same executor, then sends the resulting package to the
+same checker. Use this form for work you authorize on the frozen candidate,
+such as running a specific check in an isolated test environment.
 
 ## What the plugin does
 
