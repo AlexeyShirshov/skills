@@ -667,6 +667,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("prepare", { preparation: await save(charter, "Immutable charter") })
         }
         if (brief.includes("step_kind: current-state")) {
+          if (isolated && !brief.startsWith("Recover the PLAN handoff")) {
+            return reply("wrong-step-receipt", { state: "completed" })
+          }
+          if (isolated) {
+            expect(brief).toContain("Inspect the assigned step's records before writing.")
+            expect(brief).toContain("Do not regenerate the PLAN, revisit earlier ACT, run DO or commit.")
+          }
           const frozen = await pin(field("step_evidence_root"), "report", plan)
           stepPlan = JSON.stringify(frozen)
           // The executor can record PLAN→DO before the measurement is dispatched.
@@ -675,7 +682,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.includes("Carry out DO under the frozen contract.")) {
           expect(brief).toContain("This step measures only; no product changes.")
-          return reply("measure", { packet: await packet(field("evidence_root"), "check-measurement") })
+          return reply("measure", `Measurement finished; the baseline is recorded.\n\nSOFT-FACTORY ${JSON.stringify({
+            packet: await packet(field("evidence_root"), "check-measurement"),
+          })}`)
         }
         if (brief.includes("Original CHECK source:")) {
           expect(brief).not.toContain('Include "actReady":true')
@@ -798,6 +807,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
            const notices = messages.filter((text) => text.includes("Campaign ACT completed: met."))
           if (notices.length === count) {
             expect(messages.filter((text) => text.includes("Step 1 accepted; ACT completed."))).toHaveLength(1)
+            const decisions = messages.filter((text) => text.includes("Measurement finished; the baseline is recorded."))
+            expect(decisions).toHaveLength(1)
+            expect(decisions[0]).toContain("**Response from `pdca-executor`** (DO")
+            expect(decisions[0]).toContain("**Soft Factory decision:** Send the frozen candidate to independent CHECK:")
+            expect(decisions[0]).not.toContain('SOFT-FACTORY {"packet"')
             return notices.at(-1)!
           }
           const blockers = messages.filter((text) => text.includes("Blocked:"))
@@ -823,7 +837,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", "prepare", "open-step", "measure", "check-measurement", "record-step-evidence-request",
+        "entry", "prepare", ...(isolated ? ["wrong-step-receipt"] : []),
+        "open-step", "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered"] : []),
         "record-check", "step-retro", "step-act",

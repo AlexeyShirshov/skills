@@ -226,6 +226,9 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
         z.object({ route: z.literal("continue") }).strict(),
         z.object({ route: z.literal("pause"), reason: z.string().trim().min(1) }).strict(),
       ]))
+      await input.onDecision?.(`Collection PLAN · ${itemID}`, compatibility, decision.route === "pause"
+        ? `Pause this item: ${decision.reason}`
+        : `Bind the revised PLAN to the existing schedule before dispatching DO.`)
       const source = `Exact planner decision: ${pdcaSource(compatibility)}. Revised PLAN: ${JSON.stringify(revised)}.`
       if (decision.route === "pause") {
         await write(`${reviseTurn}:pause`, [
@@ -287,6 +290,10 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     ].join("\n"), requireRecord)
     const decision = receipt(review.text, IntegrationReview)
     record = decision.record
+    await input.onDecision?.("Collection CHECK", verdict, "verdict" in decision
+      ? "Proceed to collection ACT with integration accepted."
+      : decision.route === "blocked" ? `Keep integration CHECK open: ${decision.reason}`
+        : "Gather the requested evidence and recheck the same integration candidate.")
     if ("verdict" in decision) {
       packet = decision.packet
       break

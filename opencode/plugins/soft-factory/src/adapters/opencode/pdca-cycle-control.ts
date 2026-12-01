@@ -161,9 +161,13 @@ export async function recoverPdcaCheck(options: {
     continuation ?? supplied ?? "",
   ].join("\n"), beforeSend)
   const result = receipt(recovered.text, recoveryReceipt)
-  if ("unavailable" in result) throw await blocked(result.unavailable)
+  if ("unavailable" in result) {
+    await input.onDecision?.("CHECK recovery", recovered, `Keep CHECK open: ${result.unavailable}`)
+    throw await blocked(result.unavailable)
+  }
   if (result.packet.sha256 === packet.sha256) throw await blocked("Recovery returned the old CHECK packet.")
   await verifyPdcaArtifact(root, result.packet, `${evidence}/check-${result.packet.sha256}.md`)
+  await input.onDecision?.("CHECK recovery", recovered, "Send the same candidate and the newly available evidence back to independent CHECK.")
   return result.packet
 }
 
@@ -191,7 +195,7 @@ export async function closePdcaAct(options: {
   const lessons = await invoke(checker, "retrospective", JSON.stringify(packet))
   if (prepared) {
     await finalizePreparedAct(prepared, evidence, plan, lessons)
-    return
+    return lessons
   }
   const pinSource = `First call ${terminalReportPinTool} with no arguments to pin the completed retrospective for this ACT.`
   const brief = [
@@ -225,11 +229,14 @@ export async function closePdcaAct(options: {
   if (!outcome || /^pending(?:\b|$)/u.test(outcome) || isAccepted !== accepted) {
     throw new Error("the ACT receipt is not backed by the originating outcome in completed status")
   }
+  return closure
 }
 
 export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): Promise<"accepted" | "incomplete"> {
   const { invoke, root, statusPath, input, requireStatus, overlayInstructions, evidenceBase } = work
   const { notify } = input
+  const publish = (phase: string, report: PdcaReport, next: string) =>
+    input.onDecision?.(`${phase} · cycle ${attempt.state.N}, r${attempt.state.r}/n${attempt.state.n}`, report, next)
   let attempt: Attempt = { plan: work.plan, state: work.initial ?? { N: 1, r: 1, n: 1, rv: 1 } }
   const evidence = () => `${evidenceBase}/rv${attempt.state.rv}`
   const profile = () => [
@@ -246,11 +253,12 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     outcome: string, origin?: PdcaReport,
   ) {
     const isAccepted = outcome === "accepted"
-    await closePdcaAct({
+    const closure = await closePdcaAct({
       ...work, profile: profile(), plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
     })
+    await publish("ACT", closure, `Record completed ACT (${outcome}) at \`${statusPath}\`.`)
     if (isAccepted) {
       await notify(`PLAN → DO → CHECK → ACT completed. Accepted status: ${statusPath}.`)
       return "accepted" as const
@@ -336,6 +344,9 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     }
     await requirePdcaDirectories(root, [`${evidenceBase}/rv${next.state.rv}`])
     requirePdcaRef(next.plan, `${evidenceBase}/rv${next.state.rv}/report-${next.plan.sha256}.md`)
+    await publish("Revised PLAN", resolved, decision.terminal
+      ? `Proceed to ACT without another DO: ${decision.terminal}.`
+      : `Use the recorded revision r${next.state.r} for the next DO.`)
     return {
       ...next, report: resolved, frozen: decision.terminal && stateUnchanged ? attempt.plan : next.plan,
       outcome: decision.outcome, origin: next.actReady ? written : undefined,
@@ -344,8 +355,15 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
 
   for (;;) {
     const doReport = await runDo()
-    const result = receipt(doReport.text, candidate)
+    let result: z.infer<typeof candidate>
+    try {
+      result = receipt(doReport.text, candidate)
+    } catch (error) {
+      await publish("DO", doReport, "Pause: the executor did not provide a valid candidate or incomplete-DO report.")
+      throw error
+    }
     if ("outcome" in result) {
+      await publish("DO", doReport, "Record incomplete execution and proceed to ACT without CHECK.")
       const closed = await invoke(executor, "record-incomplete-do", [
         profile(),
         `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Exact DO → ACT source: ${pdcaSource(doReport)}.`,
@@ -360,6 +378,8 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         "DO", "incomplete", result.actReady ? closed : undefined)
     }
 
+    requirePdcaRef(result.packet, `${evidence()}/check-${result.packet.sha256}.md`)
+    await publish("DO", doReport, `Send the frozen candidate to independent CHECK: \`${result.packet.path}\`.`)
     const regathered = evidenceAllowance.get(attempt.state.r) ?? new Set<string>()
     evidenceAllowance.set(attempt.state.r, regathered)
     let packet = result.packet
@@ -388,8 +408,16 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         'For a resource-blocked CHECK, retain its phase and counters: SOFT-FACTORY {"route":"blocked","check":{"path":"...","sha256":"..."},"reason":"..."}',
         "Use the exact pinned CHECK source in check. Set scout only if CHECK requested outside observation. Do not replace missing evidence with a defect or an expert review.",
       ].join("\n"))
-      const route = receipt(recorded.text, z.union([accepted, checkRoute]))
+      const routeSchema = z.union([accepted, checkRoute])
+      let route: z.infer<typeof routeSchema>
+      try {
+        route = receipt(recorded.text, routeSchema)
+      } catch (error) {
+        await publish("CHECK handoff", recorded, "Pause: the executor did not confirm how to route the independent CHECK result.")
+        throw error
+      }
       if ("verdict" in route) {
+        await publish("CHECK", check, "Accept the candidate and proceed to ACT.")
         const outcome = await finish(route.packet, "close-act", `Source of the accepted CHECK verdict: ${pdcaSource(check)}.`,
           "CHECK", "accepted", route.actReady ? recorded : undefined)
         work.onAccepted?.(check)
@@ -397,6 +425,15 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       }
       requirePdcaRef(route.check, `${evidence()}/report-${route.check.sha256}.md`)
       if (route.check.sha256 !== sha256(check.text)) throw new Error("CHECK transition did not reference the exact original report")
+      const next = {
+        blocked: "Keep CHECK open pending authorized evidence.",
+        stop: "Proceed to ACT with STOP.",
+        do: "Return to DO for the recorded correction.",
+        plan: "Return to PLAN to revise the criteria.",
+        escalate: "Request independent expert review.",
+        regather: "Gather the requested evidence and send the same candidate back to CHECK.",
+      }[route.route]
+      await publish("CHECK", check, route.route === "blocked" ? `${next} ${route.reason}` : next)
 
       if (route.route === "blocked") {
         packet = await recoverPdcaCheck({
@@ -465,6 +502,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           'After recording it, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
         ].join("\n"))
         packet = receipt(handed.text, packetReceipt).packet
+        await publish("Expert review", expert, "Send the recorded expert opinion to the independent checker for the same candidate.")
         continue
       }
 

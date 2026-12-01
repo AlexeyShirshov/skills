@@ -4,7 +4,7 @@ import type { PdcaPlanFinishedEvent } from "../../pdca-rpc.js"
 import { newMessageID, newRunID } from "../../util/ids.js"
 import { errorMessage } from "../../util/redact.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
-import { pdcaChild, pdcaReport, requirePdcaSkill, roleMessages, sendPdcaBrief } from "./pdca-roles.js"
+import { pdcaChild, pdcaReport, requirePdcaSkill, roleMessages, sendPdcaBrief, type PdcaReport } from "./pdca-roles.js"
 import { itemDecisionInstructions, PLAN_TASK_MARKER, plannerDecision, preparePdcaCycle, terminalLabels } from "./pdca-cycle.js"
 import { drivePdcaCollection } from "./pdca-collection.js"
 import { drivePdcaCampaign } from "./pdca-campaign.js"
@@ -159,6 +159,22 @@ export async function registerPdcaCommand(
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
           suppliedFacts, suppliedCheckEvidence, checkContinuation, terminalReportPin,
           onCheckPending: (reportID: string) => checkpoint.update(plan.runID, sessionID, reportID),
+          async onDecision(phase: string, report: PdcaReport, next: string) {
+            const key = `decision:${plan.runID}:${phase}:${report.id}`
+            try {
+              if (await ctx.storage.get(key) === true) return
+              const answer = report.text.trimEnd().replace(/(?:^|\r?\n)SOFT-FACTORY \{[^\n]+\}$/u, "").trimEnd()
+              await progress([
+                `**Response from ${report.role ? `\`${report.role}\`` : "the assigned role"}** (${phase})`,
+                answer || report.text,
+                `Source: \`${report.sessionID}/${report.id}\``,
+                `**Soft Factory decision:** ${next}`,
+              ].join("\n\n"))
+              await ctx.storage.set(key, true)
+            } catch (error) {
+              console.warn(`soft-factory: publishing ${plan.runID}/${report.id}: ${errorMessage(error)}`)
+            }
+          },
         }
         const resolved = await finishPendingPlan(initial, "entry-plan")
         if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
@@ -189,6 +205,9 @@ export async function registerPdcaCommand(
           await ctx.session.command({ sessionID, name: "soft-factory", text: `--resume ${plan.runID}`, delivery: "queue" })
           return
         }
+        await input.onDecision("Entry PLAN", resolved, decision.form === "cycle" && decision.state === "terminal"
+          ? `Proceed to ACT without DO: ${terminalLabels[decision.cause]}.`
+          : `Prepare the ${decision.form === "incremental" ? "campaign" : decision.form} in the assigned workspace.`)
         if (decision.form === "collection") {
           await drivePdcaCollection(input)
         } else if (decision.form === "cycle") {

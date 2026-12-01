@@ -9,7 +9,7 @@ import type { SessionMessage } from "./types.js"
 import { projectOverlayBrief } from "./pdca-project-overlay.js"
 
 export type PdcaRole = "pdca-planner" | "pdca-executor" | "pdca-check" | "pdca-scout" | "pdca-escalate"
-export type PdcaReport = { sessionID: string; id: string; text: string; promptID?: string }
+export type PdcaReport = { sessionID: string; id: string; text: string; promptID?: string; role?: PdcaRole }
 export const pdcaSource = (report: PdcaReport) => JSON.stringify({ sessionID: report.sessionID, messageID: report.id })
 
 export async function requirePdcaSkill(ctx: OpenCodePluginContext, sessionID: string, id: string) {
@@ -79,7 +79,7 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
   let assistant: SessionMessage | undefined
   let idleOutcome: SessionMessage["outcome"]
   let continuation = true
-  let report: { id: string; text: string; promptID: string } | undefined
+  let report: Omit<PdcaReport, "sessionID"> | undefined
   for (const message of messages.slice(start + 1)) {
     if (message.type === "user") return { report }
     if (message.type === "synthetic") {
@@ -111,7 +111,7 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
       const texts = assistant?.content?.filter((part) => part.type === "text")
       if (message.outcome === "succeeded" && ![...background.values()].some(Boolean) &&
           assistant?.agent === agent && texts?.length === 1 && texts[0]?.text?.trim()) {
-        report = { id: assistant.id, text: texts[0].text, promptID }
+        report = { id: assistant.id, text: texts[0].text, promptID, role: agent }
       }
       assistant = undefined
     }
@@ -182,6 +182,7 @@ export type PdcaDrive = {
   suppliedCheckEvidence?: { reportID: string; text: string }
   checkContinuation?: { reportID: string; text: string }
   onCheckPending?: (reportID: string) => Promise<void>
+  onDecision?: (phase: string, report: PdcaReport, next: string) => Promise<void>
   signal: AbortSignal
   notify: (text: string) => Promise<unknown>
 }
