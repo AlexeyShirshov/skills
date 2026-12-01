@@ -124,8 +124,11 @@ export async function recoverPdcaCheck(options: {
     return result.success && "packet" in result.data
   })
   const supplied = input.suppliedCheckEvidence?.reportID === checked.id ? input.suppliedCheckEvidence.text : undefined
-  const blocked = (why: string) => new Error(`${why}\nTo resume this CHECK with new evidence, use /soft-factory --resume ${input.runID} --check-evidence ${checked.id} and put the evidence references on the next line.`)
-  if (!saved && !supplied) throw blocked(reason)
+  const blocked = async (why: string) => {
+    await input.onCheckPending?.(checked.id)
+    return new Error(`${why}\nSoft Factory will resume this CHECK when an authorized evidence report arrives. To supply evidence directly, use /soft-factory --resume ${input.runID} --check-evidence ${checked.id} and put the evidence references on the next line.`)
+  }
+  if (!saved && !supplied) throw await blocked(reason)
 
   const turn = saved ? saved.text!.split("\n", 1)[0]!.slice(marker.length) : `${prefix}${sha256(supplied!)}`
   const recovered = await invoke(executor, turn, [
@@ -140,8 +143,8 @@ export async function recoverPdcaCheck(options: {
     supplied ?? "",
   ].join("\n"), beforeSend)
   const result = receipt(recovered.text, recoveryReceipt)
-  if ("unavailable" in result) throw blocked(result.unavailable)
-  if (result.packet.sha256 === packet.sha256) throw blocked("Recovery returned the old CHECK packet.")
+  if ("unavailable" in result) throw await blocked(result.unavailable)
+  if (result.packet.sha256 === packet.sha256) throw await blocked("Recovery returned the old CHECK packet.")
   await verifyPdcaArtifact(root, result.packet, `${evidence}/check-${result.packet.sha256}.md`)
   return result.packet
 }

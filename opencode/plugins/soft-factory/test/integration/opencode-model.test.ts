@@ -245,7 +245,19 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return respond(parsed, response, "", { name: pinTool, args: {} })
         }
         let text = "Auxiliary response"
-        if (brief?.includes("PDCA fresh entry;")) {
+        const evidenceCheck = /^Confirm available CHECK evidence (msg_[a-zA-Z0-9]+)\.$/u.exec(brief ?? "")?.[1]
+        if (evidenceCheck) {
+          turns.push("evidence-notice")
+          expect(messages.some((message) => message.content?.includes(`Soft Factory CHECK ${evidenceCheck} is pending.`))).toBe(true)
+          const file = `${evidence}/attempts/live-results.xml`
+          const content = "<results passed=\"1\"/>"
+          await fs.mkdir(path.dirname(path.join(project, file)), { recursive: true })
+          await fs.writeFile(path.join(project, file), content)
+          text = `Availability confirmed.\nSOFT-FACTORY ${JSON.stringify({
+            kind: "check-evidence", check: evidenceCheck,
+            evidence: [{ path: file, sha256: createHash("sha256").update(content).digest("hex") }],
+          })}`
+        } else if (brief?.includes("PDCA fresh entry;")) {
           expect(brief).toContain("mode: autonomous")
           turns.push("plan")
           text = needsFacts ? 'Need a fact.\nSOFT-FACTORY {"state":"needs-facts","question":"Where is the supplied value recorded?"}' : plan
@@ -465,7 +477,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         await command(`--resume ${run}`)
         await closureNotices(2, "Test endpoint unavailable.")
         expect(turns).toEqual(beforeRecovery)
-        await command(`--resume ${run} --check-evidence ${check}\nattempts/live-results.xml`)
+        const children = await api(`?parentID=${chat.id}`)
+        const scout = children.find((worker: { agent: string }) => worker.agent === "pdca-scout")
+        await api(`/${scout.id}/prompt`, { text: `Confirm available CHECK evidence ${check}.`, delivery: "queue" })
       }
       if (delegatedDo) {
         await expect.poll(async () => {
@@ -514,7 +528,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "plan", ...(cannotFinish ? [] : ["scout", "request-quote", "scout-quote", "finish-plan", "withheld", "clarify"]), "record", "do",
         ...(delegatedDo ? ["do-progress", "do-child", "do-finish"] : []),
         ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
-        ...(recoverCheck ? ["check-recover", "check", "record-check"] : []),
+        ...(recoverCheck ? ["evidence-notice", "check-recover", "check", "record-check"] : []),
         "retrospective", ...(legacy || autocommit ? ["act"] : []),
       ])
       const firstTurns = [...turns]

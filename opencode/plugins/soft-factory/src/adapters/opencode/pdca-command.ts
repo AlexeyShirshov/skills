@@ -9,6 +9,7 @@ import { drivePdcaCollection } from "./pdca-collection.js"
 import { drivePdcaCampaign } from "./pdca-campaign.js"
 import { finishPendingPlan } from "./pdca-plan.js"
 import { registerTerminalReportPin } from "./pdca-report-pin.js"
+import { registerPdcaCheckEvents } from "./pdca-check-events.js"
 
 const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
@@ -20,9 +21,9 @@ export async function registerPdcaCommand(
   onPlanFinished: (event: PdcaPlanFinishedEvent) => Promise<void>,
 ): Promise<() => void> {
   const shutdown = new AbortController()
-  const active = new Set<string>()
+  const active = new Map<string, Promise<void>>()
   const terminalReportPin = await registerTerminalReportPin(ctx)
-  await ctx.command.transform((editor) => editor.add({
+  const command: Parameters<Parameters<Parameters<typeof ctx.command.transform>[0]>[0]["add"]>[0] = {
     name: "soft-factory",
     description: "Run PDCA with the installed roles",
     async execute({ sessionID, prompt, delivery }) {
@@ -112,9 +113,8 @@ export async function registerPdcaCommand(
       }
 
       if (active.has(plan.runID)) return
-      active.add(plan.runID)
       const progress = (text: string) => notify(text, "queue", plan.runID)
-      void (async () => {
+      const observe = (async () => {
         if (!resume) await notify("PLAN started.", delivery, plan.runID)
         await ctx.session.wait({ sessionID: plan.workerID }, { signal: shutdown.signal })
         if (shutdown.signal.aborted) return
@@ -133,6 +133,7 @@ export async function registerPdcaCommand(
           task: original.slice(boundary + PLAN_TASK_MARKER.length),
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
           suppliedFacts, suppliedCheckEvidence, terminalReportPin,
+          onCheckPending: (reportID: string) => checkpoint(plan.runID, sessionID, reportID),
         }
         const resolved = await finishPendingPlan(initial, "entry-plan")
         if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
@@ -153,6 +154,7 @@ export async function registerPdcaCommand(
         } else {
           await drivePdcaCampaign(input, decision)
         }
+        if (!shutdown.signal.aborted) await checkpoint(plan.runID, sessionID)
       })().catch(async (error) => {
         if (shutdown.signal.aborted) return
         await requireConversation(ctx, sessionID)
@@ -162,7 +164,22 @@ export async function registerPdcaCommand(
       }).finally(() => {
         active.delete(plan.runID)
       })
+      active.set(plan.runID, observe)
     },
-  }))
+  }
+  const checkpoint = await registerPdcaCheckEvents(ctx, shutdown.signal, async (sessionID, runID, reportID, evidence, isPending) => {
+    while (active.has(runID)) await active.get(runID)
+    shutdown.signal.throwIfAborted()
+    if (!await isPending()) return false
+    await command.execute({
+      sessionID: sessionID as Parameters<typeof command.execute>[0]["sessionID"], delivery: "queue",
+      prompt: { text: `--resume ${runID} --check-evidence ${reportID}\n${evidence}` },
+    })
+    const resumed = active.get(runID)
+    if (!resumed) return false
+    await resumed
+    return true
+  })
+  await ctx.command.transform((editor) => editor.add(command))
   return () => shutdown.abort()
 }

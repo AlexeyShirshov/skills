@@ -44,8 +44,15 @@ EVIDENCE
 Replace `MESSAGE_ID` with the request ID from the blocker notice and
 `EVIDENCE` with the facts or source references requested by PLAN.
 
-When CHECK is open and blocked on evidence availability, use the command
-shown in the blocker notice from the original chat:
+When CHECK is open and blocked on evidence availability, Soft Factory can
+resume it when the assigned executor or scout confirms new evidence in a
+completed role report. The report's `SOFT-FACTORY` footer carries
+`{"kind":"check-evidence","check":"CHECK_MESSAGE_ID","evidence":[{"path":"…","sha256":"…"}]}`.
+The role needs separate authorization to confirm availability. The plugin
+listens for OpenCode's execution completion; it doesn't poll for evidence.
+For an older run, resume once to register its saved blocker.
+
+You can also supply evidence directly from the original chat:
 
 ```text
 /soft-factory --resume RUN_ID --check-evidence CHECK_MESSAGE_ID
