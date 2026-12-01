@@ -241,16 +241,28 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         let text = "Auxiliary response"
         if (brief?.includes("PDCA fresh entry;")) {
+          expect(brief).toContain("mode: autonomous")
           turns.push("plan")
           text = needsFacts ? 'Need a fact.\nSOFT-FACTORY {"state":"needs-facts","question":"Where is the supplied value recorded?"}' : plan
         } else if (brief?.includes("Read-only fact gather requested by pdca-planner")) {
-          turns.push("scout")
-          expect(brief).toContain("Where is the supplied value recorded?")
-          text = "The value is in source.txt:1."
+          if (brief.includes("Quote source.txt:1 verbatim.")) {
+            turns.push("scout-quote")
+            expect(brief).toContain("Quote the primary source verbatim where requested.")
+            text = 'source.txt:1 reads "The value is 7 meters."'
+          } else {
+            turns.push("scout")
+            expect(brief).toContain("Where is the supplied value recorded?")
+            text = "The value is in source.txt:1."
+          }
         } else if (brief?.includes("Continue the same pending PLAN")) {
-          turns.push("finish-plan")
-          expect(brief).toContain("The value is in source.txt:1.")
-          text = plan
+          if (brief.includes('source.txt:1 reads "The value is 7 meters."')) {
+            turns.push("finish-plan")
+            text = plan
+          } else {
+            turns.push("request-quote")
+            expect(brief).toContain("The value is in source.txt:1.")
+            text = 'SOFT-FACTORY {"state":"needs-facts","question":"Quote source.txt:1 verbatim."}'
+          }
         } else if (brief?.includes("Clarify the same pending PLAN")) {
           turns.push("clarify")
           expect(brief).toContain("The measurement unit is missing.")
@@ -431,7 +443,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(turns).toEqual(pinDenied ? ["plan", "pin-terminal-plan", "pin-denied"] :
         terminal ? ["plan", "pin-terminal-plan", "record-terminal-plan", "retrospective"] : [
-        "plan", ...(cannotFinish ? [] : ["scout", "finish-plan", "withheld", "clarify"]), "record", "do",
+        "plan", ...(cannotFinish ? [] : ["scout", "request-quote", "scout-quote", "finish-plan", "withheld", "clarify"]), "record", "do",
         ...(cannotFinish ? ["record-incomplete-do"] : ["check", "record-check", "gather-check-evidence", "check", "record-check"]),
         "retrospective", ...(legacy || autocommit ? ["act"] : []),
       ])
@@ -804,7 +816,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("t2-scout", "The original baseline is unavailable in the current worktree.")
         }
         if (brief.includes("The exact read-only report with fact pointers")) {
-          return reply("t2-pending", { state: "needs-facts", question: "Supply the original baseline reference." })
+          return reply("t2-pending", { state: "needs-facts", question: "Locate the baseline." })
         }
         if (brief.includes("The caller supplied the following evidence for your exact pending request.")) {
           expect(brief).toContain("Original baseline: archive tree.")

@@ -79,6 +79,7 @@ export async function registerPdcaCommand(
             "PDCA fresh entry; no persisted plan.",
             "contract: pdca",
             "form: UNDECIDED",
+            "mode: autonomous",
             `plan_reference_path: ${join(dirname(skill.path), "references", "plan.md")}`,
             "Available fact pointers: none supplied. Request missing facts if required by the plan reference.",
             "In the normal PLAN report, state the selected machine form (cycle, incremental, collection) and the selected specialized skill (or none) explicitly.",

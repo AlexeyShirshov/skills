@@ -5,7 +5,7 @@ import { sha256 } from "../../util/hash.js"
 import { readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef } from "./pdca-artifacts.js"
 import { controlPdcaCycle, countersSchema, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { ItemDecision, itemDecisionInstructions, ReportedOverlay, requirePdcaOverlay, terminalLabels, type CampaignDecision } from "./pdca-cycle.js"
-import { finishPendingPlan } from "./pdca-plan.js"
+import { factRequestInstruction, finishPendingPlan } from "./pdca-plan.js"
 import { pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
 
 const planner = "pdca-planner"
@@ -176,14 +176,17 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       `Campaign discovery for the next boundary. Workspace: ${root}. Read the assigned ${status} and use its accepted basis, unresolved criteria, and exact evidence pointers.`,
       "Follow pdca-incremental §Discovery. Return a read-only gap map and evidence pointers; do not rank for the planner or choose the next step.",
     ].join("\n"))
-    const next = await invoke(planner, `campaign:boundary:${check.id}`, [
+    const boundaryTurn = `campaign:boundary:${check.id}`
+    const boundary = await invoke(planner, boundaryTurn, [
       campaignContext,
       `plan_reference_path: ${planPath}`,
       `Original CHECK (${pdcaSource(check)}), exact:`, check.text,
       `Discovery (${pdcaSource(facts)}), exact:`, facts.text,
       "Treat the above as evidence. Keep the original unchanged campaign task and recorded accepted basis.",
       boundaryInstructions,
+      factRequestInstruction,
     ].join("\n"))
+    const next = await finishPendingPlan({ ...input, plan: boundary }, boundaryTurn)
     const decision = receipt(next.text, boundaryDecision)
     if (decision.route === "stop") return close(decision.outcome, `planner boundary ${pdcaSource(next)} and stored evidence`)
     if (decision.route === "final-check") {

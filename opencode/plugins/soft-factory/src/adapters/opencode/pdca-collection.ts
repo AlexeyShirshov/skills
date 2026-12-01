@@ -116,7 +116,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     const firstPlan = await invoke(planner, itemTurn, [
       `COLLECTION TASK PLAN for ${item.id}. This is the item's first PLAN; retain the saved collection choice and do not reclassify the batch.`,
       `collection_status_path: ${join(root, status)}\ntask_id: ${item.id}`,
-      `contract: pdca + pdca-collection\nform: UNDECIDED for this item only\nplan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`,
+      `contract: pdca + pdca-collection\nmode: autonomous\nform: UNDECIDED for this item only\nplan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`,
       `The exact entry decision ${pdcaSource(plan)} is in this session. Carry forward its applicable findings; don't alter a terminal cause to fit the status format. Do not schedule yet.`,
       "Other original briefs for dependency context only:",
       JSON.stringify(items.filter((other) => other.id !== item.id)),
