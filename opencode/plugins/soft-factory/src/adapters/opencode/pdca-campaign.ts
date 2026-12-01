@@ -148,6 +148,8 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       const stepBase = `.pdca/${campaign}-step-${step}`
       const stepEvidence = `${stepBase}/rv1`
       const stepKey = `campaign:step:${step}`
+      const planHash = sha256(current.text)
+      const planRef = { path: `${stepEvidence}/report-${planHash}.md`, sha256: planHash }
       await requirePdcaDirectories(root, [stepBase, stepEvidence])
       const openBrief = [
         `Current assignment: record PLAN for campaign step ${step}. Previous steps are history; do not close or revisit their ACT.`,
@@ -172,14 +174,31 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         ].join("\n"))
         try {
           handoff = receipt(recovered.text, stepPlanReceipt)
-        } catch (error) {
-          throw new Error(`campaign step ${step} PLAN handoff could not be recovered from ${pdcaSource(recovered)}: ${error instanceof Error ? error.message : String(error)}`)
+        } catch {
+          await input.onDecision?.(`Step ${step} PLAN recovery`, recovered, "Retry recording the authorized PLAN with its exact text included; keep DO on hold.")
+          const recorded = await invoke(executor, `${stepKey}:record-plan:inline`, [
+            `PLAN recording only: campaign step ${step}. The preceding reply did not confirm that this PLAN was recorded.`,
+            campaignContext,
+            `step_id: ${step}; step_kind: ${kind}; step_overlay: ${overlay}\nstep_evidence_root: ${stepEvidence}`,
+            `The planner report ${pdcaSource(current)} below is already authorized. It is the only PLAN to record.`,
+            `Pin the exact report at ${planRef.path} and verify SHA-256 ${planRef.sha256}. The source message is authoritative for the exact bytes.`,
+            `Inspect the shared status for "### Step ${step}" before editing. If the exact PLAN is already recorded, reuse it. Otherwise verify the accepted basis where applicable and record only this step's initial counters, PLAN checkpoint and base cycle skeleton with a pending outcome. Preserve all prior step records. Do not reopen ACT, run DO or commit.`,
+            `Return a receipt only after verifying the PLAN and its entry in the shared status. End with SOFT-FACTORY {"plan":${JSON.stringify(planRef)},"state":{"N":${step},"r":1,"n":1,"rv":1}}, using the actual recorded N.`,
+            "Exact authorized planner report follows:",
+            current.text,
+          ].join("\n"))
+          try {
+            handoff = receipt(recorded.text, stepPlanReceipt)
+          } catch (error) {
+            await input.onDecision?.(`Step ${step} PLAN recovery`, recorded, "Pause: the executor did not confirm that this step's PLAN was recorded.")
+            throw new Error(`campaign step ${step} PLAN handoff could not be recovered from ${pdcaSource(recorded)}: ${error instanceof Error ? error.message : String(error)}`)
+          }
         }
       }
-      if (handoff.plan.sha256 !== sha256(current.text) || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
+      if (handoff.plan.sha256 !== planHash || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
         throw new Error("campaign step handoff does not match the exact PLAN and recorded initial counters")
       }
-      await verifyPdcaArtifact(root, handoff.plan, `${stepEvidence}/report-${handoff.plan.sha256}.md`)
+      await verifyPdcaArtifact(root, handoff.plan, planRef.path)
       const turnPrefix = `${stepKey}:`
       const stepInvoke: typeof invoke = (role, turn, brief, beforeSend) => invoke(role, turnPrefix + turn, brief, beforeSend)
       const result = await controlPdcaCycle({

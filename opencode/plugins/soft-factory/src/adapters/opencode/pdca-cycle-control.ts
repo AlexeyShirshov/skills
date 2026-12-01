@@ -290,11 +290,11 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       if (!isOpen(phase) && !alreadyOpen) {
         throw new Error(`PDCA status has not recorded the authorized ${phase} boundary`)
       }
-      if (turn() !== "" || alreadyOpen) {
+      if (turn() !== "" || work.nestedCampaignStep) {
         const { N, r, n } = attempt.state
         const cycle = `cycle: \`N=${N}\` · revision: \`r=${r}\``
         const currentAttempt = `attempt: \`n=${n}\``
-        const countersMatch = alreadyOpen
+        const countersMatch = work.nestedCampaignStep && turn() === ""
           ? lines.includes(`- ${cycle} · ${currentAttempt}`)
           : state.includes(cycle) &&
             (state.includes(currentAttempt) || (attempt.finding && state.includes(`attempt: \`n=${n - 1}\``)))

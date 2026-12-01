@@ -22,6 +22,30 @@ const worktreeInstruction =
   'If the original task explicitly requires isolation in a separate worktree, add "worktree":{"base":"<exact Git commit SHA>"} to the final SOFT-FACTORY object. The worktree will contain the entire run, including preparation, status and evidence. Preserve the existing form fields (for collection use {"form":"collection","worktree":...}). If the base is unknown, request facts. Otherwise omit worktree.'
 const Workspace = z.object({ origin: z.string(), directory: z.string() })
 
+function terminalDecision(phase: string, report: PdcaReport, answer: string, next: string): string {
+  const text = [
+    `Soft Factory decision: ${next}`,
+    `Response from ${report.role ?? "the assigned role"} (${phase})`,
+    answer || "The role returned a structured response.",
+    `Source: ${report.id}`,
+  ].join("\n\n")
+  // OpenCode renders synthetic descriptions as plain text without wrapping.
+  return text.replace(/^#{1,6}[ \t]+/gmu, "")
+    .replace(/\[([^\]\n]+)\]\([^)]+\)/gu, "$1")
+    .replace(/\*\*([^*\n]+)\*\*|`([^`\n]+)`/gu, "$1$2")
+    .split(/\r?\n/u).map((line) => {
+      const lines: string[] = []
+      let rest = line.trimEnd()
+      while (rest.length > 66) {
+        const space = rest.lastIndexOf(" ", 66)
+        const end = space > 0 ? space : 66
+        lines.push(rest.slice(0, end))
+        rest = rest.slice(end).trimStart()
+      }
+      return [...lines, rest].join("\n")
+    }).join("\n")
+}
+
 export async function registerPdcaCommand(
   ctx: OpenCodePluginContext,
   onPlanFinished: (event: PdcaPlanFinishedEvent) => Promise<void>,
@@ -33,10 +57,10 @@ export async function registerPdcaCommand(
     name: "soft-factory",
     description: "Run PDCA with the installed roles",
     async execute({ sessionID, prompt, delivery }) {
-      const notify = (text: string, mode = delivery, runID?: string) => ctx.session.synthetic({
+      const notify = (text: string, mode = delivery, runID?: string, description?: string) => ctx.session.synthetic({
         sessionID,
         text: runID ? `Soft Factory ${runID} · ${text}` : text,
-        description: `Soft Factory: ${text}${runID ? `\nRun: ${runID}` : ""}`,
+        description: description ?? `Soft Factory: ${text}${runID ? `\nRun: ${runID}` : ""}`,
         delivery: mode,
         resume: false,
       })
@@ -164,12 +188,12 @@ export async function registerPdcaCommand(
             try {
               if (await ctx.storage.get(key) === true) return
               const answer = report.text.trimEnd().replace(/(?:^|\r?\n)SOFT-FACTORY \{[^\n]+\}$/u, "").trimEnd()
-              await progress([
+              await notify([
                 `**Response from ${report.role ? `\`${report.role}\`` : "the assigned role"}** (${phase})`,
                 answer || report.text,
                 `Source: \`${report.sessionID}/${report.id}\``,
                 `**Soft Factory decision:** ${next}`,
-              ].join("\n\n"))
+              ].join("\n\n"), "queue", plan.runID, terminalDecision(phase, report, answer, next))
               await ctx.storage.set(key, true)
             } catch (error) {
               console.warn(`soft-factory: publishing ${plan.runID}/${report.id}: ${errorMessage(error)}`)

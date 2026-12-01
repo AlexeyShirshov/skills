@@ -667,22 +667,28 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("prepare", { preparation: await save(charter, "Immutable charter") })
         }
         if (brief.includes("step_kind: current-state")) {
-          if (isolated && !brief.startsWith("Recover the PLAN handoff")) {
-            return reply("wrong-step-receipt", { state: "completed" })
-          }
           if (isolated) {
-            expect(brief).toContain("Inspect the assigned step's records before writing.")
-            expect(brief).toContain("Do not regenerate the PLAN, revisit earlier ACT, run DO or commit.")
+            if (brief.startsWith("Current assignment: record PLAN")) {
+              return reply("wrong-step-receipt", { state: "completed" })
+            }
+            if (brief.startsWith("Recover the PLAN handoff")) {
+              expect(brief).toContain("Inspect the assigned step's records before writing.")
+              return reply("wrong-reconciliation-receipt", { state: "completed" })
+            }
+            expect(brief).toMatch(/^PLAN recording only: campaign step 1\./u)
+            expect(brief).toContain("Preserve all prior step records. Do not reopen ACT, run DO or commit.")
+            expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
+            expect(brief).toContain(`verify SHA-256 ${createHash("sha256").update(plan).digest("hex")}`)
           }
           const frozen = await pin(field("step_evidence_root"), "report", plan)
           stepPlan = JSON.stringify(frozen)
           // The executor can record PLAN→DO before the measurement is dispatched.
-          await stepStatus("DO", "open", "pending")
+          await stepStatus(isolated ? "PLAN" : "DO", "open", "pending")
           return reply("open-step", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
         }
         if (brief.includes("Carry out DO under the frozen contract.")) {
           expect(brief).toContain("This step measures only; no product changes.")
-          return reply("measure", `Measurement finished; the baseline is recorded.\n\nSOFT-FACTORY ${JSON.stringify({
+          return reply("measure", `**Measurement finished; the baseline is recorded.** See [the report](https://example.invalid/report) and \`baseline.json\` for the exact measurement inputs and results.\n\nSOFT-FACTORY ${JSON.stringify({
             packet: await packet(field("evidence_root"), "check-measurement"),
           })}`)
         }
@@ -802,7 +808,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
       const outcome = async (count: number, expectedBlocker = false) => {
         for (let i = 0; i < 150; i++) {
-          const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string } }>
+          const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string; description?: string } }>
           const messages = inbox.flatMap((item) => item.payload?.text ? [item.payload.text] : [])
            const notices = messages.filter((text) => text.includes("Campaign ACT completed: met."))
           if (notices.length === count) {
@@ -812,6 +818,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(decisions[0]).toContain("**Response from `pdca-executor`** (DO")
             expect(decisions[0]).toContain("**Soft Factory decision:** Send the frozen candidate to independent CHECK:")
             expect(decisions[0]).not.toContain('SOFT-FACTORY {"packet"')
+            const display = inbox.find((item) => item.payload?.text === decisions[0])?.payload?.description ?? ""
+            expect(display.startsWith("Soft Factory decision: Send the frozen candidate")).toBe(true)
+            expect(display).toContain("Response from pdca-executor")
+            expect(display).toContain("Measurement finished; the baseline is recorded.")
+            expect(display).not.toMatch(/\*\*|`|https:\/\/example\.invalid/u)
+            expect(display.split("\n").every((line) => line.length <= 66)).toBe(true)
             return notices.at(-1)!
           }
           const blockers = messages.filter((text) => text.includes("Blocked:"))
@@ -837,7 +849,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", "prepare", ...(isolated ? ["wrong-step-receipt"] : []),
+        "entry", "prepare", ...(isolated ? ["wrong-step-receipt", "wrong-reconciliation-receipt"] : []),
         "open-step", "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered"] : []),
