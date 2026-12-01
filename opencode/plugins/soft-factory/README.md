@@ -44,6 +44,18 @@ EVIDENCE
 Replace `MESSAGE_ID` with the request ID from the blocker notice and
 `EVIDENCE` with the facts or source references requested by PLAN.
 
+When CHECK is open and blocked on evidence availability, use the command
+shown in the blocker notice from the original chat:
+
+```text
+/soft-factory --resume RUN_ID --check-evidence CHECK_MESSAGE_ID
+EVIDENCE_REFERENCES
+```
+
+Provide references to existing results from the same candidate. The executor
+confirms the change and packages the evidence for the same checker. This
+keeps the PLAN, candidate, and attempt counters unchanged.
+
 ## What the plugin does
 
 `pdca-planner` classifies the task and sets the acceptance criteria.

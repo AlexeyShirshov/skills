@@ -4,7 +4,7 @@ import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
 import { receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
 import { ItemDecision, itemDecisionInstructions, PdcaPlanNotReady, preparePdcaCycle } from "./pdca-cycle.js"
-import { regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
+import { recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { finishPendingPlan, PdcaFactsUnresolved } from "./pdca-plan.js"
 import { pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive } from "./pdca-roles.js"
 
@@ -291,7 +291,16 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
       packet = decision.packet
       break
     }
-    if (decision.route === "blocked") throw new Error(`collection CHECK remains pending at ${status}: ${decision.reason}`)
+    if (decision.route === "blocked") {
+      packet = await recoverPdcaCheck({
+        input, invoke, root, evidence,
+        profile: `${context}\nRecover the collection integration CHECK. Record the confirmation in the new evidence packet; leave the shared collection status unchanged until the next CHECK report.`,
+        checked: verdict, packet, reason: `collection CHECK remains pending at ${status}: ${decision.reason}`,
+        beforeSend: requireRecord,
+      })
+      suffix = `:recovery:${verdict.id}`
+      continue
+    }
     suffix = `:evidence:${verdict.id}`
     packet = await regatherPdcaEvidence({
       invoke: (role, turn, brief) => invoke(role, `collection:${turn}`, brief, requireRecord),

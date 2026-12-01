@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
 import { readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef } from "./pdca-artifacts.js"
-import { controlPdcaCycle, countersSchema, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
+import { controlPdcaCycle, countersSchema, recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { ItemDecision, itemDecisionInstructions, ReportedOverlay, requirePdcaOverlay, terminalLabels, type CampaignDecision } from "./pdca-cycle.js"
 import { factRequestInstruction, finishPendingPlan } from "./pdca-plan.js"
 import { pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
@@ -86,7 +86,15 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       ].join("\n"))
       const decision = receipt(recorded.text, wholeGoalDecision)
       if ("verdict" in decision) return { check: checked, accepted: decision.verdict === "accepted" }
-      if (decision.route === "blocked") throw new Error(`whole-goal CHECK remains pending at ${status}: ${decision.reason}`)
+      if (decision.route === "blocked") {
+        packet = await recoverPdcaCheck({
+          input, invoke, root, evidence,
+          profile: `${campaignContext}\nRecover the whole-goal CHECK without changing its preset completion outcome.`,
+          checked, packet, reason: `whole-goal CHECK remains pending at ${status}: ${decision.reason}`,
+        })
+        turn = `${key}:recovery:${checked.id}`
+        continue
+      }
       turn = `${key}:evidence:${checked.id}`
       packet = await regatherPdcaEvidence({
         invoke, root, evidence, profile: campaignContext, checked, request: decision, packet, allowance,

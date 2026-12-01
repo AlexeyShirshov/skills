@@ -13,7 +13,7 @@ import { registerTerminalReportPin } from "./pdca-report-pin.js"
 const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
 const maxTitleLength = 80
-const RESUME = /^--resume (run_[a-z0-9_]+)(?: --facts (msg_[a-zA-Z0-9]+)\r?\n([\s\S]+))?$/u
+const RESUME = /^--resume (run_[a-z0-9_]+)(?: (--facts|--check-evidence) (msg_[a-zA-Z0-9]+)\r?\n([\s\S]+))?$/u
 
 export async function registerPdcaCommand(
   ctx: OpenCodePluginContext,
@@ -39,12 +39,14 @@ export async function registerPdcaCommand(
         return
       }
 
-      const [, resume, reportID, facts] = RESUME.exec(prompt.text.trim()) ?? []
-      const suppliedFacts = reportID && facts ? { reportID, text: facts } : undefined
+      const [, resume, option, reportID, text] = RESUME.exec(prompt.text.trim()) ?? []
+      const supplied = reportID && text ? { reportID, text } : undefined
+      const suppliedFacts = option === "--facts" ? supplied : undefined
+      const suppliedCheckEvidence = option === "--check-evidence" ? supplied : undefined
       let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string }
       try {
         if (!resume && /^--resume(?:\s|$)/u.test(prompt.text.trimStart())) {
-          throw new Error("use --resume RUN_ID, optionally followed by --facts MESSAGE_ID and the evidence on a new line")
+          throw new Error("use --resume RUN_ID, optionally followed by --facts MESSAGE_ID or --check-evidence MESSAGE_ID and evidence on a new line")
         }
         if (Buffer.byteLength(prompt.text, "utf8") > maxTaskBytes) {
           throw new Error(`the task exceeds ${maxTaskBytes} bytes`)
@@ -130,7 +132,7 @@ export async function registerPdcaCommand(
           ctx, sessionID, runID: plan.runID, pdcaPath: plan.pdcaPath,
           task: original.slice(boundary + PLAN_TASK_MARKER.length),
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
-          suppliedFacts, terminalReportPin,
+          suppliedFacts, suppliedCheckEvidence, terminalReportPin,
         }
         const resolved = await finishPendingPlan(initial, "entry-plan")
         if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })

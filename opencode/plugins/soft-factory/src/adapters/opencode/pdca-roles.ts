@@ -71,7 +71,7 @@ export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeS
   return await ctx.session.context({ sessionID: workerID }) as unknown as readonly SessionMessage[]
 }
 
-function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
+export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
   const start = messages.findIndex((message) => message.type === "user" && message.id === promptID)
   if (start < 0) return {}
   const children = new Map<string, boolean>()
@@ -174,6 +174,7 @@ export type PdcaDrive = {
   plan: PdcaReport
   terminalReportPin?: TerminalReportPin
   suppliedFacts?: { reportID: string; text: string }
+  suppliedCheckEvidence?: { reportID: string; text: string }
   signal: AbortSignal
   notify: (text: string) => Promise<unknown>
 }
