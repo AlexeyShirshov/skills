@@ -4,11 +4,11 @@ export type SessionMessage = {
   outcome?: "succeeded" | "failed" | "interrupted"
   agent?: string
   text?: string
-  metadata?: { source?: string; childID?: string; state?: string }
+  metadata?: { source?: string; childID?: string; shellID?: string; state?: string }
   content?: Array<{
     type: string
     text?: string
     name?: string
-    state?: { metadata?: { sessionID?: string; status?: string } }
+    state?: { metadata?: { sessionID?: string; shellID?: string; status?: string } }
   }>
 }

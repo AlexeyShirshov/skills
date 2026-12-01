@@ -1,6 +1,6 @@
 // Modified for Soft Factory: exercise reusable workers on a real OpenCode server.
 import { once } from "node:events"
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { promises as fs } from "node:fs"
@@ -622,10 +622,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     }
   }, 90_000)
 
-  it("runs one incremental measurement step and applies a preset STOP after separate whole-goal CHECK", async () => {
-    const plan = 'Campaign entry and measurement contract.\nSOFT-FACTORY {"form":"incremental","first":{"overlay":"none","kind":"current-state"}}'
+  it.each([false, true])("runs one incremental measurement step and applies a preset STOP (isolated worktree: %s)", async (isolated) => {
+    let plan = ""
     const turns: string[] = []
     const briefs = new Map<string, string>()
+    const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let finalized = false
     const save = async (file: string, text: string) => {
@@ -657,6 +658,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.includes("PDCA fresh entry;")) return reply("entry", plan)
         if (brief.includes("Preparation only. Pin and adopt")) {
+          project = /workspace: ([^\r\n]+)/u.exec(brief)![1]!
+          expect(project !== fixture.project).toBe(isolated)
           campaign = field("campaign_status_path")
           evidence = field("campaign_evidence_root")
           const charter = /first charter at (.+?), with/u.exec(brief)![1]!
@@ -675,6 +678,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.includes("Original CHECK source:")) {
           expect(brief).not.toContain('Include "actReady":true')
+          if (!turns.includes("check-measurement-recheck")) {
+            await stepStatus("CHECK", "open", "pending")
+            return reply("record-step-evidence-request", {
+              route: "regather", criteria: ["DOC-1", "PRESERVE-1"], scout: true,
+              check: await pin(field("evidence_root"), "report", preservationRequest),
+            })
+          }
           await stepStatus("ACT", "open", "accepted")
           // Older campaign receipts can still carry actReady from before this routing change.
           return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro"), actReady: true })
@@ -684,6 +694,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           await stepStatus("ACT", "completed", "accepted")
           return reply("step-act", { state: "completed" })
         }
+        if (brief.includes("Exact pinned CHECK request:")) return reply("observe-doc", "DOC-1: the protected file protocol is documented.")
         if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
         if (brief.includes("Choose the boundary and its full next brief")) {
           return reply("boundary", { route: "final-check", onPass: "met" })
@@ -700,6 +711,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.includes("CHECK evidence re-gather only.")) {
           expect(brief).toContain("Do not change the revision, attempt, or defect history.")
+          if (brief.includes("Active step: 1;")) {
+            expect(brief).toContain("Exact observation report:")
+            expect(brief).toContain("inspect the existing OpenCode session history during this same re-gather, even if the scout was assigned a different item")
+            expect(brief).toContain("include concurrent sessions for that checkout")
+            expect(brief).toContain("compare the hashes against the snapshots")
+            return reply("gather-step-evidence", { packet: await packet(field("evidence_root"), "check-measurement-recheck") })
+          }
           return reply("gather-goal-evidence", { packet: await packet(evidence, "check-goal-recheck") })
         }
         if (brief.includes("Finalize campaign outcome met")) return reply("prepare-act", { packet: await packet(evidence, "campaign-retro") })
@@ -709,6 +727,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("campaign-act", { state: "completed" })
         }
         const check = briefs.get(brief)
+        if (check === "check-measurement") return reply(check, preservationRequest)
         if (check === "check-goal") return reply(check, "Missing whole-goal evidence for GOAL-1.")
         if (check) return reply(check, "Independent review report.")
         throw new Error(`Unexpected campaign brief: ${brief}`)
@@ -718,6 +737,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     })
     const fixture = await onceProject(await listen(provider), "soft-factory-incremental-")
     project = fixture.project
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: fixture.project, encoding: "utf8" }).trim()
     const configPath = path.join(project, "opencode.jsonc")
     const config = JSON.parse(await fs.readFile(configPath, "utf8"))
     const roles = ["pdca-planner", "pdca-executor", "pdca-check", "pdca-scout"]
@@ -736,6 +756,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     for (const skill of skills) {
       await save(`.opencode/skills/${skill}/SKILL.md`, `---\nname: ${skill}\ndescription: Fixture\n---\nTest the transport.\n`)
     }
+    if (isolated) {
+      git("init", "-q")
+      git("add", ".")
+      git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture base")
+    }
+    plan = `Campaign entry and measurement contract.\nSOFT-FACTORY ${JSON.stringify({
+      form: "incremental", first: { overlay: "none", kind: "current-state" },
+      ...(isolated ? { worktree: { base: git("rev-parse", "HEAD") } } : {}),
+    })}`
     const server = await serve(project, fixture.home)
     try {
       const api = async (endpoint: string, input?: unknown) => {
@@ -755,18 +784,28 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         for (let i = 0; i < 150; i++) {
           const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string } }>
           const messages = inbox.flatMap((item) => item.payload?.text ? [item.payload.text] : [])
-          const notices = messages.filter((text) => text.includes("Campaign ACT completed: met."))
-          if (notices.length === count) return notices.at(-1)!
+           const notices = messages.filter((text) => text.includes("Campaign ACT completed: met."))
+          if (notices.length === count) {
+            expect(messages.filter((text) => text.includes("Step 1 accepted; ACT completed."))).toHaveLength(1)
+            return notices.at(-1)!
+          }
           const blocker = messages.find((text) => text.includes("Blocked:"))
           if (blocker) throw new Error(`${blocker}\n${turns.join(", ")}\n${server.logs()}`)
           await wait(150)
         }
         throw new Error(`Missing campaign outcome: ${turns.join(", ")}\n${server.logs()}`)
       }
-      await command("Verify the campaign goal")
+      await command(isolated ? "Verify the campaign goal in a separate worktree, including all artifacts." : "Verify the campaign goal")
       const done = await completion(1)
+      if (isolated) {
+        await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
+        expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")))
+          .toEqual([`worktree ${fixture.project}`, `worktree ${project}`])
+      }
+      expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", "prepare", "open-step", "measure", "check-measurement", "record-check", "step-retro", "step-act",
+        "entry", "prepare", "open-step", "measure", "check-measurement", "record-step-evidence-request",
+        "observe-doc", "gather-step-evidence", "check-measurement-recheck", "record-check", "step-retro", "step-act",
         "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
         "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",
       ])

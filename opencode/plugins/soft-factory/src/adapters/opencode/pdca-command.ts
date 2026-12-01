@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path"
+import { z } from "zod"
 import type { PdcaPlanFinishedEvent } from "../../pdca-rpc.js"
 import { newMessageID, newRunID } from "../../util/ids.js"
 import { errorMessage } from "../../util/redact.js"
@@ -17,6 +18,9 @@ const maxTaskBytes = 16 * 1024
 const maxTitleLength = 80
 const RESUME = /^--resume (run_[a-z0-9_]+)(?:[ \t\r\n]+(\S[\s\S]*))?$/u
 const EVIDENCE = /^(--facts|--check-evidence) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
+const worktreeInstruction =
+  'If the original task explicitly requires isolation in a separate worktree, add "worktree":{"base":"<exact Git commit SHA>"} to the final SOFT-FACTORY object. The worktree will contain the entire run, including preparation, status and evidence. Preserve the existing form fields (for collection use {"form":"collection","worktree":...}). If the base is unknown, request facts. Otherwise omit worktree.'
+const Workspace = z.object({ origin: z.string(), directory: z.string() })
 
 export async function registerPdcaCommand(
   ctx: OpenCodePluginContext,
@@ -105,6 +109,7 @@ export async function registerPdcaCommand(
             "Available fact pointers: none supplied. Request missing facts if required by the plan reference.",
             "In the normal PLAN report, state the selected machine form (cycle, incremental, collection) and the selected specialized skill (or none) explicitly.",
             `${itemDecisionInstructions}\nFor a collection, state the form as its own Form: collection line, with no transport footer.`,
+            worktreeInstruction,
             ...(projectOverlay ? [projectOverlayBrief(projectOverlay, PLANNER)] : []),
             PLAN_TASK_MARKER + prompt.text,
           ].join("\n")
@@ -160,6 +165,30 @@ export async function registerPdcaCommand(
         const input = { ...initial, plan: resolved }
         const decision = plannerDecision(resolved.text, !original.slice(0, boundary).includes("For a dispatchable ordinary cycle, end with:"))
         if (!decision) throw new Error("the PLAN did not declare an unambiguous form and overlay; no DO was dispatched")
+        const workspaceKey = `workspace:${plan.runID}`
+        const savedWorkspace = await ctx.storage.get(workspaceKey)
+        const origin = ctx.location.directory
+        let assignment = savedWorkspace === undefined ? undefined : Workspace.parse(savedWorkspace)
+        if (!assignment) {
+          const worktree = decision.worktree && await ctx.worktree.create({
+            projectID: ctx.location.project.id,
+            from: origin,
+            branch: decision.worktree.base,
+            name: `sf-${plan.runID}`,
+          })
+          assignment = { origin, directory: worktree ? worktree.directory : origin }
+          await ctx.storage.set(workspaceKey, assignment)
+        }
+        if (assignment.directory !== origin) {
+          if (assignment.origin !== origin) throw new Error(`resume this run in its assigned workspace: ${assignment.directory}`)
+          // Steer applies the location switch even when the initiating chat is idle.
+          await ctx.session.move({ sessionID, directory: assignment.directory as typeof origin, delivery: "steer" })
+          await ctx.session.wait({ sessionID }, { signal: shutdown.signal })
+          const moved = await ctx.session.get({ sessionID })
+          if (moved.location.directory !== assignment.directory) throw new Error(`the chat did not move to the assigned worktree ${assignment.directory}`)
+          await ctx.session.command({ sessionID, name: "soft-factory", text: `--resume ${plan.runID}`, delivery: "queue" })
+          return
+        }
         if (decision.form === "collection") {
           await drivePdcaCollection(input)
         } else if (decision.form === "cycle") {

@@ -50,12 +50,16 @@ export class PdcaPlanNotReady extends Error {
   }
 }
 
-type PlannerDecision = CycleDecision
-  | CampaignDecision
-  | { form: "collection" }
+const WorktreeRequest = z.object({ base: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u) }).strict()
+const EntryDecision = z.union([
+  ...ItemDecision.options.map((decision) => decision.extend({ worktree: WorktreeRequest.optional() })),
+  z.object({ form: z.literal("collection"), worktree: WorktreeRequest.optional() }).strict(),
+])
+
+type PlannerDecision = z.infer<typeof EntryDecision>
 
 export function plannerDecision(text: string, allowLegacyCycle: boolean): PlannerDecision | undefined {
-  if (text.trimEnd().split("\n").at(-1)?.startsWith("SOFT-FACTORY ")) return receipt(text, ItemDecision)
+  if (text.trimEnd().split("\n").at(-1)?.startsWith("SOFT-FACTORY ")) return receipt(text, EntryDecision)
   const formLines = text.split(/\r?\n/u).filter((line) => /^(?:\*\*)?(?:Form|Форма):/iu.test(line.trim()))
   if (formLines.length !== 1) return
   const line = formLines[0]!
@@ -63,7 +67,7 @@ export function plannerDecision(text: string, allowLegacyCycle: boolean): Planne
     new RegExp(`(?:^|[^\\w-])${value}(?:[^\\w-]|$)`, "iu").test(line))
   if (forms.length !== 1) return
   if (forms[0] === "incremental") return { form: "incremental" }
-  if (forms[0] === "collection") return { form: "collection" }
+  if (forms[0] === "collection") return { form: "collection", worktree: undefined }
   if (!allowLegacyCycle) return
   const skillLine = text.split(/\r?\n/u).find((value) => /^(?:\*\*)?(?:Specialized skill|Спецнавык|Специализированн(?:ый|ого) (?:скилл|навык)):/iu.test(value.trim()))
   const selection = skillLine ?? line

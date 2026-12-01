@@ -75,7 +75,7 @@ export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeS
 export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
   const start = messages.findIndex((message) => message.type === "user" && message.id === promptID)
   if (start < 0) return {}
-  const children = new Map<string, boolean>()
+  const background = new Map<string, boolean>()
   let assistant: SessionMessage | undefined
   let idleOutcome: SessionMessage["outcome"]
   let continuation = true
@@ -83,13 +83,16 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
   for (const message of messages.slice(start + 1)) {
     if (message.type === "user") return { report }
     if (message.type === "synthetic") {
-      const { source, childID, state } = message.metadata ?? {}
-      if (source === "subagent" && childID && state && children.has(childID)) {
+      const { source, childID, shellID, state } = message.metadata ?? {}
+      const job = source === "subagent" ? childID : source === "shell" ? shellID : undefined
+      if (job && state && background.has(job)) {
         // A child can complete a model turn while its own background work is
         // still active. The native notice header distinguishes that case.
-        const notice = /^<background-result kind="subagent" sessionID="([^"]+)" state="([^"]+)"/u.exec(message.text ?? "")
-        const status = notice?.[1] === childID ? notice[2] : state
-        children.set(childID, status === "running")
+        const notice = source === "subagent"
+          ? /^<background-result kind="subagent" sessionID="([^"]+)" state="([^"]+)"/u.exec(message.text ?? "")
+          : null
+        const status = notice?.[1] === job ? notice[2] : state
+        background.set(job, status === "running")
         continuation = true
         idleOutcome = undefined
         report = undefined
@@ -98,15 +101,15 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
       assistant = message
       for (const part of message.content ?? []) {
         const job = part.state?.metadata
-        if (part.type === "tool" && part.name === "subagent" && job?.sessionID && job.status === "running") {
-          children.set(job.sessionID, true)
-        }
+        if (part.type !== "tool" || job?.status !== "running") continue
+        if (part.name === "subagent" && job.sessionID) background.set(job.sessionID, true)
+        if (part.name === "shell" && job.shellID) background.set(job.shellID, true)
       }
     } else if (continuation && message.type === "idle") {
       idleOutcome = message.outcome
       continuation = false
       const texts = assistant?.content?.filter((part) => part.type === "text")
-      if (message.outcome === "succeeded" && ![...children.values()].some(Boolean) &&
+      if (message.outcome === "succeeded" && ![...background.values()].some(Boolean) &&
           assistant?.agent === agent && texts?.length === 1 && texts[0]?.text?.trim()) {
         report = { id: assistant.id, text: texts[0].text, promptID }
       }
@@ -115,8 +118,8 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
   }
   return {
     report,
-    pending: children.size > 0 &&
-      (continuation || (idleOutcome === "succeeded" && [...children.values()].some(Boolean))),
+    pending: background.size > 0 &&
+      (continuation || (idleOutcome === "succeeded" && [...background.values()].some(Boolean))),
   }
 }
 

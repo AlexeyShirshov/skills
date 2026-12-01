@@ -178,6 +178,11 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       })
       if (result === "incomplete") return close("blocked", `the incomplete ACT of step ${step} in ${status}`)
       if (!lastCheck) throw new Error("campaign step completed without its original accepted CHECK")
+      const notice = `campaign-step-notice:${runID}:${step}`
+      if (await ctx.storage.get(notice) !== true) {
+        await notify(`Step ${step} accepted; ACT completed. Status: ${status}.`)
+        await ctx.storage.set(notice, true)
+      }
     }
 
     const check: PdcaReport = lastCheck
