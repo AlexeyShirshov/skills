@@ -15,8 +15,8 @@ performs the status-file writes.
 ## Entry: one PLAN decides the form
 
 The driver delegates the user's unchanged task to `pdca-planner`, who classifies its form, selects any
-specialized skill, preserves the task and supplied criteria, and defines criteria only when none were
-provided. The planner chooses neither execution actions nor verification methods. Missing facts go
+specialized skill and defines acceptance under §The user's task and its criteria. The planner chooses
+neither execution actions nor verification methods. Missing facts go
 through the driver to `pdca-scout` and return to the same pending PLAN.
 
 That entry PLAN settles, together (or after one bounded choice probe): the **form** (§Forms), any
@@ -88,11 +88,11 @@ counters or evidence as a competing local version; a conflict on a shared rule i
 
 **The user's task is the authoritative, immutable input.** Every phase/handoff carries it exactly as
 supplied: never reformulated, corrected, narrowed, widened or substituted, even to ease
-delivery/verification or if seemingly equivalent. User-supplied criteria are the **verbatim**
-acceptance set: none added, corrected, weakened, replaced or supplemented; acceptance cannot use
-another set. PLAN derives criteria from the unchanged task only if none were supplied. Decomposition,
-implementation, verification and evidence gathering add no acceptance requirement and never replace
-the task.
+delivery/verification or if seemingly equivalent. Preserve every user-supplied criterion **verbatim**.
+If none were supplied, PLAN derives criteria from the task. Otherwise PLAN may add criteria for
+uncovered requirements or reference those requirements directly if they are already checkable.
+Every criterion in the recorded PLAN is binding, whether supplied by the user or added by PLAN.
+CHECK verifies them all. Added criteria preserve the task's scope.
 
 Only a **new explicit user instruction** may change input; plan approval never authorizes substituting,
 narrowing or rewriting task/criteria. **Mandatory safety and permission gates** are separate from
@@ -101,7 +101,7 @@ acceptance criteria and are neither created nor waived here.
 ### Original task, cycle scope and acceptance
 
 - **Original task and global acceptance** — the supplied task and all mandatory requirements, with
-  user criteria verbatim or PLAN-derived criteria if none. They stay unchanged across cycles,
+  verbatim user criteria and any PLAN-derived criteria. They stay binding across cycles,
   revisions and steps; no cycle accepts, waives or narrows them.
 - **Cycle scope and per-cycle criteria** — the verifiable result owned by a cycle: **whole task in
   Bounded Execution**, or **one step within the same original task in Incremental Execution**. PLAN
@@ -137,9 +137,9 @@ never widened.
 | Role | Agent | Responsibilities | Permissions | Tier |
 |---|---|---|---|---|
 | FACT-FINDING & OBSERVATION | `pdca-scout` | facts for PLAN/CHECK; independent observation when CHECK's method needs an outsider | read-only discovery and its fixed literal read-only commands (shell `workdir`, one command per call, `--` before pathspecs, no wrappers or `git -C`); writes only its pinned `observation-pack.md`; no delegation | cheap |
-| PLAN | `pdca-planner` | classify form and overlay, preserve task and supplied criteria, define criteria only where none were supplied, choose the measurement method for a measurable goal, decide revisions and PLAN-terminal outcomes | default-deny; reads only the named plan reference and the brief; no delegation, execution or writes — `pdca-executor` persists the plan | medium |
+| PLAN | `pdca-planner` | classify form and overlay, preserve task and supplied criteria, define acceptance, choose the measurement method for a measurable goal, decide revisions and PLAN-terminal outcomes | default-deny; reads only the named plan reference and the brief; no delegation, execution or writes — `pdca-executor` persists the plan | medium |
 | DO | `pdca-executor` | execute, apply fixes, run the checks CHECK asks for, gather evidence, record cycle state | `edit`/`bash`/`read` within the host and cycle constraints | cheap |
-| CHECK | `pdca-check` | choose the method and sufficiency per criterion, judge independently against the original task and user-supplied criteria, route findings | default-deny; scoped read of `.pdca/**` only; no delegation or writes — its runs and writes go through the driver to `pdca-executor` | medium |
+| CHECK | `pdca-check` | choose the method and sufficiency per criterion, judge independently against the original task and complete criteria, route findings | default-deny; scoped read of `.pdca/**` only; no delegation or writes — its runs and writes go through the driver to `pdca-executor` | medium |
 | ESCALATE | `pdca-escalate` | reasoned expert judgment on a disputed substantive decision; decides nothing that phase owns | read-only inspection, restricted non-mutating commands, facts via `pdca-scout`; no edits, no approval | strong |
 | DRIVER | cheap-tier primary or `pdca-orchestrator` | coordinate delegation, handoffs and state without deciding or judging | delegate to authorized subagents; the orchestrator has no edits, writes or shell; its own read scope has one owner, `references/driver.md` §Read scope (§References) | cheap |
 
@@ -374,7 +374,7 @@ requirements, with no `PASS`, no `done` and no credit.
 
 `pdca-check` is an independent judge — not the author, not the planner's executor. It receives the
 **original task**, its global requirements, cycle scope and criteria, and the frozen result with its
-evidence, taking none as established; user-supplied criteria are the acceptance set CHECK judges.
+evidence, taking none as established. CHECK judges supplied and PLAN-derived criteria.
 
 **The CHECK contract travels inline.** `references/check.md` is the single source of the procedure:
 the executor packages its **complete contents inline** in a ready handoff for **every** `pdca-check`
@@ -393,9 +393,9 @@ also inlines the retrospective contract from `references/act.md`.
   unachievable, or not covering the original requirements and explicit cycle scope. Only CHECK routes
   such a defect; the planner re-examines the findings with their facts, copying no verdict. No
   revision excludes, weakens, rewrites or replaces a user requirement or user-supplied criterion, or
-  narrows the goal for a PASS; only a new explicit user instruction changes those, and a user-supplied
-  criteria set is never refined: the defect resolves only through `PLAN → ACT`. A genuine
-  user-requested scope change remains possible.
+  narrows the goal for a PASS; only a new explicit user instruction changes those. PLAN can address
+  missing coverage with a derived criterion or a direct requirement reference. An irresolvable defect
+  follows §PLAN.
 - **CHECK → ACT** — only if all criteria are `met` on **actual evidence**, no mandatory requirement
   is `unmet` or `unverified`, cross-part consistency and the full explicit cycle scope are verified.
   **A result cannot be accepted while any mandatory requirement is unmet or unverified; an aggregate
@@ -614,8 +614,8 @@ roles' scoped read/write/execute rights are not narrowed.
   verification. STOP with `done` but no whole-goal CHECK is a false close.
 - I exceed original requirements, acceptance criteria or constraints (the PLAN rendering is not the
   fence; DO chooses implementation), or parallelize units with overlapping ownership.
-- I reformulate/correct/narrow/substitute the user's task, change supplied criteria, or accept another
-  set. Plan approval never licenses this; only a new explicit user instruction changes the input.
+- I reformulate/correct/narrow/substitute the user's task, change supplied criteria, or add a
+  requirement. Plan approval never licenses this; only new explicit user input changes the task.
 - I send a proven-impossible or already-established result to DO; deliver a different object; assume
   task-defining ambiguity instead of asking; demand feasibility proof for every PLAN; or treat one
   failed candidate as proof about the whole task.

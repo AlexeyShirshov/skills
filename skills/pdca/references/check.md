@@ -89,11 +89,10 @@ result identity and does not consume an attempt.
 
 Before judging the result, assess the criteria against the original task: do they cover its
 mandatory requirements and the explicit cycle scope, do they contradict each other or the task, is
-each one judgeable? Where the user supplied the criteria, they are the acceptance set: judge against
-them verbatim and do not accept the result against a different, weaker or enlarged set. Missing
-coverage, contradiction or an unjudgeable criterion is a criteria defect for PLAN, not a reason to
-judge the result against a weaker reading. One failed candidate is not proof that a criterion is
-unachievable.
+each one judgeable? Every criterion in the recorded PLAN is binding, whether supplied by the user
+or added by PLAN. Acceptance requires `met` for each criterion. Missing coverage, contradiction or
+an unjudgeable criterion is a criteria defect for PLAN, not a reason to judge the result against a
+weaker reading. One failed candidate is not proof that a criterion is unachievable.
 
 Criteria are the single source of truth: compare the handoff with their exact source (the original task
 for user-supplied criteria, the saved canonical plan for PLAN-derived criteria) and refer to criteria
@@ -112,26 +111,17 @@ A campaign step's numeric criterion **restates the recipe's floor**: a criterion
 of achievable volume, a quota of work or a share of the campaign target is a criteria defect for
 PLAN, not a result defect, and it is never used to refuse an increment.
 
-A **defective user-supplied criterion is still preserved verbatim**: nobody repairs, supplements,
-widens or narrows the set, and the defect never becomes a new criteria set or a DO/CHECK loop. It
-resolves only as a PLAN-terminal outcome:
+**Verify all mandatory requirements in scope.** A checkable requirement referenced directly in PLAN
+is part of acceptance without a separate criterion. Route a genuine coverage defect to PLAN, which
+may add a derived criterion under `plan.md` §Criteria. CHECK never defines criteria itself.
 
-- a proven contradiction that makes the original task together with its supplied criteria
-  unachievable → `original task is infeasible under the stated constraints`;
-- an ambiguous or unverifiable supplied criterion that PLAN's authorized read-only gather cannot
-  settle without changing the user's input → `acceptance criteria cannot be determined`, carrying
-  that supplied set verbatim and the concrete defect/reason (the criteria are not "absent");
-- missing coverage of a mandatory requirement is not permission to add a criterion: the inability to
-  determine acceptance of the original task without a supplement is an explicit blocker, not an
-  edit to the criteria.
+A proven contradiction or unresolved ambiguity in the supplied input follows PLAN's clarification
+and terminal rules. Carry the exact supplied criterion and the concrete defect to PLAN; do not
+weaken the criterion or turn it into an implementation retry.
 
 A measurable goal whose value no available method computes is the same class of defect and resolves as
 `goal cannot be measured under the available means`, carrying the missing metric, instrument or
 comparable basis — never a proxy invented at CHECK time.
-
-Only a **new explicit user instruction** changes the criteria, and plan approval is not one. This is
-not a proactive ask-the-user detour: PLAN records the terminal outcome/blocker; it does not solicit a
-rewrite.
 
 ## Verify the result
 

@@ -100,7 +100,20 @@ class PlanContractTest(unittest.TestCase):
         check_present(self, reference, (
             "## terminal plan outcomes", "state-dependent",
             "one failed candidate is not proof", "never a ready placeholder",
-            "missing mandatory coverage", "instead of a ready plan or do",
+            "concrete unresolved defect",
+        ))
+
+    def test_plan_derives_coverage_without_rewriting_supplied_criteria(self) -> None:
+        reference = norm(PLAN_REFERENCE.read_text(encoding="utf-8"))
+        check_present(self, reference, (
+            "preserve every supplied criterion verbatim",
+            "you may add a checkable criterion",
+            "you can reference it directly without adding a criterion",
+            "an incomplete acceptance list is not a blocker",
+            "adding coverage cannot cancel a supplied criterion",
+        ))
+        check_absent(self, reference, (
+            "add none", "missing mandatory coverage is an explicit blocker",
         ))
 
     def test_no_invented_audit_gates_keep_their_owner(self) -> None:

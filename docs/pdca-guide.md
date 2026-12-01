@@ -46,7 +46,8 @@ disk, not in the model's head.
 What that gives in practice:
 
 - **A criterion before the work.** PLAN states the expected result and the acceptance criteria.
-  Where the user supplied criteria, they are preserved verbatim; where not, PLAN derives them.
+  PLAN keeps criteria you supply verbatim. It may add criteria for uncovered mandatory requirements
+  or reference them directly if they are already checkable.
 - **Independent verification.** The verdict does not belong to whoever did the work. CHECK chooses a
   method per criterion and judges against actual evidence, with `met | unmet | unverified`.
 - **Evidence instead of assertion.** The cycle closes on fresh data — an exit code, numbers, a log
@@ -347,10 +348,11 @@ When CHECK routes a contract defect, the planner re-examines it with the facts. 
 
 - **a genuine revision** — the result contract or criteria actually change while the original task
   and user-supplied criteria are preserved; `r` grows, `n` resets, the outgoing attempt is recorded;
+  PLAN can add criteria for uncovered mandatory requirements;
 - **a PLAN-terminal outcome** — a user-supplied criterion is defective: a proven contradiction makes
   the original task infeasible; ambiguity or unverifiability that the gather cannot settle without
-  changing the user's input is `acceptance criteria cannot be determined`. A user-supplied criteria
-  set is never repaired, supplemented, weakened or widened;
+  changing the user's input is `acceptance criteria cannot be determined` unless PLAN can ask for
+  clarification in normal mode;
 - **a STOP** — no permitted continuation remains.
 
 A **state-dependent criterion** is stated so it is measurable where it matters: condition,
@@ -815,9 +817,8 @@ approval needs explicit authorization; if it cannot be obtained, STOP.
   changes `r`; a rejected candidate, a clarification, a method change or a session reset does not.
 - **"CHECK can be skipped for a blocked result."** No CHECK runs for a candidate DO already reports
   as blocked or incomplete; it goes straight to ACT. The skip is not an acceptance.
-- **"The planner may repair the user's criteria."** No. User-supplied criteria are verbatim and are
-  never repaired, supplemented, weakened or widened. A defective set resolves only through a
-  PLAN-terminal outcome, never through a new set.
+- **"A partial acceptance list limits the task."** All mandatory requirements remain in scope, even
+  when the list doesn't cover them.
 - **"Autonomous means anything goes."** No. It removes questions, not permissions, evidence rules,
   approvals required by the environment, or the stop conditions.
 - **"The status file should be committed because it is durable."** No. Durable on disk is not

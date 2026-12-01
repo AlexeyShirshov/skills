@@ -26,11 +26,9 @@ here; the driver routes them and `pdca-executor` records them.
 - constraints; assumptions;
 - acceptance criteria — each with a stable ID, stated as the accepted outcome, observable and
   checkable against the original task, with a negative condition and a numeric threshold where the
-  task makes them relevant. If the user supplied criteria, reproduce them **verbatim** as the
-  acceptance set and add none; only when the user supplied none do you define them from the
-  unchanged task;
+  task makes them relevant. Keep supplied criteria verbatim; see §Criteria for coverage;
 - **Criteria keep one verbatim source.** User-supplied criteria remain sourced from the original task;
-  otherwise the returned, persisted plan is the canonical source for PLAN-derived criteria. PLAN
+  the returned, persisted plan is the canonical source for PLAN-derived criteria. PLAN
   assigns stable IDs; later handoffs refer to that source and those IDs rather than creating a second
   wording. Correcting a transport typo or alias against an intact source is not a PLAN revision. A
   substantive defect in the saved result/criteria contract follows the existing CHECK → PLAN and
@@ -47,15 +45,17 @@ computable. DO chooses the implementation and the decomposition itself; CHECK ch
 method, the evidence sources and the commands at CHECK time. So no field and no instruction in this
 file names a verification procedure, an evidence source, a command or a run as a plan requirement.
 
-The criteria must cover all mandatory task requirements and the cycle scope, and account for the
-conditions under which they apply.
+Acceptance must cover all mandatory task requirements in the cycle scope under the conditions in
+which they apply.
 
 ### Criteria
 
-- The user's task is the authoritative, immutable input: criteria are about that task, never a
-  reformulation, correction, narrowing or substitute. User-supplied criteria are kept verbatim — no addition, correction, weakening or
-  replacement; a new criterion is allowed only where the user supplied none. Decomposition,
-  implementation approach and verification detail are not acceptance requirements.
+- Preserve every supplied criterion verbatim. If none were supplied, derive the set from the
+  unchanged task. If the list leaves a mandatory requirement uncovered, you may add a checkable
+  criterion that identifies its source and preserves its applicability conditions. If the requirement
+  is already checkable, you can reference it directly without adding a criterion. Keep supplied and
+  derived criteria distinguishable. An incomplete acceptance list is not a blocker when the task
+  already determines the missing outcome. Add no implementation choice or verification detail.
 - For software behavior, express derived criteria as observable outcomes under relevant
   conditions, not as properties of the source text or an internal implementation choice.
   CHECK decides how to exercise the behavior; PLAN does not prescribe a test or command.
@@ -107,8 +107,8 @@ criteria verbatim; record the answer separately. If the answer replaces the task
 criteria, it is new explicit input, not a clarification of the old one.
 
 In **autonomous mode**, use the applicable terminal outcome for the same unresolved ambiguity.
-This clarification does not apply to a proven impossibility or a defective user-supplied criteria
-set that would have to be changed (§Terminal PLAN outcomes).
+This clarification does not apply to a proven impossibility or a gap PLAN can fill from the
+unchanged task.
 
 ## Terminal PLAN outcomes
 
@@ -142,15 +142,12 @@ does not turn a request for a value into a request for an explanation. An explan
 note or a smaller goal is another object, and a plan that would deliver one is a plan for a different
 task — the route is the terminal outcome above.
 
-A **defective user-supplied criteria set** is never repaired, supplemented, widened or narrowed.
 A proven contradiction that makes the original task with its supplied criteria unachievable is
-`original task is infeasible under the stated constraints`; an ambiguous or unverifiable criterion
-that the authorized read-only gather cannot settle without changing the user input is `acceptance
-criteria cannot be determined`, carrying the supplied set verbatim and the concrete defect (not "no
-criteria"). Missing mandatory coverage is an explicit blocker, not permission to add a criterion: the
-supplied set stays verbatim, no criterion is invented, and the cycle takes the `acceptance criteria
-cannot be determined` outcome (§Terminal PLAN outcomes) instead of a ready plan or DO; only a new
-explicit user instruction changes the input, and plan approval is not one.
+`original task is infeasible under the stated constraints`. Where an ambiguity or an unverifiable
+criterion remains after authorized gathering and derivation under §Criteria, apply §User clarification
+or return `acceptance criteria cannot be determined` with the supplied criteria verbatim and the
+concrete unresolved defect. Adding coverage cannot cancel a supplied criterion or settle a
+contradiction in the input.
 
 **Compatibility decision.** If available evidence proves that the result requires an unauthorized
 change to an existing public contract or test, return the applicable terminal outcome rather than a
@@ -322,8 +319,8 @@ step and adds no call.
 - **Form and specialized skill** with a one-line reason naming the justified method and volume bound,
   or the missing knowledge that decides the next result; the **entry scope** (at cycle start).
 - **Goal and acceptance criteria** — the user's task verbatim, the **requested result** and the
-  **delivered result** named (the same object), and any user-supplied criteria reproduced verbatim;
-  otherwise criteria derived from the unchanged task, each judgeable and with a negative condition
+  **delivered result** named (the same object), any user-supplied criteria reproduced verbatim, and
+  any separately derived criteria, each judgeable and with a negative condition
   where relevant.
 - **Measurement method** (for a measurable goal): metric and unit, denominator, filters, comparability
   conditions, threshold and its provenance — the specification that makes the goal computable and two

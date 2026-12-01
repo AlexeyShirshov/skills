@@ -57,7 +57,7 @@ creates no agents and assigns no models.
 | Role | What it does | Agent | Tier |
 |---|---|---|---|
 | FACT-FINDING & OBSERVATION | Collects facts (`file:line`, URLs, numbers) and observes the frozen result when CHECK needs an outsider | `pdca-scout` | cheap |
-| PLAN | Classifies the form and overlay, preserves the task and supplied criteria, defines criteria when none were supplied, decides revisions | `pdca-planner` | medium |
+| PLAN | Classifies the form and overlay, preserves the task and supplied criteria, defines acceptance, decides revisions | `pdca-planner` | medium |
 | DO | Edits files, runs commands, gathers evidence, writes the cycle status file | `pdca-executor` | cheap |
 | CHECK | Chooses the verification method per criterion and renders the independent verdict | `pdca-check` | medium |
 | ESCALATE | Expert review of a difficult or disputed decision; advises, never decides for the phase | `pdca-escalate` | strong |

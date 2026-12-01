@@ -87,7 +87,7 @@ Strict order: **each initial item PLAN → ALL-barrier → DAG/groups → item D
 
 1. **Input and first PLAN.** Keep each independent goal's stable id, **unchanged** brief and supplied
    criteria. Dispatch each item separately to `pdca-planner` before selecting `cycle`/`campaign`.
-   Planner selects form, applicable specialized skill and criteria only if user supplied none; it
+   Planner selects form and specialized skill and defines acceptance under the base §PLAN; it
    does **not** select implementation, steps, verification, evidence or commands. Only on planner
    request, call `pdca-scout` for missing facts. Pass other briefs as dependency context; do not yet
    build the DAG or order.

@@ -269,7 +269,8 @@ class CheckDedupTest(unittest.TestCase):
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.body)
-        self.assertIn("plan → act", self.body, "user criteria stay whole: PLAN → ACT only")
+        self.assertIn("missing coverage with a derived criterion or a direct requirement reference", self.body)
+        self.assertIn("an irresolvable defect follows §plan", self.body)
 
     def test_the_reference_absorbs_the_moved_procedure(self) -> None:
         body = norm(read(CHECK_REFERENCE))

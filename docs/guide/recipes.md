@@ -2,7 +2,7 @@
 
 [Русский](../ru/guide/recipes.md)
 
-Use these examples as starting points after [setting up PDCA](../install.md). Adapt the goal to your repository, and write criteria only if you intend to keep them as the exact acceptance set.
+Use these examples as starting points after [setting up PDCA](../install.md). Adapt the goal to your repository. PLAN preserves any criteria you supply and may add criteria for requirements your list doesn't cover.
 
 ## Fix a reproducible bug
 
