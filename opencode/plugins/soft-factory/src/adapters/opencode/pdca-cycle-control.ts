@@ -52,7 +52,7 @@ type CycleControl = {
   evidenceBase: string
   plan: Ref
   initial?: Counters
-  allowOpenInitialDo?: boolean
+  nestedCampaignStep?: boolean
   overlayInstructions: string
   plannerInstructions: string
   profile: string
@@ -236,6 +236,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
   const turn = () => attempt.state.r === 1 && attempt.state.n === 1 ? "" : `:r${attempt.state.r}:n${attempt.state.n}`
   const corrections = new Set<string>()
   const evidenceAllowance = new Map<number, Set<string>>()
+  const canFinalizePreparedAct = !work.collection && !work.nestedCampaignStep
 
   async function finish(packet: Ref, name: string, source: string, from: "DO" | "CHECK" | "PLAN",
     outcome: string, origin?: PdcaReport,
@@ -244,7 +245,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     await closePdcaAct({
       ...work, profile: profile(), plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
-      prepared: origin && !work.collection ? { ...work, origin, outcome, counters: attempt.state } : undefined,
+      prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
     })
     if (isAccepted) {
       await notify(`PLAN → DO → CHECK → ACT completed. Accepted status: ${statusPath}.`)
@@ -273,7 +274,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       const lines = state.split(/\r?\n/u)
       const isOpen = (name: string) => lines.includes(`- phase: \`${name}\` · record: \`open\` · outcome: \`pending\``)
       // A campaign can persist its first PLAN→DO transition before the executor starts work.
-      const alreadyOpen = work.allowOpenInitialDo && turn() === "" && isOpen("DO")
+      const alreadyOpen = work.nestedCampaignStep && turn() === "" && isOpen("DO")
       if (!isOpen(phase) && !alreadyOpen) {
         throw new Error(`PDCA status has not recorded the authorized ${phase} boundary`)
       }
@@ -312,7 +313,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       "Read pdca and references/act.md. Pin the exact report. Preserve original requirements, older PLAN refs, outgoing attempt and cross-revision defect history.",
       ...(decision.terminal ? [
         `The revised PLAN is terminal: ${decision.terminal}. Record PLAN → ACT without starting DO or a new candidate CHECK. Package the mandatory retrospective.`,
-        ...(!work.collection && decision.outcome ? [actPreparation(decision.outcome)] : []),
+        ...(canFinalizePreparedAct && decision.outcome ? [actPreparation(decision.outcome)] : []),
       ] : [
         "Record the genuine revised PLAN, ready at PLAN → DO. Update r, rv and n by the base rules. Do not start product work.",
       ]),
@@ -347,7 +348,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         "Load pdca and read references/act.md. Pin the complete DO result and record DO → ACT (open) with the cause, evidence and residual requirements from DO. CHECK did not run. Add no attempt or goal credit.",
         "Package the mandatory ACT retrospective from the actual phase reports using scripts/check_handoff.py retrospective.",
         'After recording, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
-        ...(!work.collection ? [actPreparation("incomplete")] : []),
+        ...(canFinalizePreparedAct ? [actPreparation("incomplete")] : []),
       ].join("\n"))
       const result = receipt(closed.text, actPacketReceipt)
       return finish(result.packet, "close-incomplete-act",
@@ -369,7 +370,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         ...(consulted ? [`Prior expert review for this candidate: ${consulted}. No new attempt has run since it.`] : []),
         "Read pdca and references/act.md. Pin the original CHECK report. Record its actual disposition before further work, applying the base counter and recurrence rules. Do not rejudge, modify the product or synthesize an exit.",
         'For CHECK acceptance, record CHECK→ACT (open), prepare the mandatory retrospective, and end with: SOFT-FACTORY {"verdict":"accepted","packet":{"path":"...","sha256":"..."}}',
-        ...(!work.collection ? [
+        ...(canFinalizePreparedAct ? [
           actPreparation("accepted"),
           "If the original task or its recorded policy assigns a pending Git action to accepted ACT under the governing skill, leave ACT open and omit actReady so the executor can finalize it after the retrospective.",
         ] : []),
@@ -379,7 +380,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         'For a criteria defect routed by CHECK → PLAN: SOFT-FACTORY {"route":"plan","check":{"path":"...","sha256":"..."}}',
         'For required expert review: SOFT-FACTORY {"route":"escalate","check":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":3,"rv":1},"input":"complete decision question and evidence, per escalate.md"}',
         'For an authorized STOP already determined by CHECK with any required expert review, record CHECK → ACT (open), package the retrospective and end with: SOFT-FACTORY {"route":"stop","check":{"path":"...","sha256":"..."},"packet":{"path":"...","sha256":"..."}}',
-        ...(!work.collection ? [actPreparation("STOP")] : []),
+        ...(canFinalizePreparedAct ? [actPreparation("STOP")] : []),
         'For a resource-blocked CHECK, retain its phase and counters: SOFT-FACTORY {"route":"blocked","check":{"path":"...","sha256":"..."},"reason":"..."}',
         "Use the exact pinned CHECK source in check. Set scout only if CHECK requested outside observation. Do not replace missing evidence with a defect or an expert review.",
       ].join("\n"))

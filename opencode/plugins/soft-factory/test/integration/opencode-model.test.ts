@@ -674,9 +674,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("measure", { packet: await packet(field("evidence_root"), "check-measurement") })
         }
         if (brief.includes("Original CHECK source:")) {
-          return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro") })
+          expect(brief).not.toContain('Include "actReady":true')
+          await stepStatus("ACT", "open", "accepted")
+          // Older campaign receipts can still carry actReady from before this routing change.
+          return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro"), actReady: true })
         }
         if (brief.includes("Exact retrospective source:")) {
+          expect(brief).toContain("The executor closes the step in the shared status")
           await stepStatus("ACT", "completed", "accepted")
           return reply("step-act", { state: "completed" })
         }
