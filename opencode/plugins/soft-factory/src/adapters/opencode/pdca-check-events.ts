@@ -7,11 +7,12 @@ import { sha256 } from "../../util/hash.js"
 import { localApi } from "./local-api.js"
 
 const keyPrefix = "pending-check:"
+const scopePrefix = "pending-scope:"
 const approvalPrefix = "check-approval:"
 const workerPattern = /^ses_aut_softfactory_(run_[a-z0-9_]+)_(executor|scout)(?:_i[a-f0-9]{24})?$/u
 const pendingSchema = z.object({ sessionID: z.string(), reportID: z.string() })
 const approvalSchema = pendingSchema.extend({
-  runID: z.string(), directory: z.string(), verification: z.string().optional(),
+  runID: z.string(), directory: z.string(), verification: z.string().optional(), scope: z.literal(true).optional(),
 })
 const formSchema = z.object({
   data: z.object({
@@ -20,6 +21,7 @@ const formSchema = z.object({
       z.object({ status: z.literal("cancelled") }),
       z.object({ status: z.literal("answered"), answer: z.object({
         approved: z.boolean().optional(), verification: z.string().trim().max(8000).optional(),
+        scope: z.string().trim().min(1).max(8000).optional(),
       }) }),
     ]),
   }),
@@ -35,13 +37,14 @@ export async function registerPdcaCheckEvents(
   signal: AbortSignal,
   resume: (
     sessionID: NativeSession["id"], runID: string, reportID: string, evidence: string,
-    isPending: () => Promise<boolean>, verification?: boolean,
+    isPending: () => Promise<boolean>, intent?: "verification" | "scope",
   ) => Promise<boolean>,
 ) {
   const observations = new Map<string, Promise<void>>()
   const approvals = new Set<string>()
-  const pending = async (runID: string) =>
-    pendingSchema.safeParse(await ctx.storage.get(keyPrefix + runID)).data
+  const pending = async (runID: string, scope?: true) =>
+    pendingSchema.safeParse(await ctx.storage.get((scope ? scopePrefix : keyPrefix) + runID)).data
+  const scopeAnswerKey = (runID: string, reportID: string) => `scope-answer:${runID}:${reportID}`
   const formPath = (sessionID: string) => `/api/session/${encodeURIComponent(sessionID)}/form`
 
   async function inspectApproval(id: string) {
@@ -53,7 +56,7 @@ export async function registerPdcaCheckEvents(
       if (!request || request.directory !== ctx.location.directory) return
       const { runID, reportID, sessionID } = request
       const isPending = async () => {
-        const current = await pending(runID)
+        const current = await pending(runID, request.scope)
         return !signal.aborted && current?.reportID === reportID && current.sessionID === sessionID
       }
       if (!await isPending()) {
@@ -64,10 +67,13 @@ export async function registerPdcaCheckEvents(
       const result = await localApi(ctx.location.directory, "GET", `${formPath(sessionID)}/${encodeURIComponent(id)}`)
       const { state } = formSchema.parse(result).data
       if (state.status === "pending") return
-      if (state.status === "answered" && state.answer.approved) {
+      if (state.status === "answered" && request.scope && state.answer.scope) {
+        await ctx.storage.set(scopeAnswerKey(runID, reportID), state.answer.scope)
+        if (!await resume(parent.id, runID, reportID, state.answer.scope, isPending, "scope")) return
+      } else if (state.status === "answered" && !request.scope && state.answer.approved) {
         const verification = request.verification ?? state.answer.verification
         if (verification && !verification.startsWith("--") &&
-            !await resume(parent.id, runID, reportID, verification, isPending, true)) return
+            !await resume(parent.id, runID, reportID, verification, isPending, "verification")) return
       }
       await ctx.storage.set(key, true)
     } finally {
@@ -75,16 +81,23 @@ export async function registerPdcaCheckEvents(
     }
   }
 
-  async function ask(runID: string, sessionID: NativeSession["id"], reportID: string, reason: string, verification?: string) {
-    const id = `frm_softfactory_${sha256(JSON.stringify([runID, reportID, reason, verification])).slice(0, 24)}`
+  async function ask(runID: string, sessionID: NativeSession["id"], reportID: string, reason: string, verification?: string, scope?: true) {
+    const parts = [runID, reportID, reason, verification, ...(scope ? ["scope"] : [])]
+    const id = `frm_softfactory_${sha256(JSON.stringify(parts)).slice(0, 24)}`
     const key = approvalPrefix + id
     if (await ctx.storage.get(key)) return
-    await ctx.storage.set(key, { runID, sessionID, reportID, directory: ctx.location.directory, ...(verification ? { verification } : {}) })
+    await ctx.storage.set(key, {
+      runID, sessionID, reportID, directory: ctx.location.directory,
+      ...(verification ? { verification } : {}), ...(scope ? { scope } : {}),
+    })
     try {
       await localApi(ctx.location.directory, "POST", formPath(sessionID), {
         id,
-        title: "Soft Factory · Authorize verification for the pending CHECK?",
-        fields: [
+        title: scope ? "Soft Factory · Clarify campaign scope" : "Soft Factory · Authorize verification for the pending CHECK?",
+        fields: scope ? [{
+          key: "scope", type: "string", required: true, minLength: 1, maxLength: 8000,
+          title: "Which scope applies?", description: reason,
+        }] : [
           {
             key: "approved", type: "boolean", title: "Authorize verification",
             description: verification ? `${reason}\n\n${verification}` : reason,
@@ -215,5 +228,13 @@ export async function registerPdcaCheckEvents(
       void inspectWorkers(runID, sessionID).catch(log)
     }
   }
-  return { pending, update, ask }
+
+  async function scopeQuestion(runID: string, sessionID: NativeSession["id"], reportID: string, question: string) {
+    const answer = await ctx.storage.get(scopeAnswerKey(runID, reportID))
+    if (typeof answer === "string") return answer
+    await ctx.storage.set(scopePrefix + runID, { sessionID, reportID })
+    await ask(runID, sessionID, reportID, question, undefined, true)
+  }
+
+  return { pending, update, ask, scopeQuestion, clearScope: (runID: string) => ctx.storage.remove(scopePrefix + runID) }
 }

@@ -219,6 +219,8 @@ export async function registerPdcaCommand(
             await checkpoint.update(plan.runID, sessionID, reportID)
             if (!checkContinuation && !suppliedCheckEvidence) await checkpoint.ask(plan.runID, sessionID, reportID, reason, verification)
           },
+          onScopeQuestion: (reportID: string, question: string) =>
+            checkpoint.scopeQuestion(plan.runID, sessionID, reportID, question),
           async onDecision(phase: string, report: PdcaReport, next: string) {
             const key = `decision:${plan.runID}:${phase}:${report.id}`
             try {
@@ -281,7 +283,8 @@ export async function registerPdcaCommand(
             `Status: \`${prepared.statusPath}\`.`,
           ].join("\n"))
         } else {
-          await drivePdcaCampaign(input, decision)
+          if (await drivePdcaCampaign(input, decision) === "awaiting-scope") return
+          await checkpoint.clearScope(plan.runID)
         }
         if (!shutdown.signal.aborted) await checkpoint.update(plan.runID, sessionID)
       })().catch(async (error) => {
@@ -296,13 +299,14 @@ export async function registerPdcaCommand(
       active.set(plan.runID, observe)
     },
   }
-  const checkpoint = await registerPdcaCheckEvents(ctx, shutdown.signal, async (sessionID, runID, reportID, evidence, isPending, verification) => {
+  const checkpoint = await registerPdcaCheckEvents(ctx, shutdown.signal, async (sessionID, runID, reportID, evidence, isPending, intent) => {
     while (active.has(runID)) await active.get(runID)
     shutdown.signal.throwIfAborted()
     if (!await isPending()) return false
     await command.execute({
       sessionID: sessionID as Parameters<typeof command.execute>[0]["sessionID"], delivery: "queue",
-      prompt: { text: `--resume ${runID} ${verification ? "--authorize-verification" : "--check-evidence"} ${reportID}\n${evidence}` },
+      prompt: { text: intent === "scope" ? `--resume ${runID}`
+        : `--resume ${runID} ${intent === "verification" ? "--authorize-verification" : "--check-evidence"} ${reportID}\n${evidence}` },
     })
     const resumed = active.get(runID)
     if (!resumed) return false

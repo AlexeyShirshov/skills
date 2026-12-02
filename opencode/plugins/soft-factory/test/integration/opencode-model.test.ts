@@ -671,6 +671,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           const charter = /first charter at (.+?), with/u.exec(brief)![1]!
           return reply("prepare", { preparation: await save(charter, "Immutable charter") })
         }
+        if (brief.includes("Reconcile the scope conflict for step 1")) {
+          expect(brief).toContain("The charter is authoritative; the status field is stale.")
+          return reply("review-scope", {
+            route: "reconcile", surface: "Read-only measurement", basis: "The immutable charter permits measurement.",
+          })
+        }
         if (brief.includes("step_kind: current-state")) {
           if (!isolated) {
             if (rejectedBrief === undefined) {
@@ -690,10 +696,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
               expect(brief).toContain("Inspect the assigned step's records before writing.")
               return reply("wrong-reconciliation-receipt", { state: "completed" })
             }
-            expect(brief).toMatch(/^PLAN recording only: campaign step 1\./u)
-            expect(brief).toContain("Preserve all prior step records. Do not reopen ACT, run DO or commit.")
-            expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
-            expect(brief).toContain(`verify SHA-256 ${createHash("sha256").update(plan).digest("hex")}`)
+            if (!brief.startsWith("Reconcile the campaign scope")) {
+              expect(brief).toMatch(/^PLAN recording only: campaign step 1\./u)
+              expect(brief).toContain("Preserve all prior step records. Do not reopen ACT, run DO or commit.")
+              expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
+              expect(brief).toContain(`verify SHA-256 ${createHash("sha256").update(plan).digest("hex")}`)
+              expect(brief).toContain("the current campaign Allowed surface")
+              return reply("scope-conflict", {
+                state: "scope-conflict", question: "The charter permits measurement; the status says no read access. Which record applies?",
+              })
+            }
+            expect(brief).toContain("Correct the stale campaign Allowed surface only if it reflects those existing limits.")
           }
           const frozen = await pin(field("step_evidence_root"), "report", plan)
           stepPlan = JSON.stringify(frozen)
@@ -878,6 +891,19 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         throw new Error(`Missing campaign outcome: ${turns.join(", ")}\n${server.logs()}`)
       }
       await command(isolated ? "Verify the campaign goal in a separate worktree, including all artifacts." : "Verify the campaign goal")
+      if (isolated) {
+        const scopeForm = async () => (await api(`/${chat.id}/form`)).find(
+          (form: { title: string }) => form.title.includes("Clarify campaign scope"),
+        )
+        await expect.poll(scopeForm, { timeout: 12_000 }).toBeDefined()
+        const form = await scopeForm()
+        expect(form.fields[0].description).toContain("Which record applies?")
+        expect(turns).not.toContain("measure")
+        expect(turns).not.toContain("campaign-act")
+        await api(`/${chat.id}/form/${form.id}/reply`, {
+          answer: { scope: "The charter is authoritative; the status field is stale." },
+        })
+      }
       const blocked = await outcome(1, true)
       if (isolated) {
         const forms = await api(`/${chat.id}/form`)
@@ -916,7 +942,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", "prepare", ...(isolated ? ["wrong-step-receipt", "wrong-reconciliation-receipt"] : ["auth-rejected"]),
+        "entry", "prepare", ...(isolated
+          ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"] : ["auth-rejected"]),
         "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered", "check-handoff-echo"] : []),

@@ -243,6 +243,7 @@ export type PdcaDrive = {
   suppliedCheckEvidence?: { reportID: string; text: string }
   checkContinuation?: { reportID: string; text: string }
   onCheckPending?: (reportID: string, reason: string, verification?: string) => Promise<void>
+  onScopeQuestion?: (reportID: string, question: string) => Promise<string | undefined>
   onDecision?: (phase: string, report: PdcaReport, next: string) => Promise<void>
   signal: AbortSignal
   notify: (text: string) => Promise<unknown>
