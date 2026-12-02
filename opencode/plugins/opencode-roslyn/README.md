@@ -105,6 +105,25 @@ This action requires a `roslynq` build that supports `workspace-symbols`; versio
 include it. If an older daemon is still running after you switch builds, run `roslynq App.slnx stop`
 before searching again.
 
+### Navigate by cursor position
+
+With `roslynq` 1.2.0 or later, use `definition-at` or `refs-at` from an editor
+integration to resolve the symbol under the cursor. Both commands use the same
+daemon as `workspace-symbols`.
+For example, to look up the definition at line 24, column 12 of `src/Program.cs`,
+run from the directory that contains `App.slnx`:
+
+```sh
+roslynq App.slnx definition-at src/Program.cs 24 12
+roslynq App.slnx refs-at src/Program.cs 24 12
+```
+
+File paths in the input are relative to the working directory or absolute. Lines
+and grapheme columns start at 1, matching Helix's cursor coordinates. Save the
+file before querying. Each command returns a JSON array of objects with absolute
+`path`, `line`, and `column` fields. An empty array means there are no matching
+source locations in the solution.
+
 ## Options
 
 ```jsonc

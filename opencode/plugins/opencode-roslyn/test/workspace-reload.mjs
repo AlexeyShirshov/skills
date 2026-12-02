@@ -71,7 +71,42 @@ public class IncludedBuilder {
   assert.equal(capped.length, 201, "return at most 200 declarations plus the truncation notice")
   assert.equal(capped.at(-1), "... (truncated at 200)")
   assert.equal(reloads(), 1, "the added input should cause exactly one reload")
-  console.log("ok: workspace symbol search, source edits, excluded source, and workspace reload")
+
+  const navigation = [
+    "namespace Fixture;",
+    "class Navigation {",
+    "    public void Pick(int value) {}",
+    "    public void Pick(string value) {}",
+    "    public void Use() {",
+    '        var emoji = "👩‍💻"; Pick(42);',
+    '        Pick("other");',
+    "        Pick(43);",
+    "        new Other().Pick(44);",
+    "    }",
+    "}",
+    "class Other { public void Pick(int value) {} }",
+  ]
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+  const column = (line, name) => [...graphemes.segment(line.slice(0, line.indexOf(name)))].length + 1
+  write("Navigation.cs", navigation.join("\n"))
+  const at = (action, line, name) =>
+    JSON.parse(query(action, "Navigation.cs", String(line), String(column(navigation[line - 1], name))))
+  const location = (line, name) => ({
+    path: join(dir, "Navigation.cs"),
+    line,
+    column: column(navigation[line - 1], name),
+  })
+  assert.deepEqual(at("definition-at", 6, "Pick"), [location(3, "Pick")])
+  assert.deepEqual(at("definition-at", 7, "Pick"), [location(4, "Pick")])
+  assert.deepEqual(at("definition-at", 9, "Pick"), [location(12, "Pick")])
+  assert.deepEqual(at("refs-at", 3, "Pick"), [location(6, "Pick"), location(8, "Pick")])
+  assert.deepEqual(at("refs-at", 7, "Pick"), [location(7, "Pick")])
+  assert.deepEqual(JSON.parse(query("definition-at", "Navigation.cs", "2", "1")), [])
+  assert.throws(() => query("refs-at", "Navigation.cs", "500", "1"), error =>
+    error.status === 1 && error.stdout.includes("line is outside"))
+  assert.throws(() => query("definition-at", "excluded/Hidden.cs", "1", "1"), error =>
+    error.status === 1 && error.stdout.includes("file is not in the solution"))
+  console.log("ok: workspace symbol search, cursor navigation, source edits, and workspace reload")
 } finally {
   try {
     if (started) query("stop")
