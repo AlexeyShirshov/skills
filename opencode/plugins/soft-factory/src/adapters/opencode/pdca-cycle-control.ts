@@ -75,8 +75,10 @@ export async function regatherPdcaEvidence(options: {
   packet: Ref
   allowance: Set<string>
   suffix: string
+  beforeCompactionRecovery?: () => Promise<void>
 }): Promise<Ref> {
   const { invoke, root, evidence, profile, checked, request, packet, allowance, suffix } = options
+  const { beforeCompactionRecovery } = options
   requirePdcaRef(request.check, `${evidence}/report-${request.check.sha256}.md`)
   if (request.check.sha256 !== sha256(checked.text)) throw new Error("re-gather request did not reference the exact original CHECK")
   if (request.criteria.some((id) => allowance.has(id))) {
@@ -87,7 +89,7 @@ export async function regatherPdcaEvidence(options: {
     `Workspace: ${root}\nExact pinned CHECK request: ${JSON.stringify(request.check)}.`,
     "Gather only the requested read-only facts on the same frozen candidate. For a requested baseline comparison, look for available pre-work records and independent history under your existing permissions. Return facts and exact evidence pointers. Do not edit, run proving commands or judge.",
   ].join("\n")) : undefined
-  const gathered = await invoke(executor, `check-gather${suffix}`, [
+  const brief = [
     profile,
     `CHECK evidence re-gather only. Exact frozen request: ${JSON.stringify(request.check)}. Candidate CHECK packet: ${JSON.stringify(packet)}.`,
     ...(observation ? [`Exact observation report: ${pdcaSource(observation)}.`] : []),
@@ -99,8 +101,28 @@ export async function regatherPdcaEvidence(options: {
     "In the handoff, account for every item in the consolidated request with the observed result and evidence pointer, or the concrete diagnostic that prevented obtaining it. For unresolved attribution, identify which relevant history was inspected or the specific access failure; do not report history unavailable solely because the file is untracked or the scout did not inspect the session journal.",
     "Package a fresh candidate CHECK handoff for the same candidate with the evidence or actual resource failure. Include the complete CHECK contract and applicable PLAN-selected sections. The checker decides on the result.",
     'After recording and packaging, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
-  ].join("\n"))
-  return receipt(gathered.text, packetReceipt).packet
+  ].join("\n")
+  const gathered = await invoke(executor, `check-gather${suffix}`, brief)
+  try {
+    return receipt(gathered.text, packetReceipt).packet
+  } catch (error) {
+    if (!gathered.compactedWithoutTools || !beforeCompactionRecovery) throw error
+  }
+  const resumed = await invoke(executor, `check-gather${suffix}:after-compaction`, [
+    "Current assignment: complete the already authorized CHECK evidence re-gather below.",
+    `OpenCode compacted the previous turn (${pdcaSource(gathered)}) before any tool ran. Continue the same re-gather; reuse existing evidence and do not start a new DO or spend another re-gather allowance.`,
+    brief,
+  ].join("\n"), async () => {
+    await beforeCompactionRecovery()
+    await Promise.all([
+      verifyPdcaArtifact(root, request.check, `${evidence}/report-${request.check.sha256}.md`),
+      verifyPdcaArtifact(root, packet, `${evidence}/check-${packet.sha256}.md`),
+    ])
+  })
+  const next = receipt(resumed.text, packetReceipt).packet
+  if (next.sha256 === packet.sha256) throw new Error("re-gather after compaction returned the original CHECK packet")
+  await verifyPdcaArtifact(root, next, `${evidence}/check-${next.sha256}.md`)
+  return next
 }
 
 const recoveryReceipt = z.union([packetReceipt, z.object({ unavailable: z.string().trim().min(1) }).strict()])
@@ -533,6 +555,14 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       packet = await regatherPdcaEvidence({
         invoke, root, evidence: evidence(), profile: profile(), checked: check,
         request: route, packet, allowance: regathered, suffix,
+        async beforeCompactionRecovery() {
+          const lines = (await requireStatus(attempt.plan)).split(/\r?\n/u)
+          const { N, r, n } = attempt.state
+          if (!lines.includes("- phase: `CHECK` · record: `open` · outcome: `pending`") ||
+              !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
+            throw new Error("the recorded CHECK phase or counters changed before re-gather recovery")
+          }
+        },
       })
     }
   }

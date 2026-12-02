@@ -1,6 +1,7 @@
 import { Agent } from "@opencode/plugin"
+import { execFile } from "node:child_process"
 import { isAbsolute } from "node:path"
-import { isDeepStrictEqual } from "node:util"
+import { isDeepStrictEqual, promisify } from "node:util"
 import { sha256 } from "../../util/hash.js"
 import { errorMessage } from "../../util/redact.js"
 import type { TerminalReportPin } from "./pdca-report-pin.js"
@@ -9,7 +10,14 @@ import type { SessionMessage } from "./types.js"
 import { projectOverlayBrief } from "./pdca-project-overlay.js"
 
 export type PdcaRole = "pdca-planner" | "pdca-executor" | "pdca-check" | "pdca-scout" | "pdca-escalate"
-export type PdcaReport = { sessionID: string; id: string; text: string; promptID?: string; role?: PdcaRole }
+export type PdcaReport = {
+  sessionID: string
+  id: string
+  text: string
+  promptID?: string
+  role?: PdcaRole
+  compactedWithoutTools?: true
+}
 export const pdcaSource = (report: PdcaReport) => JSON.stringify({ sessionID: report.sessionID, messageID: report.id })
 
 export async function requirePdcaSkill(ctx: OpenCodePluginContext, sessionID: string, id: string) {
@@ -68,8 +76,46 @@ export async function pdcaChild(
   return child
 }
 
+const execFileAsync = promisify(execFile)
+const compactedHistories = new WeakMap<OpenCodePluginContext, Map<string, { last: string; messages: SessionMessage[] }>>()
+
 export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeSession["id"]): Promise<readonly SessionMessage[]> {
-  return await ctx.session.context({ sessionID: workerID }) as unknown as readonly SessionMessage[]
+  const context = await ctx.session.context({ sessionID: workerID }) as unknown as readonly SessionMessage[]
+  if (!context.some((message) => message.type === "compaction")) return context
+
+  // The plugin SDK exposes model context only. The CLI uses the local service's
+  // public history endpoint, which retains prompts and replies across compaction.
+  const last = context.at(-1)!
+  let histories = compactedHistories.get(ctx)
+  if (!histories) {
+    histories = new Map()
+    compactedHistories.set(ctx, histories)
+  }
+  const cached = histories.get(workerID)
+  if (last.type === "idle" && cached?.last === last.id) return cached.messages
+
+  const messages: SessionMessage[] = []
+  let cursor: string | undefined
+  do {
+    const query = new URLSearchParams({ limit: "100" })
+    if (cursor) query.set("cursor", cursor)
+    const { stdout } = await execFileAsync("opencode", ["api", "GET",
+      `/api/session/${encodeURIComponent(workerID)}/message?${query}`,
+    ], { cwd: ctx.location.directory, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })
+    const page: { data: SessionMessage[]; cursor?: { next?: string | null } } = JSON.parse(stdout)
+    messages.push(...page.data)
+    cursor = page.cursor?.next ?? undefined
+  } while (cursor)
+  if (!messages.some((message) => message.id === last.id)) {
+    throw new Error(`OpenCode history for ${workerID} did not include the current context`)
+  }
+  messages.reverse()
+  if (messages.at(-1)?.id === last.id && last.type === "idle") {
+    histories.delete(workerID)
+    histories.set(workerID, { last: last.id, messages })
+    if (histories.size > 8) histories.delete(histories.keys().next().value!)
+  }
+  return messages
 }
 
 export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
@@ -79,10 +125,14 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
   let assistant: SessionMessage | undefined
   let idleOutcome: SessionMessage["outcome"]
   let continuation = true
+  let compacted = false
+  let usedTools = false
   let report: Omit<PdcaReport, "sessionID"> | undefined
   for (const message of messages.slice(start + 1)) {
     if (message.type === "user") return { report }
-    if (message.type === "synthetic") {
+    if (message.type === "compaction") {
+      compacted = true
+    } else if (message.type === "synthetic") {
       const { source, childID, shellID, state } = message.metadata ?? {}
       const job = source === "subagent" ? childID : source === "shell" ? shellID : undefined
       if (job && state && background.has(job)) {
@@ -100,6 +150,7 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
     } else if (continuation && message.type === "assistant") {
       assistant = message
       for (const part of message.content ?? []) {
+        if (part.type === "tool") usedTools = true
         const job = part.state?.metadata
         if (part.type !== "tool" || job?.status !== "running") continue
         if (part.name === "subagent" && job.sessionID) background.set(job.sessionID, true)
@@ -111,7 +162,10 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
       const texts = assistant?.content?.filter((part) => part.type === "text")
       if (message.outcome === "succeeded" && ![...background.values()].some(Boolean) &&
           assistant?.agent === agent && texts?.length === 1 && texts[0]?.text?.trim()) {
-        report = { id: assistant.id, text: texts[0].text, promptID, role: agent }
+        report = {
+          id: assistant.id, text: texts[0].text, promptID, role: agent,
+          ...(compacted && !usedTools ? { compactedWithoutTools: true } : {}),
+        }
       }
       assistant = undefined
     }
