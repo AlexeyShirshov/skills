@@ -39,6 +39,7 @@ CAMPAIGN_SECTIONS = (
     "2. Step brief",
     "3. Step execution",
     "Step boundary",
+    "Executor handover",
     "Acceptance and carry-over",
     "Claims and veto",
     "Stop",
@@ -63,6 +64,20 @@ def headings(path: Path) -> list[str]:
         for line in read(path).splitlines()
         if re.match(r"^#{2,4}\s+", line)
     ]
+
+
+class ExecutorHandoverTest(unittest.TestCase):
+    def test_new_step_waits_for_quiescence_and_rebinds_the_writer(self) -> None:
+        handover = norm(read(SKILL).split("### Executor handover\n", 1)[1].split("\n## ", 1)[0])
+        self.assertLess(handover.index("outgoing writer is idle"), handover.index("fresh `pdca-executor` child"))
+        self.assertIn("bind `Adapter owner` and `Adapter evidence` to the new session", handover)
+        self.assertIn("Do not arm `pdca_handoff_v1` with `boundary: next-step`", handover)
+        self.assertIn("Executor handover", read(FAMILY / "pdca/references/driver.md"))
+
+    def test_read_only_batch_returns_findings_without_moving_builds_or_tests(self) -> None:
+        discovery = norm(read(SKILL).split("### 1. Discovery (before each step)\n", 1)[1].split("\n### ", 1)[0])
+        self.assertIn("related read-only lookups as one question to `pdca-scout`", discovery)
+        self.assertIn("Keep builds, tests and state-changing commands with the executor", discovery)
 
 
 class InheritanceLoadTest(unittest.TestCase):

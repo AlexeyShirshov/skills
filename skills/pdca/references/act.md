@@ -133,7 +133,7 @@ transfer any active operation to a second writer.
 Arm in an existing executor turn only when the driver has authorized the conditional autonomous DO:
 pass `status`, `planner` (existing sibling session), `evidence` (existing revision directory),
 `brief` (original task, criteria, scope, loaded overlay and constraints by reference) and `boundary`
-(`plan` for a pending PLAN, or `next-step` after completed ACT, baseline and discovery). Return the
+(`plan` for a pending PLAN). Use `pdca-incremental` §Executor handover for new campaign steps. Return the
 ticket to the driver. Do not start a separate model turn just to arm. First classification, changed
 dependencies, normal-mode approvals, terminal decisions and collection barriers use the ordinary
 route. Do not replan to obtain a ticket. If an existing status doesn't have the canonical shape,
@@ -150,11 +150,11 @@ keep the handle and recovery blocker. Neither transfer nor restart resets counte
 For the optional `pdca_handoff_v1` capability, keep the writer election in the existing status.
 Use the cycle skeleton's exact autonomous mode, current phase and counter lines. When arming an
 open PLAN use `pending` under its empty `### r<r>`; never replace an accepted or frozen PLAN.
-For the campaign fast path keep `Status: running`, `Mode: autonomous` and
+To reconcile a legacy `next-step` ticket, the outgoing campaign state uses `Status: running`, `Mode: autonomous` and
 `Current step: <integer>   Phase: ACT   Cycle: <N>   Plan revision: r<r>   Attempt: <n>/3`
 in Campaign state, `Baseline: accepted` in Baseline record, `Record: completed; outcome: accepted`
 in the outgoing step's ACT record, and `Disposition: open` and one `Resume: …` line in Checkpoint.
-Set these markers only from the actual completed records. Preserve the adapter's checkpoint comment
+Read these markers from the actual completed records. Preserve the adapter's checkpoint comment
 and shared log. A pending handoff owns its transition exclusively until delivery or reconciliation;
 other status updates resume afterward. Manual records need no new fields.
 

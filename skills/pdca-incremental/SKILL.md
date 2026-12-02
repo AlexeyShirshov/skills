@@ -400,11 +400,9 @@ and history are retained — together with the remaining accounting; the next-st
 planner decided it opens; the knowledge added since the previous checkpoint with evidence pointers;
 the `disposition` (open or paused); and the one-line resume point a new session must act on first.
 
-For a campaign created with `Mechanics: pdca-handoff-v1`, the base driver's optional handoff
-can open the next step from a completed ACT. Keep the step ID and cycle number distinct.
-The planner still decides what to do; the executor's adapter records and delivers that decision.
-An existing manual campaign stays manual. Elect packet, event and wait capabilities independently
-in Checkpoint per base `references/adapters.md`; use the active step's coordinates and shared log.
+Use §Executor handover to open a different step. Elect packet, event and wait capabilities
+independently in Checkpoint per base `references/adapters.md`; use the active step's coordinates
+and shared log.
 
 ## Campaign cycle
 
@@ -446,6 +444,16 @@ campaign target, the boundary has the material for a proven `unreachable` STOP i
 batch; a static pool size alone is never a yield. Discovery is not the step's PLAN and does not
 repeat what an existing candidate list already settles.
 
+Route related read-only lookups as one question to `pdca-scout`, in discovery or when the active
+executor asks the driver for facts during the step. Give scout the question and the relevant
+paths or refs: for example, inspect the current status section, compare Git state, or extract
+failures from a saved log. Scout returns concise findings with `file:line` or artifact pointers;
+the driver forwards that report through the base report transport, not the raw command output.
+Use scout's existing permissions. Keep builds, tests and state-changing commands with the executor
+under the phase contract. For verbose runs, save the full log as evidence and return the exit code,
+a short result or unique errors, and the log path. Keep small reads needed for the immediate edit
+with the executor.
+
 ### 2. Step brief
 
 The first step's brief comes from the initial PLAN; every later one from the boundary call that
@@ -479,6 +487,11 @@ overlay applies when the step's work is code, and a step touching no code runs w
 never re-decided per step, and no overlay opens a second PLAN or status. Every step CHECK dispatch —
 first verdict and loop-back — carries the complete inline base CHECK contract; the campaign never
 shortens or replaces it.
+
+Use one `pdca-executor` session for the step through ACT, including its loop-backs and recovery.
+If context grows within the step, compact that session at a safe point after persisting the current
+state and evidence; keep its ownership, dispatch handles and counters. Compaction does not close
+the step or replace a handover.
 
 If the step falls short, the route follows the base phase contracts: an implementation defect is
 `CHECK → DO` in the same step identity; a wrong or unachievable contract is `CHECK → PLAN` for a
@@ -524,6 +537,27 @@ no planner call; `unreachable` still requires the proven remainder.
 One campaign-side count stays explicit: a campaign whose current-state step already meets the goal
 costs **two calls** — initial PLAN → CHECK → boundary → STOP — the measurement's CHECK serving as the
 whole-goal CHECK.
+
+### Executor handover
+
+For a planner-authorized **new step**, after all applicable approvals:
+
+1. Have the outgoing executor complete ACT, pin the reports and persist the checkpoint in the
+   shared status. Confirm the outgoing writer is idle and its writes, shell jobs and managed
+   deliveries are reconciled. On unknown admission or outcome, recover the original operation first.
+2. Dispatch a **fresh `pdca-executor` child** by the ordinary new-child route. Pass the assigned
+   status and checkpoint, the authorized next step's exact PLAN reference, evidence root, and
+   applicable constraints. Prior reports stay accessible by exact reference.
+3. Before writing, the new executor verifies the persisted checkpoint and expected predecessor
+   coordinates. Its first status write opens the authorized step as sole writer; if packet, event
+   or wait adapters are elected, bind `Adapter owner` and `Adapter evidence` to the new session
+   and actual evidence root in that same write. Preserve elections, receipts, history and accounting.
+   A mismatch is a recovery blocker. Keep the step ID and cycle number distinct.
+
+Do not arm `pdca_handoff_v1` with `boundary: next-step`: it delivers DO to the outgoing executor.
+Reconcile any existing ticket with the base recovery rules before changing the route. If a legacy
+ticket already opened the step, finish that step with its current executor and rotate at the next
+boundary. A revised plan, retry or separate whole-goal CHECK is not a new step.
 
 ## Acceptance and carry-over
 
