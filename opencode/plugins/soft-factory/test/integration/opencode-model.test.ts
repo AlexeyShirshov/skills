@@ -743,6 +743,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro"), actReady: true })
         }
         if (brief.startsWith("Soft Factory recovery turn:")) {
+          expect(brief).toContain("Caller-authorized verification:")
+          expect(brief).toContain("use the configured CLI (`opencode api`)")
           return reply("recover-step", { packet: await packet(field("evidence_root"), "check-measurement-recovered") })
         }
         if (brief.includes("Exact retrospective source:")) {
@@ -750,7 +752,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           await stepStatus("ACT", "completed", "accepted")
           return reply("step-act", { state: "completed" })
         }
-        if (brief.includes("Exact pinned CHECK request:")) return reply("observe-doc", "DOC-1: the protected file protocol is documented.")
+        if (brief.includes("Exact pinned CHECK request:")) {
+          expect(brief).toContain("use the configured CLI (`opencode api`)")
+          return reply("observe-doc", "DOC-1: the protected file protocol is documented.")
+        }
         if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
         if (brief.includes("Choose the boundary and its full next brief")) {
           return reply("boundary", { route: "final-check", onPass: "met" })
@@ -771,6 +776,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(brief).toContain("Exact observation report:")
             expect(brief).toContain("inspect the existing OpenCode session history during this same re-gather, even if the scout was assigned a different item")
             expect(brief).toContain("include concurrent sessions for that checkout")
+            expect(brief).toContain("opencode api get '/api/session/<sessionID>/message?limit=100'")
             expect(brief).toContain("compare the hashes against the snapshots")
             return reply("gather-step-evidence", { packet: await packet(field("evidence_root"), "check-measurement-recheck") })
           }
