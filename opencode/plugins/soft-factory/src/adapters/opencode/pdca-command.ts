@@ -17,33 +17,43 @@ const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
 const maxTitleLength = 80
 const RESUME = /^--resume (run_[a-z0-9_]+)(?:[ \t\r\n]+(\S[\s\S]*))?$/u
+const REPORT = /^--report (msg_[a-zA-Z0-9_]+)$/u
 const EVIDENCE = /^(--facts|--check-evidence|--authorize-verification) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
 const worktreeInstruction =
   'If the original task explicitly requires isolation in a separate worktree, add "worktree":{"base":"<exact Git commit SHA>"} to the final SOFT-FACTORY object. The worktree will contain the entire run, including preparation, status and evidence. Preserve the existing form fields (for collection use {"form":"collection","worktree":...}). If the base is unknown, request facts. Otherwise omit worktree.'
 const Workspace = z.object({ origin: z.string(), directory: z.string() })
 
-function terminalDecision(phase: string, report: PdcaReport, answer: string, next: string): string {
-  const text = [
-    `Soft Factory decision: ${next}`,
-    `Response from ${report.role ?? "the assigned role"} (${phase})`,
-    answer || "The role returned a structured response.",
-    `Source: ${report.id}`,
-  ].join("\n\n")
+function reportAnswer(text: string): string {
+  return text.trimEnd().replace(/(?:^|\r?\n)SOFT-FACTORY \{[^\n]+\}$/u, "").trimEnd()
+}
+
+function terminalText(text: string): string {
   // OpenCode renders synthetic descriptions as plain text without wrapping.
-  return text.replace(/^#{1,6}[ \t]+/gmu, "")
+  return text.split(/\r?\n/u).map((line) => {
+    const lines: string[] = []
+    let rest = line.trimEnd()
+    while (rest.length > 66) {
+      const space = rest.lastIndexOf(" ", 66)
+      const end = space > 0 ? space : 66
+      lines.push(rest.slice(0, end))
+      rest = rest.slice(end).trimStart()
+    }
+    return [...lines, rest].join("\n")
+  }).join("\n")
+}
+
+function terminalDecision(phase: string, report: PdcaReport, answer: string, next: string): string {
+  const plain = (text: string) => text.replace(/^#{1,6}[ \t]+/gmu, "")
     .replace(/\[([^\]\n]+)\]\([^)]+\)/gu, "$1")
     .replace(/\*\*([^*\n]+)\*\*|`([^`\n]+)`/gu, "$1$2")
-    .split(/\r?\n/u).map((line) => {
-      const lines: string[] = []
-      let rest = line.trimEnd()
-      while (rest.length > 66) {
-        const space = rest.lastIndexOf(" ", 66)
-        const end = space > 0 ? space : 66
-        lines.push(rest.slice(0, end))
-        rest = rest.slice(end).trimStart()
-      }
-      return [...lines, rest].join("\n")
-    }).join("\n")
+  const firstLine = plain(answer.trimStart().split(/\r?\n/u, 1)[0] ?? "") || "The role returned a structured response."
+  const preview = firstLine.length > 100 ? `${firstLine.slice(0, 99).trimEnd()}…` : firstLine
+  return terminalText([
+    `Response from ${report.role ?? "the assigned role"} (${phase})`,
+    preview,
+    plain(`Soft Factory decision: ${next}`),
+    `Full report: /soft-factory --report ${report.id}`,
+  ].join("\n"))
 }
 
 export async function registerPdcaCommand(
@@ -66,11 +76,34 @@ export async function registerPdcaCommand(
       })
 
       if (!prompt.text.trim()) {
-        await notify("Usage: `/soft-factory <task or multiline list of tasks>` or `/soft-factory --resume RUN_ID`")
+        await notify("Usage: `/soft-factory <task>`, `/soft-factory --resume RUN_ID`, or `/soft-factory --report MESSAGE_ID`")
         return
       }
 
-      const [, resume, additional] = RESUME.exec(prompt.text.trim()) ?? []
+      const commandText = prompt.text.trim()
+      if (/^--report(?:\s|$)/u.test(commandText)) {
+        const [, id] = REPORT.exec(commandText) ?? []
+        if (!id) {
+          await notify("Usage: /soft-factory --report MESSAGE_ID")
+          return
+        }
+        try {
+          const workerID = await ctx.storage.get(`report:${sessionID}:${id}`)
+          if (typeof workerID !== "string") throw new Error("this report was not published in this chat")
+          const worker = await ctx.session.get({ sessionID: workerID as NativeSession["id"] })
+          if (worker.parentID !== sessionID) throw new Error("this report does not belong to this chat")
+          const message = (await roleMessages(ctx, worker.id)).find((item) => item.type === "assistant" && item.id === id)
+          const text = message?.content?.find((part) => part.type === "text")?.text
+          if (!text) throw new Error("the original role response is unavailable")
+          const title = `Full response from ${worker.agent} (${id})`
+          await notify(title, delivery, undefined, terminalText(`${title}\n\n${reportAnswer(text) || text}`))
+        } catch (error) {
+          await notify(`Could not show report: ${errorMessage(error)}`)
+        }
+        return
+      }
+
+      const [, resume, additional] = RESUME.exec(commandText) ?? []
       const [, option, reportID, text] = EVIDENCE.exec(additional ?? "") ?? []
       const supplied = reportID && text ? { reportID, text } : undefined
       const suppliedFacts = option === "--facts" ? supplied : undefined
@@ -190,7 +223,8 @@ export async function registerPdcaCommand(
             const key = `decision:${plan.runID}:${phase}:${report.id}`
             try {
               if (await ctx.storage.get(key) === true) return
-              const answer = report.text.trimEnd().replace(/(?:^|\r?\n)SOFT-FACTORY \{[^\n]+\}$/u, "").trimEnd()
+               const answer = reportAnswer(report.text)
+               await ctx.storage.set(`report:${sessionID}:${report.id}`, report.sessionID)
               await notify([
                 `**Response from ${report.role ? `\`${report.role}\`` : "the assigned role"}** (${phase})`,
                 answer || report.text,

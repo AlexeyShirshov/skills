@@ -713,7 +713,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(brief).toContain("Do not record PLAN again, restart the attempt, or revisit earlier steps.")
             expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
           }
-          return reply("measure", `**Measurement finished; the baseline is recorded.** See [the report](https://example.invalid/report) and \`baseline.json\` for the exact measurement inputs and results.\n\nSOFT-FACTORY ${JSON.stringify({
+          return reply("measure", `**Measurement finished; the baseline is recorded.** See [the report](https://example.invalid/report) and \`baseline.json\` for the exact measurement inputs and results.\n\nFull measurement details stay available.\n\nSOFT-FACTORY ${JSON.stringify({
             packet: await packet(field("evidence_root"), "check-measurement"),
           })}`)
         }
@@ -843,6 +843,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       await waitForSoftFactory(server.baseURL, server.authorization, project)
       const chat = await api("", { title: "Campaign origin", location: { directory: project } })
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
+      let reportCommand: string | undefined
       const outcome = async (count: number, expectedBlocker = false) => {
         for (let i = 0; i < 150; i++) {
           const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string; description?: string } }>
@@ -856,9 +857,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(decisions[0]).toContain("**Soft Factory decision:** Send the frozen candidate to independent CHECK:")
             expect(decisions[0]).not.toContain('SOFT-FACTORY {"packet"')
             const display = inbox.find((item) => item.payload?.text === decisions[0])?.payload?.description ?? ""
-            expect(display.startsWith("Soft Factory decision: Send the frozen candidate")).toBe(true)
-            expect(display).toContain("Response from pdca-executor")
-            expect(display).toContain("Measurement finished; the baseline is recorded.")
+             expect(display.startsWith("Response from pdca-executor")).toBe(true)
+             expect(display).toContain("Soft Factory decision: Send the frozen candidate")
+             expect(display).toContain("Measurement finished; the baseline is recorded.")
+             expect(display).not.toContain("Full measurement details stay available.")
+             reportCommand = /Full report: \/soft-factory (--report msg_[a-zA-Z0-9_]+)/u.exec(display)?.[1]
+             expect(reportCommand).toBeDefined()
             expect(display).not.toMatch(/\*\*|`|https:\/\/example\.invalid/u)
             expect(display.split("\n").every((line) => line.length <= 66)).toBe(true)
             return notices.at(-1)!
@@ -923,6 +927,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const firstTurns = [...turns]
       await command(`--resume ${runID}`)
       await outcome(2)
+      await command(reportCommand!)
+      await expect.poll(async () => {
+        const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { description?: string } }>
+        return inbox.find((item) => item.payload?.description?.startsWith("Full response from pdca-executor"))?.payload?.description
+      }).toContain("Full measurement details stay available.")
       expect(turns).toEqual(firstTurns)
     } finally {
       await server.stop()
