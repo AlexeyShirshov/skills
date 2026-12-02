@@ -8,11 +8,8 @@ verification. It is host-agnostic; the commands shown as the reference adapter a
 the OpenCode V1 mapping and the mapping for Claude Code, Codex and custom hosts (`dsh`, …) given
 inline.
 
-On OpenCode V2, you can enable the optional [`pdca-handoff` plugin](../opencode/plugins/pdca-handoff/README.md).
-It handles autonomous PLAN → DO handoff and can independently assemble and deliver CHECK
-packets, record phase events, and track background shell jobs. Without an available adapter,
-the skills use the manual procedure for that operation. The plugin doesn't replace the host
-setup in this guide.
+To run PDCA autonomously from an OpenCode V2 chat, see the [Soft Factory setup](../opencode/plugins/soft-factory/README.md).
+Soft Factory uses the installed PDCA roles; set up their agents and permissions as described in this guide.
 
 Without the required host setup, the cycle either degrades to the flat primary (a recorded
 `Notice:`), or hits a resource blocker on the first dispatch.
