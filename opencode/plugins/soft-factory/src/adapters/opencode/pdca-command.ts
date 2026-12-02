@@ -5,13 +5,15 @@ import { promisify } from "node:util"
 import { z } from "zod"
 import type { PdcaPlanFinishedEvent } from "../../pdca-rpc.js"
 import { newMessageID, newRunID } from "../../util/ids.js"
+import { sha256 } from "../../util/hash.js"
 import { errorMessage } from "../../util/redact.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
-import { pdcaChild, pdcaReport, requirePdcaSkill, roleMessages, sendPdcaBrief, type PdcaReport } from "./pdca-roles.js"
-import { itemDecisionInstructions, PLAN_TASK_MARKER, plannerDecision, preparePdcaCycle, terminalLabels } from "./pdca-cycle.js"
+import { PdcaCallerActionRequired, pdcaChild, pdcaTurn, requirePdcaSkill, roleMessages, sendPdcaBrief, type PdcaReport } from "./pdca-roles.js"
+import { itemDecisionInstructions, PdcaPlanNotReady, PLAN_TASK_MARKER, plannerDecision, preparePdcaCycle, terminalLabels } from "./pdca-cycle.js"
 import { drivePdcaCollection } from "./pdca-collection.js"
 import { drivePdcaCampaign } from "./pdca-campaign.js"
-import { entryScopeInstruction, finishEntryPlan } from "./pdca-plan.js"
+import { entryScopeInstruction, finishEntryPlan, PdcaFactsUnresolved } from "./pdca-plan.js"
+import { primaryRecovery } from "./pdca-primary-recovery.js"
 import { registerTerminalReportPin } from "./pdca-report-pin.js"
 import { registerPdcaCheckEvents } from "./pdca-check-events.js"
 import { projectOverlayBrief, projectPdcaInstructions } from "./pdca-project-overlay.js"
@@ -220,17 +222,22 @@ export async function registerPdcaCommand(
 
       if (active.has(plan.runID)) return
       const progress = (text: string) => notify(text, "queue", plan.runID)
+      const recovery = primaryRecovery(ctx, sessionID, plan.runID, shutdown.signal)
+      let lastAssignment = `${PLANNER} · entry PLAN · ${plan.workerID}/${plan.promptID}`
+      let retry = false
       const observe = (async () => {
         if (!resume) await notify("PLAN started.", delivery, plan.runID)
         await ctx.session.wait({ sessionID: plan.workerID }, { signal: shutdown.signal })
         if (shutdown.signal.aborted) return
         const messages = await roleMessages(ctx, plan.workerID)
-        const report = pdcaReport(messages, plan.promptID, PLANNER)
+        const { report, authFailedBeforeTools } = pdcaTurn(messages, plan.promptID, PLANNER)
         await requireConversation(ctx, sessionID)
         if (!report) {
           if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID })
+          if (authFailedBeforeTools) throw new PdcaCallerActionRequired("the PLAN provider rejected authentication (HTTP 401); reconnect it before resuming")
           throw new Error(`no completed PLAN report for ${plan.workerID}/${plan.promptID}; no DO was dispatched`)
         }
+        lastAssignment = `${PLANNER} · entry PLAN · ${plan.workerID}/${report.id}`
         const original = messages.find((message) => message.type === "user" && message.id === plan.promptID)?.text
         const boundary = original?.indexOf(PLAN_TASK_MARKER) ?? -1
         if (original === undefined || boundary < 0) throw new Error("the original task is unavailable in the assigned PLAN")
@@ -240,6 +247,8 @@ export async function registerPdcaCommand(
           task: original.slice(boundary + PLAN_TASK_MARKER.length),
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
           suppliedFacts, suppliedCheckEvidence, checkContinuation, terminalReportPin,
+          onAssignment: (source: string) => { lastAssignment = source },
+          transportRetrospective: recovery.retrospective,
           async onCheckPending(reportID: string, reason: string, verification?: string) {
             await checkpoint.update(plan.runID, sessionID, reportID)
             if (checkContinuation?.reportID !== reportID && suppliedCheckEvidence?.reportID !== reportID) {
@@ -331,15 +340,35 @@ export async function registerPdcaCommand(
         if (!shutdown.signal.aborted) {
           await checkpoint.clearScope(plan.runID)
           await checkpoint.update(plan.runID, sessionID)
+          await recovery.replayProgress()
+          const retrospective = await recovery.retrospective()
+          const retrospectiveKey = `published-transport-retrospective:${plan.runID}`
+          const digest = sha256(retrospective)
+          if (retrospective && await ctx.storage.get(retrospectiveKey) !== digest) {
+            await progress(retrospective)
+            await ctx.storage.set(retrospectiveKey, digest)
+          }
         }
       })().catch(async (error) => {
         if (shutdown.signal.aborted) return
         await requireConversation(ctx, sessionID)
-        await progress(`Blocked: ${errorMessage(error)}`)
+        const reason = errorMessage(error)
+        await progress(`Blocked: ${reason}`)
+        if (error instanceof PdcaCallerActionRequired || error instanceof PdcaFactsUnresolved ||
+            (error instanceof PdcaPlanNotReady && error.missingField) ||
+            reason.startsWith("Permission denied:")) return
+        const resolution = await recovery.escalate(error, lastAssignment)
+        if (resolution?.retry) retry = true
+        else if (resolution?.detail) await progress(`Primary recovery: ${resolution.detail}`)
       }).catch((error) => {
         console.error(`soft-factory: observing ${plan.runID}: ${errorMessage(error)}`)
-      }).finally(() => {
+      }).finally(async () => {
         active.delete(plan.runID)
+        if (retry && !shutdown.signal.aborted) {
+          await ctx.session.command({
+            sessionID, name: "soft-factory", text: resume ? commandText : `--resume ${plan.runID}`, delivery: "queue",
+          }).catch((error) => console.error(`soft-factory: queueing recovery for ${plan.runID}: ${errorMessage(error)}`))
+        }
       })
       active.set(plan.runID, observe)
     },

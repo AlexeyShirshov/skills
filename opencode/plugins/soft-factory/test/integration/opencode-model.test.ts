@@ -175,16 +175,18 @@ async function onceProject(providerPort: number, prefix: string) {
 }
 
 describe.skipIf(!enabled)("OpenCode model inference integration", () => {
-  it.each(["accepted", "accepted-autocommit", "accepted-check-continuation", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
+  it.each(["accepted", "accepted-autocommit", "accepted-check-continuation", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act", "primary-recovery", "primary-replay-blocked"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
     const pinDenied = scenario === "terminal-plan-pin-denied"
     const terminal = scenario === "terminal-plan" || pinDenied
     const actDenied = scenario === "act-write-denied"
     const legacy = scenario === "legacy-act"
+    const primaryReplayBlocked = scenario === "primary-replay-blocked"
+    const primaryRecovery = scenario === "primary-recovery" || primaryReplayBlocked
     const authorizeVerification = scenario === "accepted-check-continuation"
     const autocommit = scenario === "accepted-autocommit" || authorizeVerification
     const needsFacts = scenario === "accepted" || autocommit
     const task = autocommit ? "Compute the value. Автокомит." : "Compute the value"
-    const cannotFinish = scenario === "incomplete-do" || actDenied || legacy
+    const cannotFinish = scenario === "incomplete-do" || actDenied || legacy || primaryRecovery
     const outcome = terminal ? "goal-unmeasurable" : cannotFinish ? "incomplete" : "accepted"
     const plan = terminal ?
       'Goal cannot be measured under the available means.\nSOFT-FACTORY {"form":"cycle","overlay":"none","state":"terminal","cause":"goal-unmeasurable","reason":"The required measurement is unavailable."}' :
@@ -199,7 +201,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     let completedPlan = plan
     const evidenceRequest = "Re-gather the numeric evidence for AC-1 on the frozen result."
     const pinTool = "softfactory_pin_terminal_report"
-    const retrospectiveReport = "Retrospective complete."
+    let retrospectiveReport = "Retrospective complete."
     const retrospectiveRef = () => {
       const digest = createHash("sha256").update(retrospectiveReport).digest("hex")
       return { path: `${evidence}/report-${digest}.md`, sha256: digest }
@@ -285,6 +287,22 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             kind: "check-evidence", check: evidenceCheck,
             evidence: [{ path: file, sha256: createHash("sha256").update(content).digest("hex") }],
           })}`
+        } else if (brief?.includes("Soft Factory technical escalation") && brief.includes("Last exact assignment:")) {
+          expect(brief).toContain("Last exact assignment:")
+          expect(brief).toContain("Do not edit the product, .pdca")
+          turns.push("primary-diagnosis")
+          if (primaryRecovery) {
+            expect(brief).toContain("record-incomplete-do")
+            expect(brief).toContain("ENOENT")
+            expect(brief).toContain(JSON.parse(retrospective).path)
+            if (!primaryReplayBlocked) {
+              // Simulate the original file becoming available out of band.
+              await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
+            }
+            return respond(parsed, response, 'SOFT-FACTORY {"route":"resume","diagnosis":"An already recorded artifact was unavailable.","detail":"The original evidence location is available again."}')
+          }
+          expect(pinDenied).toBe(true)
+          return respond(parsed, response, 'SOFT-FACTORY {"route":"blocked","diagnosis":"The operation was denied.","detail":"The required permission is missing."}')
         } else if (brief?.includes("PDCA fresh entry;")) {
           expect(brief).toContain("mode: autonomous")
           if (projectOverlay) expect(brief).toContain("Keep the project constraint in PLAN.")
@@ -386,6 +404,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(brief).toContain("CHECK did not run")
           retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
           await recordOpenAct()
+          if (primaryRecovery) await fs.unlink(path.join(project, JSON.parse(retrospective).path))
           text = `DO outcome recorded.\nSOFT-FACTORY {"packet":${retrospective}${preparedAct}}`
         } else if (brief === candidate && candidate) {
           turns.push("check")
@@ -436,8 +455,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           turns.push("check-recover")
           candidate = await candidatePacket(brief, "New evidence: attempts/live-results.xml")
           text = `Availability confirmed.\nSOFT-FACTORY {"packet":${candidate}}`
-        } else if (brief === retrospective && retrospective) {
+        } else if (brief?.split("\n", 1)[0] === retrospective && retrospective) {
           turns.push("retrospective")
+          if (primaryRecovery) {
+            expect(brief).toContain("Soft Factory transport retrospective.")
+            expect(brief).toContain("The original evidence location is available again.")
+            retrospectiveReport += "\nThe original evidence location became available."
+          }
           text = retrospectiveReport
         } else if (brief?.includes("Exact retrospective source:")) {
           expect(legacy || autocommit).toBe(true)
@@ -515,20 +539,30 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         return result?.data ?? result
       }
       await waitForSoftFactory(server.baseURL, server.authorization, project)
-      const chat = await api("", { title: "Origin", location: { directory: project } })
+      const chat = await api("", { title: "Origin", location: { directory: project }, agent: "alpha" })
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
-      const completed = pinDenied ? "Blocked: terminal PLAN handoff was not recorded" : actDenied ? "Blocked:" :
+      const completed = pinDenied ? "Blocked: terminal PLAN handoff was not recorded" : actDenied || primaryReplayBlocked ? "Blocked:" :
         terminal ? "PLAN → ACT completed: goal cannot be measured under the available means." :
         cannotFinish ? "DO → ACT completed without acceptance." : "Accepted status:"
       const closureNotices = async (count: number, expected = completed) => {
-        let inbox: Array<{ payload?: { text?: string; description?: string } }> = []
+        type Notice = { id: string; payload?: { text?: string; description?: string } }
+        let inbox: Notice[] = []
         for (let attempt = 0; attempt < 100; attempt++) {
           inbox = await api(`/${chat.id}/inbox`)
-          const matching = inbox.filter((item) => item.payload?.text?.includes(expected))
+          const history = await api(`/${chat.id}/message?type=synthetic&limit=100`) as Array<{
+            id: string; text?: string; description?: string
+          }>
+          const notices = new Map<string, Notice>(inbox.map((item) => [item.id, item]))
+          for (const message of history) if (!notices.has(message.id)) {
+            notices.set(message.id, { id: message.id, payload: { text: message.text, description: message.description } })
+          }
+          const matching = [...notices.values()].filter((item) => item.payload?.text?.includes(expected))
           if (matching.length === count) return matching
           if (inbox.some((item) => item.payload?.text?.includes("Blocked:") &&
-              !item.payload.text.includes(expected) &&
-              !(recoverCheck && item.payload.text.includes("Current evidence remains unverified.")))) break
+               !item.payload.text.includes(expected) &&
+               !(recoverCheck && item.payload.text.includes("Current evidence remains unverified.")) &&
+               !expected.startsWith("Primary recovery:") &&
+               !primaryRecovery)) break
           await wait(150)
         }
         throw new Error(JSON.stringify({ inbox, turns, logs: server.logs() }))
@@ -565,7 +599,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           item.payload?.text?.includes("Blocked:"))).toBe(false)
         finishChild()
       }
+      if (primaryReplayBlocked) {
+        const [blocked] = await closureNotices(2)
+        const id = /run_[a-z0-9_]+/u.exec(blocked!.payload!.text!)![0]
+        await command(`--resume ${id}`)
+        await closureNotices(3)
+        expect(turns).toEqual(["plan", "record", "do", "record-incomplete-do", "primary-diagnosis"])
+        return
+      }
       const [done] = await closureNotices(1)
+      if (pinDenied) await closureNotices(1, "Primary recovery: The required permission is missing.")
       let finalStatus: string | undefined
       if (pinDenied) await expect(fs.stat(path.join(project, status))).rejects.toMatchObject({ code: "ENOENT" })
       else {
@@ -593,7 +636,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           }
         }
       }
-      expect(turns).toEqual(pinDenied ? ["plan", "pin-terminal-plan", "pin-denied"] :
+      expect(turns).toEqual(pinDenied ? ["plan", "pin-terminal-plan", "pin-denied", "primary-diagnosis"] :
         terminal ? ["plan", "pin-terminal-plan", "record-terminal-plan", "retrospective"] : [
         "plan", ...(cannotFinish ? [] : ["scout", "request-quote", "scout-quote", "finish-plan", "withheld", "clarify"]), "record", "do",
         ...(delegatedDo ? ["do-progress", "do-child", "do-finish"] : []),
@@ -605,7 +648,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           ...(authorizeVerification ? ["port-bind", "alternate-port"] : ["evidence-notice"]),
           "check-recover", "check", "record-check",
         ] : []),
-        "retrospective", ...(legacy || autocommit ? ["act"] : []),
+         ...(primaryRecovery ? ["primary-diagnosis"] : []),
+         "retrospective", ...(legacy || autocommit ? ["act"] : []),
       ])
       const firstTurns = [...turns]
       const children = await api(`?parentID=${chat.id}`)
@@ -613,6 +657,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const id = /run_[a-z0-9_]+/u.exec(done!.payload!.text!)![0]
       await command(`--resume ${id}`)
       await closureNotices(2)
+      if (primaryRecovery) {
+        const [journal] = await closureNotices(1, "Soft Factory transport retrospective.")
+        expect(journal?.payload?.text).toContain("Result: resumed.")
+      }
       expect(await api(`/${chat.id}`)).toMatchObject({ title: "Origin" })
       expect(turns).toEqual(firstTurns)
       if (finalStatus) expect(await fs.readFile(path.join(project, status), "utf8")).toBe(finalStatus)

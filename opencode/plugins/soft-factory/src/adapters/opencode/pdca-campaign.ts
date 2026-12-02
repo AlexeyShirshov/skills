@@ -138,10 +138,12 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
     ].join("\n"), undefined, executorStep)
     const { packet } = receipt(prepared.text, packetReceipt)
     requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
-    const lessons = await invoke(checker, "campaign:retrospective", JSON.stringify(packet))
+    const transport = await input.transportRetrospective?.()
+    const lessons = await invoke(checker, "campaign:retrospective", [JSON.stringify(packet), transport].filter(Boolean).join("\n\n"))
     const finalized = await invoke(executor, "campaign:close-act", [
       campaignContext,
       `Exact campaign retrospective ${pdcaSource(lessons)}. Record it in the campaign-level Lessons learned and finalize the originating outcome ${chosen}. Preserve the step history.`,
+      ...(transport ? [transport, "Preserve each escalation ID and its recorded result in Lessons learned."] : []),
       'Once the status is finalized, end with: SOFT-FACTORY {"state":"completed"}',
     ].join("\n"), undefined, executorStep)
     receipt(finalized.text, z.object({ state: z.literal("completed") }).strict())

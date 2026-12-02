@@ -6,7 +6,7 @@ import { receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifac
 import { ItemDecision, itemDecisionInstructions, PdcaPlanNotReady, preparePdcaCycle } from "./pdca-cycle.js"
 import { recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { finishPendingPlan, PdcaFactsUnresolved } from "./pdca-plan.js"
-import { pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive } from "./pdca-roles.js"
+import { PdcaCallerActionRequired, pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive } from "./pdca-roles.js"
 
 const planner = "pdca-planner"
 const executor = "pdca-executor"
@@ -180,7 +180,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     // Do not stage a schedule or admit product work while any item cannot
     // project its genuine PLAN to the installed collection status schema.
     await requireRecord()
-    throw new Error(`collection ALL PLAN barrier is unresolved: ${gaps.join("; ")}`)
+    throw new PdcaCallerActionRequired(`collection ALL PLAN barrier is unresolved: ${gaps.join("; ")}`)
   }
 
   const scheduleReport = await invoke(planner, scheduleTurn, [
@@ -238,7 +238,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
           source,
           `Preserve the elected schedule and completed goals. Set ${itemID}'s disposition to paused, keep the item and g1 in-progress, and record the reason and pending decision. Do not rebind, regroup, or start DO.`,
         ].join("\n"))
-        throw new Error(`collection item ${itemID} is paused at r${state.r}: ${decision.reason}. See ${status}`)
+         throw new PdcaCallerActionRequired(`collection item ${itemID} is paused at r${state.r}: ${decision.reason}. See ${status}`)
       }
       await write(`${reviseTurn}:bind`, [
         source,
@@ -320,10 +320,12 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     })
   }
   requirePacket(packet)
-  const lessons = await invoke(checker, "collection:retrospective", JSON.stringify(packet), requireRecord)
+  const transport = await input.transportRetrospective?.()
+  const lessons = await invoke(checker, "collection:retrospective", [JSON.stringify(packet), transport].filter(Boolean).join("\n\n"), requireRecord)
   const completeness = !stopped && prepared.size === ready.size ? "complete" : "partial"
   await write("close-act", [
     `Finalize parent ACT. Pin the parent retrospective ${pdcaSource(lessons)} and record it in ## Lessons learned. Distinguish integration PASS from collection completeness.`,
+    ...(transport ? [transport, "Preserve each escalation ID and its recorded result in Lessons learned."] : []),
     `Use the lines "- integrated-tree CHECK: \`pass\`" and "- completeness: \`${completeness}\`". Preserve every original item outcome and retained evidence.`,
   ].join("\n"))
   const final = await readRecord(record)

@@ -7,7 +7,7 @@ import { actPreparation, finalizePreparedAct, type PreparedPdcaAct } from "./pdc
 import { campaignEnvironmentInstruction, readCampaignEnvironment } from "./pdca-campaign-environment.js"
 import { finishPendingPlan } from "./pdca-plan.js"
 import { terminalReportPinTool, type TerminalReportPin } from "./pdca-report-pin.js"
-import { pdcaSource, pdcaTurn, pdcaTurnID, pdcaWorkerID, roleMessages, type pdcaTurns, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
+import { PdcaCallerActionRequired, pdcaSource, pdcaTurn, pdcaTurnID, pdcaWorkerID, roleMessages, type pdcaTurns, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
 
 const executor = "pdca-executor"
 const checker = "pdca-check"
@@ -194,7 +194,7 @@ export async function recoverPdcaCheck(options: {
   const continuation = input.checkContinuation?.reportID === checked.id ? input.checkContinuation.text : undefined
   const blocked = async (why: string) => {
     await input.onCheckPending?.(checked.id, why, options.verification)
-    return new Error(`${why}\nSoft Factory will resume this CHECK when an authorized evidence report arrives. To authorize verification, follow /soft-factory --resume ${input.runID} with the verification request. To supply existing evidence, use /soft-factory --resume ${input.runID} --check-evidence ${checked.id} followed by the evidence references.`)
+    return new PdcaCallerActionRequired(`${why}\nSoft Factory will resume this CHECK when an authorized evidence report arrives. To authorize verification, follow /soft-factory --resume ${input.runID} with the verification request. To supply existing evidence, use /soft-factory --resume ${input.runID} --check-evidence ${checked.id} followed by the evidence references.`)
   }
   const recordedReason = !saved ? (await currentReason?.()) ?? reason : reason
   if (!saved && !supplied && !continuation) throw await blocked(recordedReason)
@@ -243,6 +243,7 @@ export async function closePdcaAct(options: {
   pin?: { invoke: TerminalReportPin; input: Pick<PdcaDrive, "sessionID" | "runID" | "signal"> }
   prepared?: PreparedPdcaAct
   captureEnvironment?: boolean
+  transportRetrospective?: PdcaDrive["transportRetrospective"]
 }) {
   const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared, captureEnvironment } = options
   requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
@@ -252,7 +253,8 @@ export async function closePdcaAct(options: {
       verifyPdcaArtifact(prepared.root, plan, `${evidence}/report-${plan.sha256}.md`),
     ])
   }
-  const lessons = await invoke(checker, "retrospective", JSON.stringify(packet))
+  const transport = await options.transportRetrospective?.()
+  const lessons = await invoke(checker, "retrospective", [JSON.stringify(packet), transport].filter(Boolean).join("\n\n"))
   if (prepared) {
     await finalizePreparedAct(prepared, evidence, plan, lessons)
     return lessons
@@ -263,6 +265,7 @@ export async function closePdcaAct(options: {
     `Exact retrospective source: ${pdcaSource(lessons)}. ${source}`,
     ...(pin ? [pinSource, "Use the verified {path, sha256} from the tool. There is no need to export a session."] : []),
     "Load pdca and read references/act.md. Pin the retrospective and record it in Lessons learned before finalizing ACT.",
+    ...(transport ? [transport, "Preserve each escalation ID and its recorded result in Lessons learned, including unsuccessful ones."] : []),
     "Preserve the originating outcome and frozen candidate. Do not edit product files or run verification.",
     accepted
       ? "Before returning completion, carry out any Git action assigned to this ACT by the governing skill and authorized by the original task or its recorded policy. Report its result or blocker."
@@ -322,6 +325,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       ...work, profile: actProfile, plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
       captureEnvironment: isAccepted && work.onEnvironmentFacts !== undefined,
+      transportRetrospective: input.transportRetrospective,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
     })
     if (work.nestedCampaignStep) {

@@ -201,6 +201,7 @@ async function prepareCycle(input: PdcaDrive, decision: CycleDecision, itemID?: 
       invoke, profile, plan: planRef, packet, requireStatus, evidence: evidenceRoot, turn: "close-terminal-act",
       source: `Frozen terminal PLAN: ${JSON.stringify(planRef)}. No candidate CHECK ran; no PASS or goal credit.`,
       accepted: false,
+      transportRetrospective: input.transportRetrospective,
       ...(pin ? { pin: { invoke: pin, input } } : {}),
       ...(!itemID && actReady ? { prepared: {
         input, root, statusPath, origin, outcome: decision.cause, counters: { N: 1, r: 1, n: 0 },
