@@ -58,6 +58,7 @@ type CycleControl = {
   initial?: Counters
   nestedCampaignStep?: boolean
   turnPrefix?: string
+  plannerScope?: string
   overlayInstructions: string
   plannerInstructions: string
   profile: string
@@ -147,24 +148,46 @@ export async function recoverPdcaCheck(options: {
   verification?: string
   turnPrefix?: string
   executorSessionID?: string
+  isolatedTurns?: boolean
   currentReason?: () => Promise<string | undefined>
   beforeSend?: () => Promise<void>
 }): Promise<Ref> {
   const { input, invoke, root, evidence, profile, checked, packet, reason, currentReason, beforeSend } = options
   const prefix = `check-recover:${checked.id}:`
   const marker = "Soft Factory recovery turn: "
-  const messages = await roleMessages(input.ctx, options.executorSessionID ?? pdcaWorkerID(input.runID, executor))
-  const lastPrompt = messages.filter((message) => message.type === "user").at(-1)
-  const saved = messages.find((message, index) => {
-    if (message.type !== "user" || !message.text?.startsWith(marker + prefix)) return false
-    const turn = message.text.split("\n", 1)[0]!.slice(marker.length)
-    if (message.id !== pdcaTurnID(input.runID, `${options.turnPrefix ?? ""}${turn}`)) return false
-    const { report, pending } = pdcaTurn(messages, message.id, executor)
-    if (!report) return message === lastPrompt &&
-      (pending || !messages.slice(index + 1).some((entry) => entry.type === "idle"))
-    const result = recoveryReceipt.safeParse(pdcaPayload(report.text))
-    return result.success && "packet" in result.data
-  })
+  async function savedRecovery(sessionID: string) {
+    const messages = await roleMessages(input.ctx, sessionID)
+    const lastPrompt = messages.filter((message) => message.type === "user").at(-1)
+    return messages.find((message, index) => {
+      if (message.type !== "user" || !message.text?.startsWith(marker + prefix)) return false
+      const turn = message.text.split("\n", 1)[0]!.slice(marker.length)
+      if (message.id !== pdcaTurnID(input.runID, `${options.turnPrefix ?? ""}${turn}`)) return false
+      const { report, pending } = pdcaTurn(messages, message.id, executor)
+      if (!report) return message === lastPrompt &&
+        (pending || !messages.slice(index + 1).some((entry) => entry.type === "idle"))
+      const result = recoveryReceipt.safeParse(pdcaPayload(report.text))
+      return result.success && "packet" in result.data
+    })
+  }
+
+  let saved = await savedRecovery(options.executorSessionID ?? pdcaWorkerID(input.runID, executor))
+  if (!saved && options.isolatedTurns) {
+    const recoveryPrefix = `${options.turnPrefix ?? ""}${prefix}`
+    let cursor: string | undefined
+    do {
+      const page = await input.ctx.session.list({ parentID: input.sessionID, limit: 100, cursor })
+      for (const child of page.data) {
+        const metadata = child.metadata
+        if (child.agent === executor && metadata?.source === "soft-factory" && metadata.runID === input.runID &&
+            typeof metadata.turn === "string" && metadata.turn.startsWith(recoveryPrefix) &&
+            child.id === pdcaWorkerID(input.runID, executor, metadata.turn)) {
+          saved = await savedRecovery(child.id)
+          if (saved) break
+        }
+      }
+      cursor = page.cursor?.next ?? undefined
+    } while (!saved && cursor)
+  }
   const supplied = input.suppliedCheckEvidence?.reportID === checked.id ? input.suppliedCheckEvidence.text : undefined
   const continuation = input.checkContinuation?.reportID === checked.id ? input.checkContinuation.text : undefined
   const blocked = async (why: string) => {
@@ -362,7 +385,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       "Return the genuine revised result contract or the applicable terminal PLAN. Preserve user-supplied criteria and requirements verbatim. Record why the contract changes; leave counters to the executor.",
       work.plannerInstructions,
     ].join("\n"))
-    const resolved = await finishPendingPlan({ ...input, plan: revised }, `revise-plan${revisionKey}`)
+    const resolved = await finishPendingPlan({ ...input, plan: revised }, `revise-plan${revisionKey}`, undefined, work.plannerScope)
     const decision = work.assessRevision(resolved)
     const written = await invoke(executor, `record-revision${revisionKey}`, [
       profile(),
@@ -525,6 +548,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           input, invoke, root, evidence: evidence(), profile: profile(), checked: check, packet,
           turnPrefix: work.turnPrefix,
           executorSessionID: recorded.sessionID,
+          isolatedTurns: work.collection,
           reason: `CHECK remains open at ${statusPath}: ${route.reason}`,
           verification: route.verification,
           currentReason: async () => {

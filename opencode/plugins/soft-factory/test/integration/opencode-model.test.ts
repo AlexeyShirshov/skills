@@ -1125,6 +1125,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         if (brief.includes("COLLECTION TASK PLAN for t2.")) {
           expect(brief).toContain("Define observable acceptance criteria without prescribing implementation or verification")
           expect(brief).toContain(`collection_status_path: ${path.join(project, collection)}`)
+          expect(brief).toContain(`"sha256":"${ref("", entryPlan).sha256}"`)
           return reply("t2-plan", unrepresentable ? readyPlan : { state: "needs-facts", question: "Locate the baseline." })
         }
         if (brief.includes("Read-only fact gather requested by pdca-planner")) {
@@ -1165,6 +1166,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("t2-project", { record: await record() })
         }
         if (brief.includes("Collection clustering after the ALL PLAN barrier")) {
+          expect(brief).toContain(`"sha256":"${ref("", readyPlan).sha256}"`)
           return reply("schedule", { groups: [["t2"]] })
         }
         if (brief.includes("Persist the completed ALL PLAN barrier")) {
@@ -1201,11 +1203,23 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         if (brief.includes("Pin the independent integration CHECK")) {
           if (stopped && !turns.includes("integration-recheck")) {
             return reply("integration-request", {
-              route: "regather", criteria: ["INT-1"], scout: false, record: await record(),
+              route: "regather", criteria: ["INT-1"], scout: true, record: await record(),
               check: await pin(root, "report", "Missing integration evidence for INT-1."),
             })
           }
+          if (stopped && !turns.includes("integration-recovered")) {
+            return reply("integration-blocked", {
+              route: "blocked", reason: "Integration evidence is temporarily unavailable.", record: await record(),
+            })
+          }
           return reply("integration-record", { verdict: "accepted", record: await record(), packet: await packet(root, "integration-retro") })
+        }
+        if (brief.startsWith("Soft Factory recovery turn:")) {
+          expect(brief).toContain("Existing integration evidence is available.")
+          return reply("recover-integration", { packet: await packet(root, "integration-recovered") })
+        }
+        if (brief.includes("Exact pinned CHECK request:")) {
+          return reply("observe-integration", "Integration observation.")
         }
         if (brief.includes("CHECK evidence re-gather only.")) {
           return reply("gather-integration-evidence", { packet: await packet(root, "integration-recheck") })
@@ -1260,6 +1274,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const chat = await api("", { title: "Origin", location: { directory: project } })
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
       const expected = unrepresentable ? `cannot represent terminal=${cause}` : "Integration accepted; collection partial."
+      let previousIntegrationBlocker: string | undefined
       const completion = async (count: number, expectedText = expected) => {
         for (let attempt = 0; attempt < 140; attempt++) {
           const inbox = await api(`/${chat.id}/inbox`)
@@ -1267,7 +1282,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           const matches = messages.filter((text: string) => text.includes(expectedText))
           if (matches.length === count) return matches.at(-1) as string
           const wrongBlocker = messages.find((text: string) => text.includes("Blocked:") &&
-            !text.includes(expectedText) && !text.includes("the requested facts did not resolve the pending PLAN"))
+            text !== previousIntegrationBlocker && !text.includes(expectedText) &&
+            !text.includes("the requested facts did not resolve the pending PLAN"))
           if (wrongBlocker) throw new Error(`${wrongBlocker}\n${turns.join(", ")}\n${server.logs()}`)
           await wait(150)
         }
@@ -1281,6 +1297,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         expect(turns).not.toContain("schedule")
         await command(`--resume ${run} --facts ${report}\nOriginal baseline: archive tree.`)
       }
+      if (stopped) {
+        const blocked = await completion(1, "collection CHECK remains pending at")
+        previousIntegrationBlocker = blocked
+        const run = /run_[a-z0-9_]+/u.exec(blocked)![0]
+        const report = /--check-evidence (msg_[a-zA-Z0-9]+)/u.exec(blocked)![1]
+        await command(`--resume ${run} --check-evidence ${report}\nExisting integration evidence is available.`)
+      }
       const done = await completion(1)
       expect(turns).toEqual([
         "entry", "open", "t1-plan", "t1-terminal", "t1-retro", "t1-act",
@@ -1293,15 +1316,50 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             "t2-check", "t2-record-check", "t2-retro", "t2-act", "t2-done",
           ]),
           "integration-evidence", "integration-check",
-          ...(stopped ? ["integration-request", "gather-integration-evidence", "integration-recheck"] : []),
+          ...(stopped ? [
+            "integration-request", "observe-integration", "gather-integration-evidence", "integration-recheck",
+            "integration-blocked", "recover-integration", "integration-recovered",
+          ] : []),
           "integration-record", "integration-retro", "collection-act",
         ]),
       ])
-      expect((await api(`?parentID=${chat.id}`)).map((item: { agent: string }) => item.agent).sort()).toEqual([...roles].sort())
+      const run = /run_[a-z0-9_]+/u.exec(done)![0]
+      async function workers() {
+        return (await api(`?parentID=${chat.id}&limit=100`)) as Array<{ id: string; agent: string; metadata?: { turn?: string } }>
+      }
+      const children = await workers()
+      expect([...new Set(children.map(({ agent }) => agent))].sort()).toEqual([...roles].sort())
+      const isolated = children.filter(({ agent }) => agent !== "pdca-planner")
+      await Promise.all(isolated.map(async ({ id, agent, metadata }) => {
+        expect(metadata?.turn).toBeTruthy()
+        expect(id).toBe(pdcaWorkerID(run, agent as "pdca-executor" | "pdca-check" | "pdca-scout", metadata?.turn))
+        expect(await api(`/${id}/message?type=user&limit=10`)).toHaveLength(1)
+      }))
+      expect(isolated.filter(({ agent }) => agent === "pdca-scout")).toHaveLength(stopped ? 2 : unrepresentable ? 0 : 1)
+      const plannerSessions = children.filter(({ agent }) => agent === "pdca-planner")
+      const plannerTurns = [
+        [undefined, 1], ["collection:t1:plan", 1],
+        ["collection:t2:plan", unrepresentable ? 1 : 3],
+        ...(!unrepresentable ? [["collection:schedule", 1]] as const : []),
+      ] as const
+      expect(plannerSessions).toHaveLength(plannerTurns.length)
+      await Promise.all(plannerTurns.map(async ([scope, prompts]) => {
+        const id = pdcaWorkerID(run, "pdca-planner", scope)
+        expect(plannerSessions.find((session) => session.id === id)?.metadata?.turn).toBe(scope)
+        expect(await api(`/${id}/message?type=user&limit=10`)).toHaveLength(prompts)
+      }))
+      const checkerTurns = isolated.filter(({ agent }) => agent === "pdca-check").map(({ metadata }) => metadata?.turn)
+      expect(checkerTurns).toContain("t1:retrospective")
+      if (!unrepresentable) {
+        expect(checkerTurns).toContain("t2:retrospective")
+        expect(checkerTurns).toContain("collection:integration-check")
+        expect(checkerTurns).toContain("collection:retrospective")
+      }
       const firstTurns = [...turns]
-      await command(`--resume ${/run_[a-z0-9_]+/u.exec(done)![0]}`)
+      await command(`--resume ${run}`)
       await completion(2)
       expect(turns).toEqual(firstTurns)
+      expect((await workers()).map(({ id }) => id).sort()).toEqual(children.map(({ id }) => id).sort())
     } finally {
       await server.stop()
       await new Promise<void>((resolve) => provider.close(() => resolve()))

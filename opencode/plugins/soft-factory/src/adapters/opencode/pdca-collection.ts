@@ -69,7 +69,8 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   const evidence = `.pdca/${id}/rv1`
   await requirePdcaDirectories(root, [`.pdca/${id}`, evidence, ".pdca/scripts"])
   const linter = join(dirname(skill.path), "scripts", "status_lint.py")
-  const invoke = pdcaTurns(input)
+  const scheduleTurn = "collection:schedule"
+  const invoke = pdcaTurns(input, { collection: true, plannerScope: scheduleTurn })
   const context = [
     "contract: pdca + pdca-collection",
     "form: collection; mode: autonomous",
@@ -86,7 +87,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   const opened = await invoke(executor, "collection:open", [
     context,
     `Initialize the collection status only. Pin the exact completed entry PLAN ${pdcaSource(plan)} using report_ref.py OpenCode mode. Do not reclassify the batch.`,
-    `Record pending item rows in input order: ${itemList}. Put the form, plan_cap, lane_cap and cap_reason in the leading Markdown bullet block (for example, "- form: collection"). Set both caps to 1 because this driver reuses one planner session and supports one lane. Do not elect a schedule yet.`,
+    `Record pending item rows in input order: ${itemList}. Put the form, plan_cap, lane_cap and cap_reason in the leading Markdown bullet block (for example, "- form: collection"). Set both caps to 1 because this driver prepares items sequentially and supports one execution lane. Do not elect a schedule yet.`,
     "Record the verbatim original collection input and item briefs, separate from the queue. Items JSON is a transport envelope; the task values are the verbatim briefs:",
     JSON.stringify(items),
     'After a successful write and lint, end with: SOFT-FACTORY {"record":{"path":"...","sha256":"..."},"entry":{"path":"...","sha256":"..."}}',
@@ -113,11 +114,12 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
 
   for (const item of items) {
     const itemTurn = `collection:${item.id}:plan`
-    const firstPlan = await invoke(planner, itemTurn, [
+    const invokeItem = pdcaTurns(input, { collection: true, plannerScope: itemTurn })
+    const firstPlan = await invokeItem(planner, itemTurn, [
       `COLLECTION TASK PLAN for ${item.id}. This is the item's first PLAN; retain the saved collection choice and do not reclassify the batch.`,
       `collection_status_path: ${join(root, status)}\ntask_id: ${item.id}`,
       `contract: pdca + pdca-collection\nmode: autonomous\nform: UNDECIDED for this item only\nplan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`,
-      `The exact entry decision ${pdcaSource(plan)} is in this session. Carry forward its applicable findings; don't alter a terminal cause to fit the status format. Do not schedule yet.`,
+      `Read the exact entry decision ${JSON.stringify(initial.entry)}, pinned from ${pdcaSource(plan)}. Carry forward its applicable findings; don't alter a terminal cause to fit the status format. Do not schedule yet.`,
       "Other original briefs for dependency context only:",
       JSON.stringify(items.filter((other) => other.id !== item.id)),
       itemDecisionInstructions,
@@ -127,7 +129,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     ].join("\n"), requireRecord)
     let saved: Prepared
     try {
-      const itemPlan = await finishPendingPlan({ ...input, task: item.task, plan: firstPlan }, itemTurn, requireRecord)
+      const itemPlan = await finishPendingPlan({ ...input, task: item.task, plan: firstPlan }, itemTurn, requireRecord, itemTurn)
       const decision = receipt(itemPlan.text, ItemDecision)
       if (decision.form === "incremental") {
         gaps.push(`${item.id}: campaign preparation is unavailable`)
@@ -181,9 +183,10 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     throw new Error(`collection ALL PLAN barrier is unresolved: ${gaps.join("; ")}`)
   }
 
-  const scheduleReport = await invoke(planner, "collection:schedule", [
+  const scheduleReport = await invoke(planner, scheduleTurn, [
     "Collection clustering after the ALL PLAN barrier. Do not replan or change any item.",
-    `Use the item PLANs above and the revision vector at ${JSON.stringify(record)}. Consider dependencies, reserved footprints and a lane cap of one.`,
+    `Read the revision vector at ${JSON.stringify(record)} and the ready item PLAN references below. Consider dependencies, reserved footprints and a lane cap of one.`,
+    JSON.stringify([...ready].map(([id, { statusPath, planRef }]) => ({ id, statusPath, planRef }))),
     `Resolved items are outside the DO queue. Ready item IDs: ${[...ready.keys()].join(", ") || "none"}.`,
     'End with: SOFT-FACTORY {"groups":[["ITEM_IDS_IN_ORDER"]]}. Use [] if no item needs execution.',
   ].join("\n"), requireBarrier)
@@ -301,6 +304,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     if (decision.route === "blocked") {
       packet = await recoverPdcaCheck({
         input, invoke, root, evidence,
+        isolatedTurns: true, executorSessionID: review.sessionID,
         profile: `${context}\nRecover the collection integration CHECK. Record the confirmation in the new evidence packet; leave the shared collection status unchanged until the next CHECK report.`,
         checked: verdict, packet, reason: `collection CHECK remains pending at ${status}: ${decision.reason}`,
         beforeSend: requireRecord,

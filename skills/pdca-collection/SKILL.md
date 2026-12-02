@@ -71,6 +71,24 @@ Preserve original goals/criteria; scheduling metadata cannot redefine acceptance
 
 Collection schedules/integrates; one designated item driver owns the cycle or whole campaign. `pdca-executor` writes both records. Nested collection items and nested campaigns are forbidden. Item `done` requires accepted whole-goal CHECK/ACT; integration CHECK is separate.
 
+### Role sessions
+
+Start a fresh `pdca-planner` session for each item PLAN. Keep its clarifications, fact returns and
+revisions in that session. After the ALL PLAN barrier, start a separate `pdca-planner` session for
+collection scheduling and give it the frozen item PLAN references, dependencies and reservations.
+Start a fresh `pdca-scout` session for each new fact request. Pass the exact question and any
+relevant prior findings by reference.
+
+For collection coordination and `cycle` items, start a **fresh session for each new assignment**
+to `pdca-executor` or `pdca-check`, including repeated CHECKs, integration CHECK and
+retrospectives. This rule takes precedence over overlay guidance to reuse a checker on loop-back.
+Pass the durable record, evidence and exact prior report references needed for the assignment.
+Finish the outgoing session's work and preserve its result and session handle before handing off;
+use a fresh session for the next assignment, even when it goes to the same role. On interruption,
+reconcile the same assignment by its saved handle and dispatch identity, and reuse any completed
+result. For steps inside a `campaign` item, follow the session rules in
+[`pdca-incremental`](../pdca-incremental/SKILL.md#3-step-execution).
+
 ## Capability preflight
 
 Before lane allocation, and before campaign start in a lane, verify observable host capabilities: mandatory roles/contracts, permitted delegation (including `escalate → scout`), and when applicable the installed `pdca-orchestrator` against canonical asset/permissions. No trial work or assumed numeric host settings.

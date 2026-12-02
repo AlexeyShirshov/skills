@@ -17,11 +17,28 @@ export class PdcaFactsUnresolved extends Error {
   }
 }
 
-export async function finishPendingPlan(input: PdcaDrive, turn: string, beforeSend?: () => Promise<void>) {
-  const { ctx, pdcaPath, plan, task } = input
-  const invoke = pdcaTurns(input)
+export async function finishPendingPlan(input: PdcaDrive, turn: string, beforeSend?: () => Promise<void>, plannerScope?: string) {
+  const { ctx, pdcaPath, plan, task, runID, sessionID } = input
+  const invoke = pdcaTurns(input, { collection: plannerScope !== undefined, plannerScope })
   const planReference = `plan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`
   const gathered = new Set<string>()
+  async function hasSavedGather(scoutTurn: string) {
+    const workers = new Set([
+      pdcaWorkerID(runID, "pdca-scout"),
+      ...(plannerScope ? [pdcaWorkerID(runID, "pdca-scout", scoutTurn)] : []),
+    ])
+    const promptID = pdcaTurnID(runID, scoutTurn)
+    let cursor: string | undefined
+    do {
+      const page = await ctx.session.list({ parentID: sessionID, limit: 100, cursor })
+      for (const worker of page.data) {
+        if (workers.has(worker.id) && (await roleMessages(ctx, worker.id))
+          .some((message) => message.type === "user" && message.id === promptID)) return true
+      }
+      cursor = page.cursor?.next ?? undefined
+    } while (cursor)
+    return false
+  }
   let pending = plan
   for (;;) {
     const request = FactRequest.safeParse(pdcaPayload(pending.text))
@@ -32,11 +49,10 @@ export async function finishPendingPlan(input: PdcaDrive, turn: string, beforeSe
     const scoutTurn = `${turn}:facts${suffix}`
     const suppliedTurn = `${turn}:supplied-facts:${pending.id}`
     // Reconcile manual continuations saved by previous runs before choosing a new dispatch.
-    const savedSupplied = pending !== plan && (await roleMessages(ctx, pdcaWorkerID(input.runID, "pdca-planner")))
+    const savedSupplied = pending !== plan && (await roleMessages(ctx, pending.sessionID))
       .some((message) => message.type === "user" && message.id === pdcaTurnID(input.runID, suppliedTurn))
     const supplied = pending !== plan && input.suppliedFacts?.reportID === pending.id ? input.suppliedFacts.text : undefined
-    const savedGather = supplied && !savedSupplied && (await roleMessages(ctx, pdcaWorkerID(input.runID, "pdca-scout")))
-      .some((message) => message.type === "user" && message.id === pdcaTurnID(input.runID, scoutTurn))
+    const savedGather = supplied && !savedSupplied && await hasSavedGather(scoutTurn)
     const continuation = [
       `Continue the same pending PLAN (${pdcaSource(pending)}); keep the original task and any established form, scope and criteria.`,
       "mode: autonomous",

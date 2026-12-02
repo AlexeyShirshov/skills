@@ -248,10 +248,9 @@ export type PdcaDrive = {
   notify: (text: string) => Promise<unknown>
 }
 
-export function pdcaWorkerID(runID: string, agent: PdcaRole, iteration?: string): NativeSession["id"] {
+export function pdcaWorkerID(runID: string, agent: PdcaRole, scope?: string): NativeSession["id"] {
   const suffix = agent === "pdca-planner" ? "" : `_${agent.slice(5)}`
-  const scoped = iteration && (agent === "pdca-executor" || agent === "pdca-check")
-    ? `_i${sha256(iteration).slice(0, 24)}` : ""
+  const scoped = scope ? `_i${sha256(scope).slice(0, 24)}` : ""
   return `ses_aut_softfactory_${runID}${suffix}${scoped}` as NativeSession["id"]
 }
 
@@ -266,7 +265,10 @@ function roleBusy(session: NativeSession, messages: readonly SessionMessage[]) {
     (busy > (idle ?? -1) || (busy === idle && messages.at(-1)?.type !== "idle"))
 }
 
-export function pdcaTurns({ ctx, sessionID, runID, signal, projectOverlay }: PdcaDrive) {
+export function pdcaTurns(
+  { ctx, sessionID, runID, signal, projectOverlay }: PdcaDrive,
+  { collection = false, plannerScope }: { collection?: boolean; plannerScope?: string } = {},
+) {
   const legacyScopes = new Set<string>()
   const legacyHistory = new Map<PdcaRole, Promise<readonly SessionMessage[]>>()
   function history(agent: PdcaRole, legacyID: NativeSession["id"]) {
@@ -295,17 +297,25 @@ export function pdcaTurns({ ctx, sessionID, runID, signal, projectOverlay }: Pdc
     const parent = await requireConversation(ctx, sessionID)
     let promptID = pdcaTurnID(runID, turn)
     const legacyID = pdcaWorkerID(runID, agent)
-    let id = pdcaWorkerID(runID, agent, iteration)
-    if (id !== legacyID) {
-      const scope = `${agent}:${iteration}`
-      // Existing turns retain their assigned worker; only new iterations rotate.
-      if (legacyScopes.has(scope) || (await history(agent, legacyID)).some((message) =>
-        message.type === "user" && message.id === promptID)) {
-        legacyScopes.add(scope)
+    const assignedScope = collection
+      ? agent === "pdca-planner" ? plannerScope : turn
+      : agent === "pdca-executor" || agent === "pdca-check" ? iteration : undefined
+    let id = pdcaWorkerID(runID, agent, assignedScope)
+    if (assignedScope) {
+      const scopeKey = `${agent}:${assignedScope}`
+      const firstPlanID = agent === "pdca-planner" ? pdcaTurnID(runID, assignedScope) : undefined
+      // Resume old assignments in place. A PLAN that started in the original
+      // planner stays there for its clarifications and revisions as well.
+      if (legacyScopes.has(scopeKey) || (await history(agent, legacyID)).some((message) =>
+        message.type === "user" && (message.id === promptID || message.id === firstPlanID))) {
+        legacyScopes.add(scopeKey)
         id = legacyID
       }
     }
-    await pdcaChild(ctx, parent, agent, id, { source: "soft-factory", runID })
+    await pdcaChild(ctx, parent, agent, id, {
+      source: "soft-factory", runID,
+      ...(collection && assignedScope && id !== legacyID ? { turn: assignedScope } : {}),
+    })
     let messages = await roleMessages(ctx, id)
     let busy = roleBusy(await ctx.session.get({ sessionID: id }), messages)
     const findPrompt = () => messages.find((message) => message.type === "user" && message.id === promptID)
