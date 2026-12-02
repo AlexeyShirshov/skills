@@ -733,6 +733,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
               check: await pin(field("evidence_root"), "report", preservationBlocked),
             })
           }
+          if (isolated && !turns.includes("check-handoff-echo")) {
+            const sent = [...briefs].find(([, key]) => key === "check-measurement-recovered")![0]
+            return reply("check-handoff-echo", { packet: JSON.parse(sent) })
+          }
+          if (isolated) expect(brief).toContain("Exact completed independent CHECK follows:\nIndependent review report.")
           await stepStatus("ACT", "open", "accepted")
           // Older campaign receipts can still carry actReady from before this routing change.
           return reply("record-check", { verdict: "accepted", packet: await packet(field("evidence_root"), "step-retro"), actReady: true })
@@ -879,8 +884,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const done = await outcome(1)
       const runID = /run_[a-z0-9_]+/u.exec(done)![0]
       const step = "campaign:step:1"
-      const stepExecutor = await api(`/${pdcaWorkerID(runID, "pdca-executor", step)}/message?limit=40`)
-      const executorPrompts = stepExecutor.filter((message: { type: string }) => message.type === "user")
+      const executorPrompts = await api(`/${pdcaWorkerID(runID, "pdca-executor", step)}/message?type=user&limit=40`)
       expect(executorPrompts.some(({ text }: { text: string }) => text.includes("Carry out DO under the frozen contract."))).toBe(true)
       expect(executorPrompts.some(({ text }: { text: string }) => text.includes("Exact retrospective source:"))).toBe(true)
       const checkerPrompts = (messages: Array<{ type: string; text: string }>) =>
@@ -905,7 +909,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "entry", "prepare", ...(isolated ? ["wrong-step-receipt", "wrong-reconciliation-receipt"] : ["auth-rejected"]),
         "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
-        ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered"] : []),
+        ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered", "check-handoff-echo"] : []),
         "record-check", "step-retro", "step-act",
         "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
         "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",

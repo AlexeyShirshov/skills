@@ -441,7 +441,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     for (;;) {
       requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
       const check = await invoke(checker, `check${suffix}`, JSON.stringify(packet))
-      const recorded = await invoke(executor, `record-check${suffix}`, [
+      const recordBrief = [
         profile(),
         `Original CHECK source: ${pdcaSource(check)}. DO source: ${pdcaSource(doReport)}. Frozen PLAN: ${JSON.stringify(attempt.plan)}.`,
         ...(consulted ? [`Prior expert review for this candidate: ${consulted}. No new attempt has run since it.`] : []),
@@ -461,11 +461,36 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
          'For a resource-blocked CHECK, retain its phase and counters: SOFT-FACTORY {"route":"blocked","check":{"path":"...","sha256":"..."},"reason":"..."}',
         'If the blocker needs explicit authorization and the exact remedy is known, include "verification" in the blocked receipt. Describe the specific resource, action, and verification to authorize for this candidate, without credentials. Do not perform that action before approval.',
         "Use the exact pinned CHECK source in check. Set scout only if CHECK requested outside observation. Do not replace missing evidence with a defect or an expert review.",
-      ].join("\n"))
+      ].join("\n")
+      let recorded = await invoke(executor, `record-check${suffix}`, recordBrief)
       const routeSchema = z.union([accepted, checkRoute])
       let route: z.infer<typeof routeSchema>
       try {
-        route = receipt(recorded.text, routeSchema)
+        const response = receipt(recorded.text, work.nestedCampaignStep ? z.union([routeSchema, packetReceipt]) : routeSchema)
+        if ("verdict" in response || "route" in response) {
+          route = response
+        } else {
+          if (response.packet.path !== packet.path || response.packet.sha256 !== packet.sha256) {
+            throw new Error("the executor did not record the CHECK result and returned a different packet")
+          }
+          await publish("CHECK handoff", recorded, "Record the saved independent verdict; the reply only repeated the current candidate packet.")
+          recorded = await invoke(executor, `record-check${suffix}:reconcile-packet-echo`, [
+            "Current assignment: record the completed independent CHECK below. The previous reply only repeated its input packet.",
+            "Do not re-gather evidence, rerun CHECK or modify the candidate. Use the recorded phase and counters. Return the actual disposition, not the input packet.",
+            recordBrief,
+            "Exact completed independent CHECK follows:",
+            check.text,
+          ].join("\n"), async () => {
+            const lines = (await requireStatus(attempt.plan)).split(/\r?\n/u)
+            const { N, r, n } = attempt.state
+            if (!lines.includes("- phase: `CHECK` · record: `open` · outcome: `pending`") ||
+                !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
+              throw new Error("the recorded CHECK phase or counters changed before handoff recovery")
+            }
+            await verifyPdcaArtifact(root, packet, packet.path)
+          })
+          route = receipt(recorded.text, routeSchema)
+        }
       } catch (error) {
         await publish("CHECK handoff", recorded, "Pause: the executor did not confirm how to route the independent CHECK result.")
         throw error
