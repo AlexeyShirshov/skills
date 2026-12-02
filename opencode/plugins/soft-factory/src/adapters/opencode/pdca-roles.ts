@@ -1,13 +1,13 @@
 import { Agent } from "@opencode/plugin"
-import { execFile } from "node:child_process"
 import { isAbsolute } from "node:path"
-import { isDeepStrictEqual, promisify } from "node:util"
+import { isDeepStrictEqual } from "node:util"
 import { sha256 } from "../../util/hash.js"
 import { errorMessage } from "../../util/redact.js"
 import type { TerminalReportPin } from "./pdca-report-pin.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
 import type { SessionMessage } from "./types.js"
 import { projectOverlayBrief } from "./pdca-project-overlay.js"
+import { localApi } from "./local-api.js"
 
 export type PdcaRole = "pdca-planner" | "pdca-executor" | "pdca-check" | "pdca-scout" | "pdca-escalate"
 export type PdcaReport = {
@@ -76,7 +76,6 @@ export async function pdcaChild(
   return child
 }
 
-const execFileAsync = promisify(execFile)
 const compactedHistories = new WeakMap<OpenCodePluginContext, Map<string, { last: string; messages: SessionMessage[] }>>()
 
 export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeSession["id"]): Promise<readonly SessionMessage[]> {
@@ -99,10 +98,9 @@ export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeS
   do {
     const query = new URLSearchParams({ limit: "100" })
     if (cursor) query.set("cursor", cursor)
-    const { stdout } = await execFileAsync("opencode", ["api", "GET",
+    const page = await localApi<{ data: SessionMessage[]; cursor?: { next?: string | null } }>(ctx.location.directory, "GET",
       `/api/session/${encodeURIComponent(workerID)}/message?${query}`,
-    ], { cwd: ctx.location.directory, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })
-    const page: { data: SessionMessage[]; cursor?: { next?: string | null } } = JSON.parse(stdout)
+    )
     messages.push(...page.data)
     cursor = page.cursor?.next ?? undefined
   } while (cursor)
@@ -244,7 +242,7 @@ export type PdcaDrive = {
   suppliedFacts?: { reportID: string; text: string }
   suppliedCheckEvidence?: { reportID: string; text: string }
   checkContinuation?: { reportID: string; text: string }
-  onCheckPending?: (reportID: string) => Promise<void>
+  onCheckPending?: (reportID: string, reason: string, verification?: string) => Promise<void>
   onDecision?: (phase: string, report: PdcaReport, next: string) => Promise<void>
   signal: AbortSignal
   notify: (text: string) => Promise<unknown>

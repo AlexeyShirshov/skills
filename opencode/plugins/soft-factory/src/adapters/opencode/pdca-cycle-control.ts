@@ -39,7 +39,10 @@ const checkRoute = z.discriminatedUnion("route", [
     input: z.string().trim().min(1).max(20_000),
   }).strict(),
   z.object({ route: z.literal("stop"), check: Ref, packet: Ref, actReady }).strict(),
-  z.object({ route: z.literal("blocked"), check: Ref, reason: z.string().trim().min(1) }).strict(),
+  z.object({
+    route: z.literal("blocked"), check: Ref, reason: z.string().trim().min(1),
+    verification: z.string().trim().min(1).max(2000).optional(),
+  }).strict(),
 ])
 const accepted = z.object({ verdict: z.literal("accepted"), packet: Ref, actReady }).strict()
 const candidate = z.union([packetReceipt, z.object({ outcome: z.literal("cannot-finish") }).strict()])
@@ -136,6 +139,7 @@ export async function recoverPdcaCheck(options: {
   checked: PdcaReport
   packet: Ref
   reason: string
+  verification?: string
   turnPrefix?: string
   currentReason?: () => Promise<string | undefined>
   beforeSend?: () => Promise<void>
@@ -158,7 +162,7 @@ export async function recoverPdcaCheck(options: {
   const supplied = input.suppliedCheckEvidence?.reportID === checked.id ? input.suppliedCheckEvidence.text : undefined
   const continuation = input.checkContinuation?.reportID === checked.id ? input.checkContinuation.text : undefined
   const blocked = async (why: string) => {
-    await input.onCheckPending?.(checked.id)
+    await input.onCheckPending?.(checked.id, why, options.verification)
     return new Error(`${why}\nSoft Factory will resume this CHECK when an authorized evidence report arrives. To authorize verification, follow /soft-factory --resume ${input.runID} with the verification request. To supply existing evidence, use /soft-factory --resume ${input.runID} --check-evidence ${checked.id} followed by the evidence references.`)
   }
   const recordedReason = !saved ? (await currentReason?.()) ?? reason : reason
@@ -450,7 +454,8 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         'For required expert review: SOFT-FACTORY {"route":"escalate","check":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":3,"rv":1},"input":"complete decision question and evidence, per escalate.md"}',
         'For an authorized STOP already determined by CHECK with any required expert review, record CHECK → ACT (open), package the retrospective and end with: SOFT-FACTORY {"route":"stop","check":{"path":"...","sha256":"..."},"packet":{"path":"...","sha256":"..."}}',
         ...(canFinalizePreparedAct ? [actPreparation("STOP")] : []),
-        'For a resource-blocked CHECK, retain its phase and counters: SOFT-FACTORY {"route":"blocked","check":{"path":"...","sha256":"..."},"reason":"..."}',
+         'For a resource-blocked CHECK, retain its phase and counters: SOFT-FACTORY {"route":"blocked","check":{"path":"...","sha256":"..."},"reason":"..."}',
+        'If the blocker needs explicit authorization and the exact remedy is known, include "verification" in the blocked receipt. Describe the specific resource, action, and verification to authorize for this candidate, without credentials. Do not perform that action before approval.',
         "Use the exact pinned CHECK source in check. Set scout only if CHECK requested outside observation. Do not replace missing evidence with a defect or an expert review.",
       ].join("\n"))
       const routeSchema = z.union([accepted, checkRoute])
@@ -485,6 +490,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           input, invoke, root, evidence: evidence(), profile: profile(), checked: check, packet,
           turnPrefix: work.turnPrefix,
           reason: `CHECK remains open at ${statusPath}: ${route.reason}`,
+          verification: route.verification,
           currentReason: async () => {
             const status = await requireStatus(attempt.plan)
             if (!status.includes("- phase: `CHECK` · record: `open` · outcome: `pending`")) return

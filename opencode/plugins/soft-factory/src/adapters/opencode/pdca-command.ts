@@ -17,7 +17,7 @@ const PLANNER = "pdca-planner"
 const maxTaskBytes = 16 * 1024
 const maxTitleLength = 80
 const RESUME = /^--resume (run_[a-z0-9_]+)(?:[ \t\r\n]+(\S[\s\S]*))?$/u
-const EVIDENCE = /^(--facts|--check-evidence) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
+const EVIDENCE = /^(--facts|--check-evidence|--authorize-verification) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
 const worktreeInstruction =
   'If the original task explicitly requires isolation in a separate worktree, add "worktree":{"base":"<exact Git commit SHA>"} to the final SOFT-FACTORY object. The worktree will contain the entire run, including preparation, status and evidence. Preserve the existing form fields (for collection use {"form":"collection","worktree":...}). If the base is unknown, request facts. Otherwise omit worktree.'
 const Workspace = z.object({ origin: z.string(), directory: z.string() })
@@ -75,7 +75,7 @@ export async function registerPdcaCommand(
       const supplied = reportID && text ? { reportID, text } : undefined
       const suppliedFacts = option === "--facts" ? supplied : undefined
       const suppliedCheckEvidence = option === "--check-evidence" ? supplied : undefined
-      const continuation = additional && !option ? additional : undefined
+      const continuation = option === "--authorize-verification" ? text : additional && !option ? additional : undefined
       let checkContinuation: { reportID: string; text: string } | undefined
       let plan: { runID: string; workerID: NativeSession["id"]; promptID: string; pdcaPath: string; projectOverlay?: string }
       try {
@@ -109,7 +109,7 @@ export async function registerPdcaCommand(
           }
           if (continuation) {
             const pending = await checkpoint.pending(runID)
-            if (!pending || pending.sessionID !== sessionID) {
+            if (!pending || pending.sessionID !== sessionID || (option === "--authorize-verification" && pending.reportID !== reportID)) {
               throw new Error(`no paused CHECK is registered for ${runID}; resume the run without instructions first`)
             }
             checkContinuation = { reportID: pending.reportID, text: continuation }
@@ -182,7 +182,10 @@ export async function registerPdcaCommand(
           task: original.slice(boundary + PLAN_TASK_MARKER.length),
           plan: { ...report, sessionID: plan.workerID }, signal: shutdown.signal, notify: progress,
           suppliedFacts, suppliedCheckEvidence, checkContinuation, terminalReportPin,
-          onCheckPending: (reportID: string) => checkpoint.update(plan.runID, sessionID, reportID),
+          async onCheckPending(reportID: string, reason: string, verification?: string) {
+            await checkpoint.update(plan.runID, sessionID, reportID)
+            if (!checkContinuation && !suppliedCheckEvidence) await checkpoint.ask(plan.runID, sessionID, reportID, reason, verification)
+          },
           async onDecision(phase: string, report: PdcaReport, next: string) {
             const key = `decision:${plan.runID}:${phase}:${report.id}`
             try {
@@ -259,13 +262,13 @@ export async function registerPdcaCommand(
       active.set(plan.runID, observe)
     },
   }
-  const checkpoint = await registerPdcaCheckEvents(ctx, shutdown.signal, async (sessionID, runID, reportID, evidence, isPending) => {
+  const checkpoint = await registerPdcaCheckEvents(ctx, shutdown.signal, async (sessionID, runID, reportID, evidence, isPending, verification) => {
     while (active.has(runID)) await active.get(runID)
     shutdown.signal.throwIfAborted()
     if (!await isPending()) return false
     await command.execute({
       sessionID: sessionID as Parameters<typeof command.execute>[0]["sessionID"], delivery: "queue",
-      prompt: { text: `--resume ${runID} --check-evidence ${reportID}\n${evidence}` },
+      prompt: { text: `--resume ${runID} ${verification ? "--authorize-verification" : "--check-evidence"} ${reportID}\n${evidence}` },
     })
     const resumed = active.get(runID)
     if (!resumed) return false

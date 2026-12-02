@@ -104,6 +104,7 @@ async function waitForSoftFactory(server: string, authorization: string, project
 
 async function serve(project: string, home: string) {
   const serverPort = await port()
+  const baseURL = `http://127.0.0.1:${serverPort}`
   const password = "soft-factory-test-password"
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`
   let logs = ""
@@ -115,6 +116,7 @@ async function serve(project: string, home: string) {
       XDG_CONFIG_HOME: path.join(home, ".config"),
       XDG_DATA_HOME: path.join(home, ".local", "share"),
       OPENCODE_SERVER_PASSWORD: password,
+      SOFT_FACTORY_OPENCODE_SERVER: baseURL,
     },
     stdio: ["ignore", "pipe", "pipe"],
   })
@@ -123,7 +125,6 @@ async function serve(project: string, home: string) {
       logs = `${logs}${chunk.toString()}`.slice(-8_000)
     })
   }
-  const baseURL = `http://127.0.0.1:${serverPort}`
   const stop = async () => {
     if (child.exitCode !== null) return
     child.kill("SIGTERM")
@@ -628,6 +629,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const briefs = new Map<string, string>()
     const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
     const preservationBlocked = "The existing write record is unavailable."
+    const preservationVerification = "Verify the newly available write record."
     const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
     let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
@@ -726,6 +728,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           if (isolated && !turns.includes("check-measurement-recovered")) {
             return reply("record-step-blocked", {
               route: "blocked", reason: preservationBlocked,
+              verification: preservationVerification,
               check: await pin(field("evidence_root"), "report", preservationBlocked),
             })
           }
@@ -860,8 +863,18 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       await command(isolated ? "Verify the campaign goal in a separate worktree, including all artifacts." : "Verify the campaign goal")
       const blocked = await outcome(1, true)
-      if (!isolated) expect(turns).toEqual(["entry", "prepare", "auth-rejected"])
-      await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]}${isolated ? " Verify the newly available write record." : ""}`)
+      if (isolated) {
+        const forms = await api(`/${chat.id}/form`)
+        expect(forms).toHaveLength(1)
+        expect(forms[0].fields[0].description).toContain(preservationBlocked)
+        expect(forms[0].fields[0].description).toContain(preservationVerification)
+        await api(`/${chat.id}/form/${forms[0].id}/reply`, {
+          answer: { approved: true },
+        })
+      } else {
+        expect(turns).toEqual(["entry", "prepare", "auth-rejected"])
+        await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]}`)
+      }
       const done = await outcome(1)
       if (isolated) {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })

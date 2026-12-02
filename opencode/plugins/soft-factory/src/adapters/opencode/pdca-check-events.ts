@@ -3,10 +3,27 @@ import { pdcaPayload, Ref } from "./pdca-artifacts.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
 import { pdcaReport, pdcaWorkerID, roleMessages } from "./pdca-roles.js"
 import { errorMessage } from "../../util/redact.js"
+import { sha256 } from "../../util/hash.js"
+import { localApi } from "./local-api.js"
 
 const keyPrefix = "pending-check:"
+const approvalPrefix = "check-approval:"
 const workerPattern = /^ses_aut_softfactory_(run_[a-z0-9_]+)_(executor|scout)$/u
 const pendingSchema = z.object({ sessionID: z.string(), reportID: z.string() })
+const approvalSchema = pendingSchema.extend({
+  runID: z.string(), directory: z.string(), verification: z.string().optional(),
+})
+const formSchema = z.object({
+  data: z.object({
+    state: z.discriminatedUnion("status", [
+      z.object({ status: z.literal("pending") }),
+      z.object({ status: z.literal("cancelled") }),
+      z.object({ status: z.literal("answered"), answer: z.object({
+        approved: z.boolean().optional(), verification: z.string().trim().max(8000).optional(),
+      }) }),
+    ]),
+  }),
+})
 const evidenceNotice = z.object({
   kind: z.literal("check-evidence"),
   check: z.string().regex(/^msg_[a-zA-Z0-9]+$/u),
@@ -18,12 +35,73 @@ export async function registerPdcaCheckEvents(
   signal: AbortSignal,
   resume: (
     sessionID: NativeSession["id"], runID: string, reportID: string, evidence: string,
-    isPending: () => Promise<boolean>,
+    isPending: () => Promise<boolean>, verification?: boolean,
   ) => Promise<boolean>,
 ) {
   const observations = new Map<string, Promise<void>>()
+  const approvals = new Set<string>()
   const pending = async (runID: string) =>
     pendingSchema.safeParse(await ctx.storage.get(keyPrefix + runID)).data
+  const formPath = (sessionID: string) => `/api/session/${encodeURIComponent(sessionID)}/form`
+
+  async function inspectApproval(id: string) {
+    if (approvals.has(id) || signal.aborted) return
+    approvals.add(id)
+    try {
+      const key = approvalPrefix + id
+      const request = approvalSchema.safeParse(await ctx.storage.get(key)).data
+      if (!request || request.directory !== ctx.location.directory) return
+      const { runID, reportID, sessionID } = request
+      const isPending = async () => {
+        const current = await pending(runID)
+        return !signal.aborted && current?.reportID === reportID && current.sessionID === sessionID
+      }
+      if (!await isPending()) {
+        await ctx.storage.remove(key)
+        return
+      }
+      const parent = await requireConversation(ctx, sessionID as NativeSession["id"])
+      const result = await localApi(ctx.location.directory, "GET", `${formPath(sessionID)}/${encodeURIComponent(id)}`)
+      const { state } = formSchema.parse(result).data
+      if (state.status === "pending") return
+      if (state.status === "answered" && state.answer.approved) {
+        const verification = request.verification ?? state.answer.verification
+        if (verification && !verification.startsWith("--") &&
+            !await resume(parent.id, runID, reportID, verification, isPending, true)) return
+      }
+      await ctx.storage.set(key, true)
+    } finally {
+      approvals.delete(id)
+    }
+  }
+
+  async function ask(runID: string, sessionID: NativeSession["id"], reportID: string, reason: string, verification?: string) {
+    const id = `frm_softfactory_${sha256(JSON.stringify([runID, reportID, reason, verification])).slice(0, 24)}`
+    const key = approvalPrefix + id
+    if (await ctx.storage.get(key)) return
+    await ctx.storage.set(key, { runID, sessionID, reportID, directory: ctx.location.directory, ...(verification ? { verification } : {}) })
+    try {
+      await localApi(ctx.location.directory, "POST", formPath(sessionID), {
+        id,
+        title: "Soft Factory · Authorize verification for the pending CHECK?",
+        fields: [
+          {
+            key: "approved", type: "boolean", title: "Authorize verification",
+            description: verification ? `${reason}\n\n${verification}` : reason,
+          },
+          ...(verification ? [] : [{
+            key: "verification", type: "string", required: true, minLength: 1, maxLength: 8000,
+            when: [{ key: "approved", op: "eq", value: true }],
+            title: "What may Soft Factory do?",
+            description: "Name the exact test resource and the verification you authorize. Do not include credentials.",
+          }]),
+        ],
+      })
+    } catch (error) {
+      await ctx.storage.remove(key)
+      log(error)
+    }
+  }
 
   async function inspect(workerID: NativeSession["id"]) {
     const match = workerPattern.exec(workerID)
@@ -106,9 +184,21 @@ export async function registerPdcaCheckEvents(
   })
 
   void (async () => {
-    for await (const event of ctx.event.subscribe({ types: ["session.execution.succeeded"], signal })) {
-      if (workerPattern.test(event.data.sessionID)) observe(event.data.sessionID as NativeSession["id"])
+    for await (const event of ctx.event.subscribe({ types: ["session.execution.succeeded", "form.replied"], signal })) {
+      if (event.type === "form.replied") {
+        void inspectApproval(event.data.id).catch(log)
+      } else if (workerPattern.test(event.data.sessionID)) {
+        observe(event.data.sessionID as NativeSession["id"])
+      }
     }
+  })().catch(log)
+  void (async () => {
+    let after: string | undefined
+    do {
+      const page = await ctx.storage.scan({ prefix: approvalPrefix, after, limit: 100 })
+      for (const { key } of page.entries) void inspectApproval(key.slice(approvalPrefix.length)).catch(log)
+      after = page.next
+    } while (after && !signal.aborted)
   })().catch(log)
   void inspectPending().catch(log)
 
@@ -122,5 +212,5 @@ export async function registerPdcaCheckEvents(
       void inspectWorkers(runID, sessionID).catch(log)
     }
   }
-  return { pending, update }
+  return { pending, update, ask }
 }
