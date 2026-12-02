@@ -1,14 +1,14 @@
 import { z } from "zod"
 import { pdcaPayload, Ref } from "./pdca-artifacts.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
-import { pdcaReport, pdcaWorkerID, roleMessages } from "./pdca-roles.js"
+import { pdcaReport, roleMessages } from "./pdca-roles.js"
 import { errorMessage } from "../../util/redact.js"
 import { sha256 } from "../../util/hash.js"
 import { localApi } from "./local-api.js"
 
 const keyPrefix = "pending-check:"
 const approvalPrefix = "check-approval:"
-const workerPattern = /^ses_aut_softfactory_(run_[a-z0-9_]+)_(executor|scout)$/u
+const workerPattern = /^ses_aut_softfactory_(run_[a-z0-9_]+)_(executor|scout)(?:_i[a-f0-9]{24})?$/u
 const pendingSchema = z.object({ sessionID: z.string(), reportID: z.string() })
 const approvalSchema = pendingSchema.extend({
   runID: z.string(), directory: z.string(), verification: z.string().optional(),
@@ -140,11 +140,14 @@ export async function registerPdcaCheckEvents(
   }
 
   async function inspectWorkers(runID: string, sessionID: NativeSession["id"]) {
-    const { data: children } = await ctx.session.list({ parentID: sessionID })
-    for (const role of ["pdca-executor", "pdca-scout"] as const) {
-      const id = pdcaWorkerID(runID, role)
-      if (children.some((child) => child.id === id)) observe(id)
-    }
+    let cursor: string | undefined
+    do {
+      const page = await ctx.session.list({ parentID: sessionID, limit: 100, cursor })
+      for (const child of page.data) {
+        if (workerPattern.exec(child.id)?.[1] === runID) observe(child.id)
+      }
+      cursor = page.cursor?.next ?? undefined
+    } while (cursor && !signal.aborted)
   }
 
   async function inspectPending() {

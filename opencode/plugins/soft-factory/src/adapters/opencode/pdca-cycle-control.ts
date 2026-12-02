@@ -141,13 +141,14 @@ export async function recoverPdcaCheck(options: {
   reason: string
   verification?: string
   turnPrefix?: string
+  executorSessionID?: string
   currentReason?: () => Promise<string | undefined>
   beforeSend?: () => Promise<void>
 }): Promise<Ref> {
   const { input, invoke, root, evidence, profile, checked, packet, reason, currentReason, beforeSend } = options
   const prefix = `check-recover:${checked.id}:`
   const marker = "Soft Factory recovery turn: "
-  const messages = await roleMessages(input.ctx, pdcaWorkerID(input.runID, executor))
+  const messages = await roleMessages(input.ctx, options.executorSessionID ?? pdcaWorkerID(input.runID, executor))
   const lastPrompt = messages.filter((message) => message.type === "user").at(-1)
   const saved = messages.find((message, index) => {
     if (message.type !== "user" || !message.text?.startsWith(marker + prefix)) return false
@@ -288,6 +289,9 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       turn: name, source, accepted: isAccepted,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
     })
+    if (work.nestedCampaignStep) {
+      await input.ctx.session.wait({ sessionID: closure.sessionID }, { signal: input.signal })
+    }
     await publish("ACT", closure, `Record completed ACT (${outcome}) at \`${statusPath}\`.`)
     if (isAccepted) {
       await notify(`PLAN → DO → CHECK → ACT completed. Accepted status: ${statusPath}.`)
@@ -489,6 +493,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         packet = await recoverPdcaCheck({
           input, invoke, root, evidence: evidence(), profile: profile(), checked: check, packet,
           turnPrefix: work.turnPrefix,
+          executorSessionID: recorded.sessionID,
           reason: `CHECK remains open at ${statusPath}: ${route.reason}`,
           verification: route.verification,
           currentReason: async () => {

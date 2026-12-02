@@ -8,6 +8,7 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import { pdcaWorkerID } from "../../src/adapters/opencode/pdca-roles.js"
 
 const enabled = process.env.OPENCODE_MODEL_INTEGRATION === "1"
 const bin = process.env.OPENCODE_BIN ?? "opencode"
@@ -876,6 +877,24 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]}`)
       }
       const done = await outcome(1)
+      const runID = /run_[a-z0-9_]+/u.exec(done)![0]
+      const step = "campaign:step:1"
+      const stepExecutor = await api(`/${pdcaWorkerID(runID, "pdca-executor", step)}/message?limit=40`)
+      const executorPrompts = stepExecutor.filter((message: { type: string }) => message.type === "user")
+      expect(executorPrompts.some(({ text }: { text: string }) => text.includes("Carry out DO under the frozen contract."))).toBe(true)
+      expect(executorPrompts.some(({ text }: { text: string }) => text.includes("Exact retrospective source:"))).toBe(true)
+      const checkerPrompts = (messages: Array<{ type: string; text: string }>) =>
+        messages.filter(({ type }) => type === "user").map(({ text }) => briefs.get(text))
+      const stepChecks = await api(`/${pdcaWorkerID(runID, "pdca-check", step)}/message?limit=30`)
+      expect(checkerPrompts(stepChecks).reverse()).toEqual([
+        "check-measurement", "check-measurement-recheck",
+        ...(isolated ? ["check-measurement-recovered"] : []), "step-retro",
+      ])
+      const plannerMessages = await api(`/${pdcaWorkerID(runID, "pdca-planner")}/message?limit=30`)
+      const boundary = plannerMessages.find((message: { content?: Array<{ text?: string }> }) =>
+        message.content?.some(({ text }) => text?.includes('"route":"final-check"')))
+      const wholeChecks = await api(`/${pdcaWorkerID(runID, "pdca-check", `campaign:whole-goal:${boundary.id}`)}/message?limit=30`)
+      expect(checkerPrompts(wholeChecks).reverse()).toEqual(["check-goal", "check-goal-recheck"])
       if (isolated) {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
         expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")))
@@ -892,7 +911,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",
       ])
       const firstTurns = [...turns]
-      await command(`--resume ${/run_[a-z0-9_]+/u.exec(done)![0]}`)
+      await command(`--resume ${runID}`)
       await outcome(2)
       expect(turns).toEqual(firstTurns)
     } finally {

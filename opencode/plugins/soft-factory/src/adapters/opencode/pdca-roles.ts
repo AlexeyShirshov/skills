@@ -248,9 +248,11 @@ export type PdcaDrive = {
   notify: (text: string) => Promise<unknown>
 }
 
-export function pdcaWorkerID(runID: string, agent: PdcaRole): NativeSession["id"] {
+export function pdcaWorkerID(runID: string, agent: PdcaRole, iteration?: string): NativeSession["id"] {
   const suffix = agent === "pdca-planner" ? "" : `_${agent.slice(5)}`
-  return `ses_aut_softfactory_${runID}${suffix}` as NativeSession["id"]
+  const scoped = iteration && (agent === "pdca-executor" || agent === "pdca-check")
+    ? `_i${sha256(iteration).slice(0, 24)}` : ""
+  return `ses_aut_softfactory_${runID}${suffix}${scoped}` as NativeSession["id"]
 }
 
 export function pdcaTurnID(runID: string, turn: string) {
@@ -265,15 +267,45 @@ function roleBusy(session: NativeSession, messages: readonly SessionMessage[]) {
 }
 
 export function pdcaTurns({ ctx, sessionID, runID, signal, projectOverlay }: PdcaDrive) {
-  return async (agent: PdcaRole, turn: string, brief: string, beforeSend?: () => Promise<void>): Promise<PdcaReport & { brief: string }> => {
+  const legacyScopes = new Set<string>()
+  const legacyHistory = new Map<PdcaRole, Promise<readonly SessionMessage[]>>()
+  function history(agent: PdcaRole, legacyID: NativeSession["id"]) {
+    let saved = legacyHistory.get(agent)
+    if (!saved) {
+      saved = (async () => {
+        let cursor: string | undefined
+        do {
+          const page = await ctx.session.list({ parentID: sessionID, limit: 100, cursor })
+          if (page.data.some((worker) => worker.id === legacyID)) return roleMessages(ctx, legacyID)
+          cursor = page.cursor?.next ?? undefined
+        } while (cursor)
+        return []
+      })()
+      legacyHistory.set(agent, saved)
+    }
+    return saved
+  }
+  return async (agent: PdcaRole, turn: string, brief: string, beforeSend?: () => Promise<void>,
+    iteration?: string,
+  ): Promise<PdcaReport & { brief: string }> => {
     if (projectOverlay && (agent === "pdca-planner" || agent === "pdca-executor")) {
       brief += `\n\n${projectOverlayBrief(projectOverlay, agent)}`
     }
     signal.throwIfAborted()
     const parent = await requireConversation(ctx, sessionID)
-    const id = pdcaWorkerID(runID, agent)
-    await pdcaChild(ctx, parent, agent, id, { source: "soft-factory", runID })
     let promptID = pdcaTurnID(runID, turn)
+    const legacyID = pdcaWorkerID(runID, agent)
+    let id = pdcaWorkerID(runID, agent, iteration)
+    if (id !== legacyID) {
+      const scope = `${agent}:${iteration}`
+      // Existing turns retain their assigned worker; only new iterations rotate.
+      if (legacyScopes.has(scope) || (await history(agent, legacyID)).some((message) =>
+        message.type === "user" && message.id === promptID)) {
+        legacyScopes.add(scope)
+        id = legacyID
+      }
+    }
+    await pdcaChild(ctx, parent, agent, id, { source: "soft-factory", runID })
     let messages = await roleMessages(ctx, id)
     let busy = roleBusy(await ctx.session.get({ sessionID: id }), messages)
     const findPrompt = () => messages.find((message) => message.type === "user" && message.id === promptID)
