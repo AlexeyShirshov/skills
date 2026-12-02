@@ -4,6 +4,7 @@ import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
 import { pdcaPayload, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
 import { actPreparation, finalizePreparedAct, type PreparedPdcaAct } from "./pdca-act.js"
+import { campaignEnvironmentInstruction, readCampaignEnvironment } from "./pdca-campaign-environment.js"
 import { finishPendingPlan } from "./pdca-plan.js"
 import { terminalReportPinTool, type TerminalReportPin } from "./pdca-report-pin.js"
 import { pdcaSource, pdcaTurn, pdcaTurnID, pdcaWorkerID, roleMessages, type pdcaTurns, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
@@ -67,6 +68,7 @@ type CycleControl = {
   collection: boolean
   rebindPlan?: RebindPlan
   onAccepted?: (check: PdcaReport) => void
+  onEnvironmentFacts?: (facts: Awaited<ReturnType<typeof readCampaignEnvironment>>) => void
 }
 
 const sessionHistoryAccess =
@@ -240,8 +242,9 @@ export async function closePdcaAct(options: {
   requireStatus: CycleControl["requireStatus"]
   pin?: { invoke: TerminalReportPin; input: Pick<PdcaDrive, "sessionID" | "runID" | "signal"> }
   prepared?: PreparedPdcaAct
+  captureEnvironment?: boolean
 }) {
-  const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared } = options
+  const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared, captureEnvironment } = options
   requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
   if (prepared) {
     await Promise.all([
@@ -265,6 +268,7 @@ export async function closePdcaAct(options: {
       ? "Before returning completion, carry out any Git action assigned to this ACT by the governing skill and authorized by the original task or its recorded policy. Report its result or blocker."
       : "This ACT does not commit or push.",
     'After recording the completed ACT, return: SOFT-FACTORY {"state":"completed"}',
+    ...(captureEnvironment ? [campaignEnvironmentInstruction] : []),
   ].join("\n")
   const close = (key: string, text: string) => {
     const dispatch = () => invoke(executor, key, text)
@@ -278,7 +282,8 @@ export async function closePdcaAct(options: {
       brief,
     ].join("\n"))
   }
-  receipt(closure.text, z.object({ state: z.literal("completed") }).strict())
+  const completed = z.object({ state: z.literal("completed") }).strict()
+  receipt(closure.text, captureEnvironment ? completed.extend({ environmentFacts: z.unknown().optional() }) : completed)
   const state = await requireStatus(plan)
   const closed = /^- phase: (?:`ACT`|ACT) · record: (?:`completed`|completed) · outcome: (?:`([^`\r\n]+)`|([^`\r\n]+))/mu.exec(state)
   const outcome = (closed?.[1] ?? closed?.[2])?.trim()
@@ -316,6 +321,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     const closure = await closePdcaAct({
       ...work, profile: actProfile, plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
+      captureEnvironment: isAccepted && work.onEnvironmentFacts !== undefined,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
     })
     if (work.nestedCampaignStep) {
@@ -323,6 +329,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     }
     await publish("ACT", closure, `Record completed ACT (${outcome}) at \`${statusPath}\`.`)
     if (isAccepted) {
+      work.onEnvironmentFacts?.(await readCampaignEnvironment(root, evidence(), closure.text))
       await notify(`PLAN → DO → CHECK → ACT completed. Accepted status: ${statusPath}.`)
       return "accepted" as const
     }

@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
 import { readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
+import { campaignEnvironmentBrief, mergeCampaignEnvironment } from "./pdca-campaign-environment.js"
 import { controlPdcaCycle, countersSchema, recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { ItemDecision, itemDecisionInstructions, ReportedOverlay, requirePdcaOverlay, terminalLabels, type CampaignDecision } from "./pdca-cycle.js"
 import { factRequestInstruction, finishPendingPlan } from "./pdca-plan.js"
@@ -150,6 +151,8 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
   let overlay = selection.first.overlay
   let kind = selection.first.kind
   let lastCheck: PdcaReport | undefined
+  // Durable ACT receipts rebuild this bounded summary when the driver replays the campaign.
+  let environment: Parameters<typeof campaignEnvironmentBrief>[0] = []
   if (selection.first.kind === "whole-goal-check") {
     const first = await wholeGoal(plan, selection.first.onPass, "entry")
     if (first.accepted) return close(selection.first.onPass, `the pre-set entry outcome and whole-goal CHECK ${pdcaSource(first.check)}`)
@@ -179,7 +182,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
           "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract.",
         'After recording, end with: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":1,"rv":1}} using the actual recorded counters.',
       ].join("\n")
-      let opened = await stepInvoke(executor, "record-plan", openBrief)
+      let opened = await stepInvoke(executor, "record-plan", openBrief + campaignEnvironmentBrief(environment))
       let handoff: z.infer<typeof stepPlanReceipt>
       try {
         handoff = receipt(opened.text, stepPlanReceipt)
@@ -277,6 +280,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         },
         requireStatus: (ref) => requireStepStatus(root, status, step, ref),
         onAccepted: (checked) => { lastCheck = checked },
+        onEnvironmentFacts: (facts) => { environment = mergeCampaignEnvironment(environment, facts) },
       })
       if (result === "incomplete") return close("blocked", `the incomplete ACT of step ${step} in ${status}`)
       if (!lastCheck) throw new Error("campaign step completed without its original accepted CHECK")

@@ -631,11 +631,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
     const preservationBlocked = "The existing write record is unavailable."
     const preservationVerification = "Verify the newly available write record."
+    const secondBlocked = "The second step needs its own test authorization."
+    const secondVerification = "Verify the second step's test endpoint."
+    const secondPlan = 'Check the second campaign increment.\nSOFT-FACTORY {"route":"next","overlay":"none"}'
     const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
     const entryQuestion = "The prior step's status excludes measurement; the campaign charter permits it. Which applies to this successor?"
     const entryAnswer = "Use the campaign charter for the successor; the old limit belongs to the prior step."
     let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
+    let secondFrozen = ""
+    const stepRecords = new Map<number, string>()
     let finalized = false
     const save = async (file: string, text: string) => {
       await fs.mkdir(path.dirname(path.join(project, file)), { recursive: true })
@@ -649,12 +654,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       briefs.set(JSON.stringify(pinned), key)
       return pinned
     }
-    const stepStatus = (phase: string, state: string, outcome: string) => save(campaign, [
-      `Status: ${finalized ? "met" : "running"}`, "## Step records", "### Step 1", "#### Current state",
-      "- cycle: `N=1` · revision: `r=1` · attempt: `n=1`",
-      `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
-      "#### PLAN record", stepPlan, "#### Approval record", "not applicable: autonomous",
-    ].join("\r\n"))
+    const stepStatus = (phase: string, state: string, outcome: string, step = 1) => {
+      stepRecords.set(step, [
+        `### Step ${step}`, "#### Current state",
+        "- cycle: `N=1` · revision: `r=1` · attempt: `n=1`",
+        `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
+        "#### PLAN record", step === 1 ? stepPlan : secondFrozen, "#### Approval record", "not applicable: autonomous",
+      ].join("\r\n"))
+      return save(campaign, [`Status: ${finalized ? "met" : "running"}`, "## Step records", ...stepRecords.values()].join("\r\n"))
+    }
     const provider = createServer(async (request, response) => {
       try {
         const parsed = await body(request)
@@ -688,6 +696,47 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("review-scope", {
             route: "reconcile", surface: "Read-only measurement", basis: "The immutable charter permits measurement.",
           })
+        }
+        if (brief.startsWith("Current assignment: record PLAN for campaign step 2.")) {
+          const summary = brief.slice(brief.indexOf("Prior environment observations"))
+          expect(summary).toContain("tool.fixture: fixture.exe status")
+          expect(summary).toContain("2026-12-02T10:00:00Z")
+          expect(summary).toContain("probe.log")
+          expect(summary).not.toContain("unverified.exe")
+          expect(summary).not.toContain("password")
+          expect(brief).not.toContain(preservationVerification)
+          expect(Buffer.byteLength(summary)).toBeLessThan(400)
+          const frozen = await pin(field("step_evidence_root"), "report", secondPlan)
+          secondFrozen = JSON.stringify(frozen)
+          await stepStatus("PLAN", "open", "pending", 2)
+          return reply("open-second", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
+        }
+        if (brief.includes("Active step: 2;")) {
+          const root = field("evidence_root")
+          expect(brief).not.toContain("Prior environment observations")
+          if (brief.includes("Carry out DO under the frozen contract.")) {
+            return reply("do-second", { packet: await packet(root, "check-second") })
+          }
+          if (brief.startsWith("Soft Factory recovery turn:")) {
+            expect(brief).toContain(secondVerification)
+            expect(brief).not.toContain(preservationVerification)
+            return reply("recover-second", { packet: await packet(root, "check-second-recovered") })
+          }
+          if (brief.includes("Original CHECK source:")) {
+            if (!turns.includes("check-second-recovered")) {
+              await stepStatus("CHECK", "open", "pending", 2)
+              return reply("record-second-blocked", {
+                route: "blocked", reason: secondBlocked, verification: secondVerification,
+                check: await pin(root, "report", secondBlocked),
+              })
+            }
+            await stepStatus("ACT", "open", "accepted", 2)
+            return reply("record-second", { verdict: "accepted", packet: await packet(root, "second-retro") })
+          }
+          if (brief.includes("Exact retrospective source:")) {
+            await stepStatus("ACT", "completed", "accepted", 2)
+            return reply("second-act", { state: "completed" })
+          }
         }
         if (brief.includes("step_kind: current-state")) {
           if (!isolated) {
@@ -775,7 +824,18 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         if (brief.includes("Exact retrospective source:")) {
           expect(brief).toContain("The executor closes the step in the shared status")
           await stepStatus("ACT", "completed", "accepted")
-          return reply("step-act", { state: "completed" })
+          if (!isolated) return reply("step-act", { state: "completed" })
+          expect(brief).toContain('Optionally add "environmentFacts"')
+          const observedAt = "2026-12-02T10:00:00Z"
+          const evidence = await save(`${field("evidence_root")}/probe.log`, "fixture.exe status: exit 0")
+          return reply("step-act", {
+            state: "completed",
+            environmentFacts: [
+              { key: "tool.fixture", observation: "fixture.exe status", observedAt, evidence },
+              { key: "tool.invalid", observation: "unverified.exe", observedAt, evidence: { ...evidence, sha256: "0".repeat(64) } },
+              { key: "tool.secret", observation: "password=fixture-secret", observedAt, evidence },
+            ],
+          })
         }
         if (brief.includes("Exact pinned CHECK request:")) {
           expect(brief).toContain("use the configured CLI (`opencode api`)")
@@ -783,6 +843,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
         if (brief.includes("Choose the boundary and its full next brief")) {
+          if (isolated && !turns.includes("second-act")) return reply("boundary-next", secondPlan)
           return reply("boundary", { route: "final-check", onPass: "met" })
         }
         if (brief.includes("Exact authorized whole-goal CHECK brief")) return reply("final-packet", { packet: await packet(evidence, "check-goal") })
@@ -816,6 +877,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         const check = briefs.get(brief)
         if (check === "check-measurement") return reply(check, preservationRequest)
         if (isolated && check === "check-measurement-recheck") return reply(check, preservationBlocked)
+        if (check === "check-second") return reply(check, secondBlocked)
         if (check === "check-goal") return reply(check, "Missing whole-goal evidence for GOAL-1.")
         if (check) return reply(check, "Independent review report.")
         throw new Error(`Unexpected campaign brief: ${brief}`)
@@ -893,7 +955,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             return notices.at(-1)!
           }
           const blockers = messages.filter((text) => text.includes("Blocked:"))
-          if (blockers.length > 1) throw new Error(`${blockers.join("\n")}\n${turns.join(", ")}\n${server.logs()}`)
+           const unexpected = blockers.filter((text) => !text.includes(secondBlocked))
+           if (unexpected.length > 1) throw new Error(`${blockers.join("\n")}\n${turns.join(", ")}\n${server.logs()}`)
           if (blockers.length) {
             expect(blockers[0]).toContain(isolated ? preservationBlocked : authBlocked)
             if (expectedBlocker) return blockers[0]!
@@ -930,6 +993,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         await api(`/${chat.id}/form/${forms[0].id}/reply`, {
           answer: { approved: true },
         })
+        const nextForm = async () => (await api(`/${chat.id}/form`)).find(
+          (form: { fields: Array<{ description?: string }> }) => form.fields[0]?.description?.includes(secondBlocked),
+        )
+        await expect.poll(nextForm, { timeout: 15_000 }).toBeDefined()
+        expect(turns).not.toContain("recover-second")
+        await api(`/${chat.id}/form/${(await nextForm()).id}/reply`, { answer: { approved: true } })
       } else {
         expect(turns).toEqual(["entry", "prepare", "auth-rejected"])
         await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]}`)
@@ -965,6 +1034,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered", "check-handoff-echo"] : []),
         "record-check", "step-retro", "step-act",
+        ...(isolated ? [
+          "discovery", "boundary-next", "open-second", "do-second", "check-second", "record-second-blocked",
+          "recover-second", "check-second-recovered", "record-second", "second-retro", "second-act",
+        ] : []),
         "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
         "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",
       ])

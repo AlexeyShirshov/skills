@@ -221,7 +221,9 @@ export async function registerPdcaCommand(
           suppliedFacts, suppliedCheckEvidence, checkContinuation, terminalReportPin,
           async onCheckPending(reportID: string, reason: string, verification?: string) {
             await checkpoint.update(plan.runID, sessionID, reportID)
-            if (!checkContinuation && !suppliedCheckEvidence) await checkpoint.ask(plan.runID, sessionID, reportID, reason, verification)
+            if (checkContinuation?.reportID !== reportID && suppliedCheckEvidence?.reportID !== reportID) {
+              await checkpoint.ask(plan.runID, sessionID, reportID, reason, verification)
+            }
           },
           onScopeQuestion: (reportID: string, question: string) =>
             checkpoint.scopeQuestion(plan.runID, sessionID, reportID, question),
