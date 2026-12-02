@@ -632,6 +632,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const preservationBlocked = "The existing write record is unavailable."
     const preservationVerification = "Verify the newly available write record."
     const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
+    const entryQuestion = "The prior step's status excludes measurement; the campaign charter permits it. Which applies to this successor?"
+    const entryAnswer = "Use the campaign charter for the successor; the old limit belongs to the prior step."
     let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let finalized = false
@@ -662,7 +664,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           turns.push(key)
            respond(parsed, response, typeof text === "string" ? text : `SOFT-FACTORY ${JSON.stringify(text)}`)
         }
-        if (brief.includes("PDCA fresh entry;")) return reply("entry", plan)
+        if (brief.includes("PDCA fresh entry;")) {
+          expect(brief).toContain("This campaign scope gate takes precedence")
+          return reply("entry", isolated ? { state: "scope-conflict", question: entryQuestion } : plan)
+        }
+        if (brief.startsWith("Continue the same entry PLAN")) {
+          expect(brief).toContain(`Question presented to the user:\n${entryQuestion}`)
+          expect(brief).toContain(`User's answer:\n${entryAnswer}`)
+          expect(brief).toContain("Original task verbatim:\nVerify the campaign goal in a separate worktree, including all artifacts.")
+          expect(parsed.messages?.some((message) => message.role === "user" && message.content?.includes("PDCA fresh entry;"))).toBe(true)
+          return reply("entry-scope-answer", plan)
+        }
         if (brief.includes("Preparation only. Pin and adopt")) {
           project = /workspace: ([^\r\n]+)/u.exec(brief)![1]!
           expect(project !== fixture.project).toBe(isolated)
@@ -892,12 +904,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       await command(isolated ? "Verify the campaign goal in a separate worktree, including all artifacts." : "Verify the campaign goal")
       if (isolated) {
-        const scopeForm = async () => (await api(`/${chat.id}/form`)).find(
-          (form: { title: string }) => form.title.includes("Clarify campaign scope"),
+        const scopeForm = async (question: string) => (await api(`/${chat.id}/form`)).find(
+          (form: { fields: Array<{ description?: string }> }) => form.fields[0]?.description?.includes(question),
         )
-        await expect.poll(scopeForm, { timeout: 12_000 }).toBeDefined()
-        const form = await scopeForm()
-        expect(form.fields[0].description).toContain("Which record applies?")
+        await expect.poll(() => scopeForm(entryQuestion), { timeout: 12_000 }).toBeDefined()
+        expect(turns).toEqual(["entry"])
+        await expect(fs.stat(path.join(project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
+        const entryForm = await scopeForm(entryQuestion)
+        await api(`/${chat.id}/form/${entryForm.id}/reply`, { answer: { scope: entryAnswer } })
+
+        await expect.poll(() => scopeForm("Which record applies?"), { timeout: 12_000 }).toBeDefined()
+        const form = await scopeForm("Which record applies?")
         expect(turns).not.toContain("measure")
         expect(turns).not.toContain("campaign-act")
         await api(`/${chat.id}/form/${form.id}/reply`, {
@@ -942,7 +959,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", "prepare", ...(isolated
+        "entry", ...(isolated ? ["entry-scope-answer"] : []), "prepare", ...(isolated
           ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"] : ["auth-rejected"]),
         "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",

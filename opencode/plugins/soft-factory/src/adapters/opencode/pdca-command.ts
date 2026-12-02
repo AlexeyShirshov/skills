@@ -8,7 +8,7 @@ import { pdcaChild, pdcaReport, requirePdcaSkill, roleMessages, sendPdcaBrief, t
 import { itemDecisionInstructions, PLAN_TASK_MARKER, plannerDecision, preparePdcaCycle, terminalLabels } from "./pdca-cycle.js"
 import { drivePdcaCollection } from "./pdca-collection.js"
 import { drivePdcaCampaign } from "./pdca-campaign.js"
-import { finishPendingPlan } from "./pdca-plan.js"
+import { entryScopeInstruction, finishEntryPlan } from "./pdca-plan.js"
 import { registerTerminalReportPin } from "./pdca-report-pin.js"
 import { registerPdcaCheckEvents } from "./pdca-check-events.js"
 import { projectOverlayBrief, projectPdcaInstructions } from "./pdca-project-overlay.js"
@@ -21,6 +21,11 @@ const REPORT = /^--report (msg_[a-zA-Z0-9_]+)$/u
 const EVIDENCE = /^(--facts|--check-evidence|--authorize-verification) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
 const worktreeInstruction =
   'If the original task explicitly requires isolation in a separate worktree, add "worktree":{"base":"<exact Git commit SHA>"} to the final SOFT-FACTORY object. The worktree will contain the entire run, including preparation, status and evidence. Preserve the existing form fields (for collection use {"form":"collection","worktree":...}). If the base is unknown, request facts. Otherwise omit worktree.'
+const entryInstructions = [
+  `${itemDecisionInstructions}\nFor a collection, state the form as its own Form: collection line, with no transport footer.`,
+  worktreeInstruction,
+  entryScopeInstruction,
+].join("\n")
 const Workspace = z.object({ origin: z.string(), directory: z.string() })
 
 function reportAnswer(text: string): string {
@@ -165,8 +170,7 @@ export async function registerPdcaCommand(
             `plan_reference_path: ${join(dirname(skill.path), "references", "plan.md")}`,
             "Available fact pointers: none supplied. Request missing facts if required by the plan reference.",
             "In the normal PLAN report, state the selected machine form (cycle, incremental, collection) and the selected specialized skill (or none) explicitly.",
-            `${itemDecisionInstructions}\nFor a collection, state the form as its own Form: collection line, with no transport footer.`,
-            worktreeInstruction,
+            entryInstructions,
             ...(projectOverlay ? [projectOverlayBrief(projectOverlay, PLANNER)] : []),
             PLAN_TASK_MARKER + prompt.text,
           ].join("\n")
@@ -239,8 +243,14 @@ export async function registerPdcaCommand(
             }
           },
         }
-        const resolved = await finishPendingPlan(initial, "entry-plan")
-        if (!resume) await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
+        const entry = await finishEntryPlan(initial, entryInstructions)
+        if (!entry) return
+        const resolved = entry.report
+        const planFinishedKey = `entry-plan-finished:${plan.runID}`
+        if (!resume || (entry.scopeClarified && await ctx.storage.get(planFinishedKey) !== true)) {
+          await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
+          if (entry.scopeClarified) await ctx.storage.set(planFinishedKey, true)
+        }
         const input = { ...initial, plan: resolved }
         const decision = plannerDecision(resolved.text, !original.slice(0, boundary).includes("For a dispatchable ordinary cycle, end with:"))
         if (!decision) throw new Error("the PLAN did not declare an unambiguous form and overlay; no DO was dispatched")
@@ -284,9 +294,11 @@ export async function registerPdcaCommand(
           ].join("\n"))
         } else {
           if (await drivePdcaCampaign(input, decision) === "awaiting-scope") return
-          await checkpoint.clearScope(plan.runID)
         }
-        if (!shutdown.signal.aborted) await checkpoint.update(plan.runID, sessionID)
+        if (!shutdown.signal.aborted) {
+          await checkpoint.clearScope(plan.runID)
+          await checkpoint.update(plan.runID, sessionID)
+        }
       })().catch(async (error) => {
         if (shutdown.signal.aborted) return
         await requireConversation(ctx, sessionID)

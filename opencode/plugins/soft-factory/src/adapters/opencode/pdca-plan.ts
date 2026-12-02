@@ -4,6 +4,15 @@ import { pdcaPayload } from "./pdca-artifacts.js"
 import { pdcaSource, pdcaTurnID, pdcaTurns, pdcaWorkerID, roleMessages, type PdcaDrive } from "./pdca-roles.js"
 
 const FactRequest = z.object({ state: z.literal("needs-facts"), question: z.string().trim().min(1) }).strict()
+const EntryScopeQuestion = z.object({
+  state: z.literal("scope-conflict"), question: z.string().trim().min(1).max(2000),
+}).strict()
+
+export const entryScopeInstruction = [
+  "When the task continues a campaign and its recorded Allowed surface conflicts with the requested step or immutable charter, check whether the caller has already resolved the discrepancy. Distinguish a historical step limit from a campaign-wide constraint.",
+  "If an unresolved conflict needs the caller's decision, keep PLAN pending. This campaign scope gate takes precedence over the ordinary autonomous terminal-PLAN rule: ask before DO instead of declaring the task infeasible solely because clarification is missing.",
+  'Return the concrete question in the task language, citing both scopes and their sources: SOFT-FACTORY {"state":"scope-conflict","question":"..."}',
+].join("\n")
 
 export const factRequestInstruction =
   'If a decision depends on missing read-only facts, request them for the same pending PLAN: SOFT-FACTORY {"state":"needs-facts","question":"..."} ' +
@@ -17,7 +26,38 @@ export class PdcaFactsUnresolved extends Error {
   }
 }
 
-export async function finishPendingPlan(input: PdcaDrive, turn: string, beforeSend?: () => Promise<void>, plannerScope?: string) {
+export async function finishEntryPlan(input: PdcaDrive, entryInstructions: string) {
+  const invoke = pdcaTurns(input)
+  let plan = input.plan
+  let turn = "entry-plan"
+  for (;;) {
+    plan = await finishPendingPlan({ ...input, plan }, turn, undefined, undefined, entryScopeInstruction)
+    const conflict = EntryScopeQuestion.safeParse(pdcaPayload(plan.text)).data
+    if (!conflict) return { report: plan, scopeClarified: turn !== "entry-plan" }
+    const { question } = conflict
+    await input.onDecision?.("Entry PLAN scope", plan, `Await campaign scope clarification before DO. ${question}`)
+    const answer = await input.onScopeQuestion?.(plan.id, question)
+    if (!answer) return
+
+    turn = `entry-plan:scope:${plan.id}`
+    plan = await invoke("pdca-planner", turn, [
+      `Continue the same entry PLAN (${pdcaSource(plan)}); mode: autonomous.`,
+      `plan_reference_path: ${join(dirname(input.pdcaPath), "references", "plan.md")}`,
+      "Compare the answer against the immutable charter and the recorded scope. Preserve the accepted baseline, original goal, criteria, workspace and commit policy. Do not widen the charter or treat the answer as a separate task. If the conflict remains and needs a decision, ask a specific follow-up. If the answer confirms an actual constraint that makes the task infeasible, return the governing terminal outcome.",
+      entryInstructions,
+      "Question presented to the user:",
+      question,
+      "User's answer:",
+      answer,
+      "Original task verbatim:",
+      input.task,
+    ].join("\n"))
+  }
+}
+
+export async function finishPendingPlan(
+  input: PdcaDrive, turn: string, beforeSend?: () => Promise<void>, plannerScope?: string, continuationInstruction?: string,
+) {
   const { ctx, pdcaPath, plan, task, runID, sessionID } = input
   const invoke = pdcaTurns(input, { collection: plannerScope !== undefined, plannerScope })
   const planReference = `plan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`
@@ -58,6 +98,7 @@ export async function finishPendingPlan(input: PdcaDrive, turn: string, beforeSe
       "mode: autonomous",
       planReference,
       factRequestInstruction,
+      ...(continuationInstruction ? [continuationInstruction] : []),
     ]
     if (savedSupplied || (supplied && !savedGather)) {
       pending = await invoke("pdca-planner", suppliedTurn, [
