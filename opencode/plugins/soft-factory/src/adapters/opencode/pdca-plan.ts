@@ -7,6 +7,10 @@ const FactRequest = z.object({ state: z.literal("needs-facts"), question: z.stri
 const EntryScopeQuestion = z.object({
   state: z.literal("scope-conflict"), question: z.string().trim().min(1).max(2000),
 }).strict()
+const EntryWorkspaceRequest = z.object({
+  state: z.literal("needs-worktree"),
+  base: z.string().regex(/^(?:HEAD|[a-f0-9]{40}|[a-f0-9]{64})$/u),
+}).strict()
 
 export const entryScopeInstruction = [
   "When the task continues a campaign and its recorded Allowed surface conflicts with the requested step or immutable charter, check whether the caller has already resolved the discrepancy. Distinguish a historical step limit from a campaign-wide constraint.",
@@ -26,25 +30,50 @@ export class PdcaFactsUnresolved extends Error {
   }
 }
 
-export async function finishEntryPlan(input: PdcaDrive, entryInstructions: string) {
+export async function finishEntryPlan(
+  input: PdcaDrive, entryInstructions: string, assignWorktree: (base: string) => Promise<string | undefined>,
+) {
   const invoke = pdcaTurns(input)
   let plan = input.plan
   let turn = "entry-plan"
+  let scopeClarified = false
+  let workspaceAssigned = false
   for (;;) {
     plan = await finishPendingPlan({ ...input, plan }, turn, undefined, undefined, entryScopeInstruction)
+    const request = EntryWorkspaceRequest.safeParse(pdcaPayload(plan.text)).data
+    if (request) {
+      if (workspaceAssigned) throw new Error("the entry PLAN already has an assigned worktree")
+      const directory = await assignWorktree(request.base)
+      if (!directory) return
+      workspaceAssigned = true
+      turn = `entry-plan:workspace:${plan.id}`
+      plan = await invoke("pdca-planner", turn, [
+        `Continue entry PLAN in its assigned worktree (${pdcaSource(plan)}); mode: autonomous.`,
+        `plan_reference_path: ${join(dirname(input.pdcaPath), "references", "plan.md")}`,
+        `Workspace: ${directory}`,
+        "The worktree is ready. Continue the original PLAN here. Use this checkout for repository-local facts and its HEAD for the base; do not inspect a different checkout to establish the same facts.",
+        factRequestInstruction,
+        entryScopeInstruction,
+        "Original task verbatim:",
+        input.task,
+      ].join("\n"))
+      continue
+    }
     const conflict = EntryScopeQuestion.safeParse(pdcaPayload(plan.text)).data
-    if (!conflict) return { report: plan, scopeClarified: turn !== "entry-plan" }
+    if (!conflict) return { report: plan, scopeClarified, workspaceAssigned }
     const { question } = conflict
     await input.onDecision?.("Entry PLAN scope", plan, `Await campaign scope clarification before DO. ${question}`)
     const answer = await input.onScopeQuestion?.(plan.id, question)
     if (!answer) return
 
+    scopeClarified = true
     turn = `entry-plan:scope:${plan.id}`
     plan = await invoke("pdca-planner", turn, [
       `Continue the same entry PLAN (${pdcaSource(plan)}); mode: autonomous.`,
       `plan_reference_path: ${join(dirname(input.pdcaPath), "references", "plan.md")}`,
       "Compare the answer against the immutable charter and the recorded scope. Preserve the accepted baseline, original goal, criteria, workspace and commit policy. Do not widen the charter or treat the answer as a separate task. If the conflict remains and needs a decision, ask a specific follow-up. If the answer confirms an actual constraint that makes the task infeasible, return the governing terminal outcome.",
       entryInstructions,
+      ...(workspaceAssigned ? [`The isolated worktree is already assigned: ${input.ctx.location.directory}. Do not request another worktree.`] : []),
       "Question presented to the user:",
       question,
       "User's answer:",
@@ -116,6 +145,7 @@ export async function finishPendingPlan(
     const facts = await invoke("pdca-scout", scoutTurn, [
       `Read-only fact gather requested by pdca-planner ${pdcaSource(pending)}.`,
       `Workspace: ${ctx.location.directory}`,
+      "If the task requires a separate worktree, use this workspace as the working directory for repository-local facts; use another checkout only when the original task explicitly requires consulting it.",
       "Gather within existing permissions. Return facts and exact evidence pointers, with limits. Quote the primary source verbatim where requested. Do not decide the PLAN, edit files or design tests.",
       "Planner's question:",
       question,

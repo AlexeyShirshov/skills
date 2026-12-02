@@ -20,13 +20,13 @@ const RESUME = /^--resume (run_[a-z0-9_]+)(?:[ \t\r\n]+(\S[\s\S]*))?$/u
 const REPORT = /^--report (msg_[a-zA-Z0-9_]+)$/u
 const EVIDENCE = /^(--facts|--check-evidence|--authorize-verification) (msg_[a-zA-Z0-9]+)[ \t\r\n]+(\S[\s\S]*)$/u
 const worktreeInstruction =
-  'If the original task explicitly requires isolation in a separate worktree, add "worktree":{"base":"<exact Git commit SHA>"} to the final SOFT-FACTORY object. The worktree will contain the entire run, including preparation, status and evidence. Preserve the existing form fields (for collection use {"form":"collection","worktree":...}). If the base is unknown, request facts. Otherwise omit worktree.'
+  'If the original task explicitly requests a separate worktree, request it before repository-local PLAN research: SOFT-FACTORY {"state":"needs-worktree","base":"HEAD"}. Use the caller\'s exact commit SHA instead of HEAD when specified. HEAD means the initiating checkout\'s HEAD. Once the factory confirms the assignment, continue PLAN there and omit worktree from the final report. If an explicitly requested non-HEAD base needs resolution, request only the facts needed to resolve that base before requesting the worktree.'
 const entryInstructions = [
   `${itemDecisionInstructions}\nFor a collection, state the form as its own Form: collection line, with no transport footer.`,
   worktreeInstruction,
   entryScopeInstruction,
 ].join("\n")
-const Workspace = z.object({ origin: z.string(), directory: z.string() })
+const Workspace = z.object({ origin: z.string(), directory: z.string(), base: z.string().optional() })
 
 function reportAnswer(text: string): string {
   return text.trimEnd().replace(/(?:^|\r?\n)SOFT-FACTORY \{[^\n]+\}$/u, "").trimEnd()
@@ -245,32 +245,25 @@ export async function registerPdcaCommand(
             }
           },
         }
-        const entry = await finishEntryPlan(initial, entryInstructions)
-        if (!entry) return
-        const resolved = entry.report
-        const planFinishedKey = `entry-plan-finished:${plan.runID}`
-        if (!resume || (entry.scopeClarified && await ctx.storage.get(planFinishedKey) !== true)) {
-          await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
-          if (entry.scopeClarified) await ctx.storage.set(planFinishedKey, true)
-        }
-        const input = { ...initial, plan: resolved }
-        const decision = plannerDecision(resolved.text, !original.slice(0, boundary).includes("For a dispatchable ordinary cycle, end with:"))
-        if (!decision) throw new Error("the PLAN did not declare an unambiguous form and overlay; no DO was dispatched")
         const workspaceKey = `workspace:${plan.runID}`
         const savedWorkspace = await ctx.storage.get(workspaceKey)
         const origin = ctx.location.directory
         let assignment = savedWorkspace === undefined ? undefined : Workspace.parse(savedWorkspace)
-        if (!assignment) {
-          const worktree = decision.worktree && await ctx.worktree.create({
-            projectID: ctx.location.project.id,
-            from: origin,
-            branch: decision.worktree.base,
-            name: `sf-${plan.runID}`,
-          })
-          assignment = { origin, directory: worktree ? worktree.directory : origin }
-          await ctx.storage.set(workspaceKey, assignment)
-        }
-        if (assignment.directory !== origin) {
+        async function enterWorkspace(base?: string) {
+          if (assignment && base && assignment.base && base !== assignment.base) {
+            throw new Error("the requested base differs from the assigned worktree base")
+          }
+          if (!assignment) {
+            const worktree = base && await ctx.worktree.create({
+              projectID: ctx.location.project.id,
+              from: origin,
+              branch: base,
+              name: `sf-${plan.runID}`,
+            })
+            assignment = { origin, directory: worktree ? worktree.directory : origin, base }
+            await ctx.storage.set(workspaceKey, assignment)
+          }
+          if (assignment.directory === origin) return assignment.directory
           if (assignment.origin !== origin) throw new Error(`resume this run in its assigned workspace: ${assignment.directory}`)
           // Steer applies the location switch even when the initiating chat is idle.
           await ctx.session.move({ sessionID, directory: assignment.directory as typeof origin, delivery: "steer" })
@@ -278,8 +271,19 @@ export async function registerPdcaCommand(
           const moved = await ctx.session.get({ sessionID })
           if (moved.location.directory !== assignment.directory) throw new Error(`the chat did not move to the assigned worktree ${assignment.directory}`)
           await ctx.session.command({ sessionID, name: "soft-factory", text: `--resume ${plan.runID}`, delivery: "queue" })
-          return
         }
+        const entry = await finishEntryPlan(initial, entryInstructions, enterWorkspace)
+        if (!entry) return
+        const resolved = entry.report
+        const planFinishedKey = `entry-plan-finished:${plan.runID}`
+        if ((!resume || entry.scopeClarified || entry.workspaceAssigned) && await ctx.storage.get(planFinishedKey) !== true) {
+          await onPlanFinished({ runID: plan.runID, sessionID, workerID: plan.workerID, reportID: resolved.id })
+          await ctx.storage.set(planFinishedKey, true)
+        }
+        const input = { ...initial, plan: resolved }
+        const decision = plannerDecision(resolved.text, !original.slice(0, boundary).includes("For a dispatchable ordinary cycle, end with:"))
+        if (!decision) throw new Error("the PLAN did not declare an unambiguous form and overlay; no DO was dispatched")
+        if (!await enterWorkspace(entry.workspaceAssigned ? undefined : decision.worktree?.base)) return
         await input.onDecision("Entry PLAN", resolved, decision.form === "cycle" && decision.state === "terminal"
           ? `Proceed to ACT without DO: ${terminalLabels[decision.cause]}.`
           : `Prepare the ${decision.form === "incremental" ? "campaign" : decision.form} in the assigned workspace.`)

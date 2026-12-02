@@ -640,6 +640,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let secondFrozen = ""
+    let assignedWorkspace = ""
     const stepRecords = new Map<number, string>()
     let finalized = false
     const save = async (file: string, text: string) => {
@@ -681,7 +682,25 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(brief).toContain(`User's answer:\n${entryAnswer}`)
           expect(brief).toContain("Original task verbatim:\nVerify the campaign goal in a separate worktree, including all artifacts.")
           expect(parsed.messages?.some((message) => message.role === "user" && message.content?.includes("PDCA fresh entry;"))).toBe(true)
-          return reply("entry-scope-answer", plan)
+          return reply("entry-scope-answer", { state: "needs-worktree", base: "HEAD" })
+        }
+        if (brief.startsWith("Continue entry PLAN in its assigned worktree")) {
+          assignedWorkspace = field("Workspace")
+          expect(assignedWorkspace).not.toBe(origin)
+          expect(assignedWorkspace).not.toBe(fixture.project)
+          expect(git("-C", assignedWorkspace, "rev-parse", "HEAD")).toBe(git("-C", origin, "rev-parse", "HEAD"))
+          await expect(fs.stat(path.join(assignedWorkspace, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
+          return reply("entry-worktree", { state: "needs-facts", question: "Which baseline is checked out here?" })
+        }
+        if (brief.includes("Read-only fact gather requested by pdca-planner")) {
+          expect(field("Workspace")).toBe(assignedWorkspace)
+          expect(brief).toContain("use this workspace as the working directory")
+          expect(brief).toContain("Which baseline is checked out here?")
+          return reply("entry-scout", "The assigned worktree is on the requested baseline.")
+        }
+        if (brief.startsWith("Continue the same pending PLAN")) {
+          expect(brief).toContain("The assigned worktree is on the requested baseline.")
+          return reply("entry-with-facts", plan)
         }
         if (brief.includes("Preparation only. Pin and adopt")) {
           project = /workspace: ([^\r\n]+)/u.exec(brief)![1]!
@@ -906,14 +925,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     for (const skill of skills) {
       await save(`.opencode/skills/${skill}/SKILL.md`, `---\nname: ${skill}\ndescription: Fixture\n---\nTest the transport.\n`)
     }
+    const origin = isolated ? `${fixture.project}-previous-worktree` : project
     if (isolated) {
       git("init", "-q")
       git("add", ".")
       git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture base")
+      git("worktree", "add", "--detach", origin)
+      git("-C", origin, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "Previous run base")
     }
     plan = `Campaign entry and measurement contract.\nSOFT-FACTORY ${JSON.stringify({
       form: "incremental", first: { overlay: "none", kind: "current-state" },
-      ...(isolated ? { worktree: { base: git("rev-parse", "HEAD") } } : {}),
     })}`
     const server = await serve(project, fixture.home)
     try {
@@ -928,7 +949,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         return data?.data ?? data
       }
       await waitForSoftFactory(server.baseURL, server.authorization, project)
-      const chat = await api("", { title: "Campaign origin", location: { directory: project } })
+      const chat = await api("", { title: "Campaign origin", location: { directory: origin } })
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
       let reportCommand: string | undefined
       const outcome = async (count: number, expectedBlocker = false) => {
@@ -1023,12 +1044,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(checkerPrompts(wholeChecks).reverse()).toEqual(["check-goal", "check-goal-recheck"])
       if (isolated) {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
-        expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")))
-          .toEqual([`worktree ${fixture.project}`, `worktree ${project}`])
+        await expect(fs.stat(path.join(origin, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
+        expect(project).toBe(assignedWorkspace)
+        const scout = await api(`/${pdcaWorkerID(runID, "pdca-scout")}`)
+        expect(scout.location.directory).toBe(assignedWorkspace)
+        expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).sort())
+          .toEqual([`worktree ${fixture.project}`, `worktree ${origin}`, `worktree ${project}`].sort())
       }
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", ...(isolated ? ["entry-scope-answer"] : []), "prepare", ...(isolated
+        "entry", ...(isolated ? ["entry-scope-answer", "entry-worktree", "entry-scout", "entry-with-facts"] : []), "prepare", ...(isolated
           ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"] : ["auth-rejected"]),
         "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
