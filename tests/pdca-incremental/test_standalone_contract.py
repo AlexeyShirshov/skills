@@ -80,6 +80,19 @@ class ExecutorHandoverTest(unittest.TestCase):
         self.assertIn("Keep builds, tests and state-changing commands with the executor", discovery)
 
 
+class CheckerLifecycleTest(unittest.TestCase):
+    def test_checker_is_fresh_per_step_and_reused_through_act(self) -> None:
+        execution = norm(read(SKILL).split("### 3. Step execution\n", 1)[1].split("\n### ", 1)[0])
+        self.assertIn("At the first CHECK or retrospective for a step, start a **fresh `pdca-check` child**", execution)
+        self.assertIn("Reuse that checker for the step's rechecks and ACT retrospective", execution)
+        self.assertIn("target only this step's checker", execution)
+
+    def test_separate_whole_goal_check_gets_a_fresh_checker(self) -> None:
+        boundary = norm(read(SKILL).split("### Step boundary\n", 1)[1].split("\n### ", 1)[0])
+        self.assertIn("For a separate whole-goal CHECK, start a **fresh `pdca-check` child**", boundary)
+        self.assertIn("its checker and verdict serve both scopes", boundary)
+
+
 class InheritanceLoadTest(unittest.TestCase):
     def test_no_local_common_contract_copy(self) -> None:
         self.assertFalse((SKILL_DIR / "references/common-contract.md").exists())

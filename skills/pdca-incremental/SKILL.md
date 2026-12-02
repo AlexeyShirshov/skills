@@ -488,6 +488,13 @@ never re-decided per step, and no overlay opens a second PLAN or status. Every s
 first verdict and loop-back — carries the complete inline base CHECK contract; the campaign never
 shortens or replaces it.
 
+At the first CHECK or retrospective for a step, start a **fresh `pdca-check` child** of the
+driver. Reuse that checker for the step's rechecks and ACT retrospective, including after a
+plan revision. Record its session handle with the step's CHECK handoff or checkpoint so recovery
+can reconcile pending work. For the first dispatch use the ready packet via the ordinary
+new-child route; an adapter that sends to an existing checker may target only this step's
+checker. Reconcile an unknown delivery by its original handle before any retry.
+
 Use one `pdca-executor` session for the step through ACT, including its loop-backs and recovery.
 If context grows within the step, compact that session at a safe point after persisting the current
 state and evidence; keep its ownership, dispatch handles and counters. Compaction does not close
@@ -533,6 +540,11 @@ condition in the same boundary call**; a whole-goal PASS permits the designated 
 result loops back. On PASS the driver routes the pre-approved STOP to **ACT** for `pdca-executor` to
 finalize — no new planner call, no independent verdict. A separate final CHECK is not a step and adds
 no planner call; `unreachable` still requires the proven remainder.
+
+For a separate whole-goal CHECK, start a **fresh `pdca-check` child** instead of resuming the
+step's checker. Its ready packet includes the original criteria, the accepted basis and exact
+evidence refs. Recover an interrupted dispatch in that whole-goal session. When the step's
+CHECK already covers the whole goal, its checker and verdict serve both scopes.
 
 One campaign-side count stays explicit: a campaign whose current-state step already meets the goal
 costs **two calls** — initial PLAN → CHECK → boundary → STOP — the measurement's CHECK serving as the
