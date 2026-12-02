@@ -77,6 +77,21 @@ it("distinguishes an assignment lost to compaction from a turn that already ran 
   expect(report(prompt, compaction, tool, reply, idle)?.compactedWithoutTools).toBeUndefined()
 })
 
+it("recognizes a saved 401 as retryable only before any tool ran", () => {
+  const prompt: SessionMessage = { id: "record-plan", type: "user" }
+  const rejected: SessionMessage = {
+    id: "idle", type: "idle", outcome: "failed", error: { type: "provider.auth", status: 401 },
+  }
+  const tool: SessionMessage = {
+    id: "tool", type: "assistant", agent: "pdca-executor", content: [{ type: "tool", name: "shell" }],
+  }
+  const next: SessionMessage = { id: "after-auth", type: "user" }
+  const result = (...tail: SessionMessage[]) => pdcaTurn([prompt, ...tail], prompt.id, "pdca-executor")
+  expect(result(rejected, next)).toMatchObject({ authFailedBeforeTools: true })
+  expect(result(tool, rejected, next).authFailedBeforeTools).toBeFalsy()
+  expect(result({ ...rejected, error: { type: "provider.auth", status: 403 } }).authFailedBeforeTools).toBeFalsy()
+})
+
 it("recovers the same CHECK re-gather after compaction with one stable follow-up", async () => {
   const root = await mkdtemp(join(tmpdir(), "soft-factory-regather-"))
   try {

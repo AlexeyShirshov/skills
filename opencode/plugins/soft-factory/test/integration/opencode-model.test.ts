@@ -628,6 +628,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const briefs = new Map<string, string>()
     const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
     const preservationBlocked = "The existing write record is unavailable."
+    const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
+    let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let finalized = false
     const save = async (file: string, text: string) => {
@@ -667,6 +669,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("prepare", { preparation: await save(charter, "Immutable charter") })
         }
         if (brief.includes("step_kind: current-state")) {
+          if (!isolated) {
+            if (rejectedBrief === undefined) {
+              rejectedBrief = brief
+              turns.push("auth-rejected")
+              response.writeHead(401, { "content-type": "application/json" })
+                .end(JSON.stringify({ error: { code: "token_expired", message: "Provided authentication token is expired." } }))
+              return
+            }
+            expect(brief).toBe(rejectedBrief)
+          }
           if (isolated) {
             if (brief.startsWith("Current assignment: record PLAN")) {
               return reply("wrong-step-receipt", { state: "completed" })
@@ -837,9 +849,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             return notices.at(-1)!
           }
           const blockers = messages.filter((text) => text.includes("Blocked:"))
-          if (blockers.length > Number(isolated)) throw new Error(`${blockers.join("\n")}\n${turns.join(", ")}\n${server.logs()}`)
+          if (blockers.length > 1) throw new Error(`${blockers.join("\n")}\n${turns.join(", ")}\n${server.logs()}`)
           if (blockers.length) {
-            expect(blockers[0]).toContain(preservationBlocked)
+            expect(blockers[0]).toContain(isolated ? preservationBlocked : authBlocked)
             if (expectedBlocker) return blockers[0]!
           }
           await wait(150)
@@ -847,10 +859,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         throw new Error(`Missing campaign outcome: ${turns.join(", ")}\n${server.logs()}`)
       }
       await command(isolated ? "Verify the campaign goal in a separate worktree, including all artifacts." : "Verify the campaign goal")
-      if (isolated) {
-        const blocked = await outcome(1, true)
-        await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]} Verify the newly available write record.`)
-      }
+      const blocked = await outcome(1, true)
+      if (!isolated) expect(turns).toEqual(["entry", "prepare", "auth-rejected"])
+      await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]}${isolated ? " Verify the newly available write record." : ""}`)
       const done = await outcome(1)
       if (isolated) {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
@@ -859,7 +870,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       }
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
-        "entry", "prepare", ...(isolated ? ["wrong-step-receipt", "wrong-reconciliation-receipt"] : []),
+        "entry", "prepare", ...(isolated ? ["wrong-step-receipt", "wrong-reconciliation-receipt"] : ["auth-rejected"]),
         "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered"] : []),

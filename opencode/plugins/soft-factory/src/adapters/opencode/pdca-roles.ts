@@ -118,7 +118,11 @@ export async function roleMessages(ctx: OpenCodePluginContext, workerID: NativeS
   return messages
 }
 
-export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole) {
+export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, agent: PdcaRole): {
+  report?: Omit<PdcaReport, "sessionID">
+  pending?: boolean
+  authFailedBeforeTools?: boolean
+} {
   const start = messages.findIndex((message) => message.type === "user" && message.id === promptID)
   if (start < 0) return {}
   const background = new Map<string, boolean>()
@@ -128,8 +132,10 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
   let compacted = false
   let usedTools = false
   let report: Omit<PdcaReport, "sessionID"> | undefined
+  let authFailedBeforeTools = false
   for (const message of messages.slice(start + 1)) {
-    if (message.type === "user") return { report }
+    if (message.type === "user") return { report, authFailedBeforeTools }
+    if (message.type === "shell") usedTools = true
     if (message.type === "compaction") {
       compacted = true
     } else if (message.type === "synthetic") {
@@ -159,6 +165,8 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
     } else if (continuation && message.type === "idle") {
       idleOutcome = message.outcome
       continuation = false
+      authFailedBeforeTools = message.outcome === "failed" && message.error?.type === "provider.auth" &&
+        message.error.status === 401 && !usedTools
       const texts = assistant?.content?.filter((part) => part.type === "text")
       if (message.outcome === "succeeded" && ![...background.values()].some(Boolean) &&
           assistant?.agent === agent && texts?.length === 1 && texts[0]?.text?.trim()) {
@@ -172,6 +180,7 @@ export function pdcaTurn(messages: readonly SessionMessage[], promptID: string, 
   }
   return {
     report,
+    ...(authFailedBeforeTools ? { authFailedBeforeTools } : {}),
     pending: background.size > 0 &&
       (continuation || (idleOutcome === "succeeded" && [...background.values()].some(Boolean))),
   }
@@ -187,7 +196,7 @@ async function waitForPdcaReport(
   await ctx.session.wait({ sessionID }, { signal })
   const read = async () => pdcaTurn(await roleMessages(ctx, sessionID), promptID, agent)
   const state = await read()
-  if (!state.pending) return state.report
+  if (!state.pending) return state
 
   const subscription = new AbortController()
   const events = ctx.event.subscribe({
@@ -206,7 +215,7 @@ async function waitForPdcaReport(
       if (next.value.data.sessionID === sessionID) latest = await read()
       if (latest.pending) event = events.next()
     }
-    return latest.report
+    return latest
   } finally {
     subscription.abort()
     await events.return?.()
@@ -266,7 +275,7 @@ export function pdcaTurns({ ctx, sessionID, runID, signal, projectOverlay }: Pdc
     const parent = await requireConversation(ctx, sessionID)
     const id = pdcaWorkerID(runID, agent)
     await pdcaChild(ctx, parent, agent, id, { source: "soft-factory", runID })
-    const promptID = pdcaTurnID(runID, turn)
+    let promptID = pdcaTurnID(runID, turn)
     let messages = await roleMessages(ctx, id)
     let busy = roleBusy(await ctx.session.get({ sessionID: id }), messages)
     const findPrompt = () => messages.find((message) => message.type === "user" && message.id === promptID)
@@ -279,18 +288,34 @@ export function pdcaTurns({ ctx, sessionID, runID, signal, projectOverlay }: Pdc
       busy = roleBusy(await ctx.session.get({ sessionID: id }), messages)
       prior = findPrompt()
     }
-    if (prior) {
+    const authError = () => new Error(`${agent}: model provider rejected authentication (HTTP 401) before any tool ran for ${turn}. Reconnect the provider, then resume this Soft Factory run.`)
+    while (prior) {
       const existing = pdcaTurn(messages, promptID, agent)
       if (existing.report) return { ...existing.report, sessionID: id, brief: prior.text ?? "" }
+      if (existing.authFailedBeforeTools) {
+        const nextID = pdcaTurnID(runID, `${turn}:after-auth:${promptID}`)
+        const savedRetry = messages.find((message) => message.type === "user" && message.id === nextID)
+        if (!savedRetry && (busy || messages.filter((message) => message.type === "user").at(-1) !== prior || !prior.text)) {
+          throw authError()
+        }
+        brief = prior.text ?? brief
+        promptID = nextID
+        prior = savedRetry
+        continue
+      }
       if (!busy && !existing.pending) throw new Error(`cannot reconcile ${turn} in ${id}/${promptID}`)
-    } else {
+      break
+    }
+    if (!prior) {
       if (messages.length && busy) throw new Error(`${agent} is still working in ${id}`)
       await beforeSend?.()
       signal.throwIfAborted()
       await sendPdcaBrief(ctx, id, promptID, brief)
     }
-    const report = await waitForPdcaReport(ctx, id, promptID, agent, signal)
+    const completed = await waitForPdcaReport(ctx, id, promptID, agent, signal)
     signal.throwIfAborted()
+    if (completed.authFailedBeforeTools) throw authError()
+    const { report } = completed
     if (!report) throw new Error(`${agent} supplied no completed report for ${id}/${promptID}`)
     return { ...report, sessionID: id, brief: prior?.text ?? brief }
   }
