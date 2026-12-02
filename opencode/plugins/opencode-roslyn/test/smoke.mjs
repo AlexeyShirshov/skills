@@ -89,7 +89,8 @@ async function main() {
     const { tool } = await register(dir, { bin })
     check("registers exactly one tool, named roslyn", tool?.name === TOOL)
     check("input requires `action`", tool?.input?.required?.join(",") === "action")
-    check("input advertises all eight actions", tool?.input?.properties?.action?.enum?.join(",") === ACTIONS.join(","))
+    const actions = tool?.input?.properties?.action?.enum ?? []
+    check("input advertises all actions including workspace-symbols", actions.join(",") === ACTIONS.join(",") && actions.includes("workspace-symbols"))
     check("input is closed to extra properties", tool?.input?.additionalProperties === false)
     check("carries the roslyn permission action", tool?.options?.permission === TOOL)
     check(
@@ -134,6 +135,29 @@ async function main() {
     const { execute } = await register(dir, { bin })
     await execute({ action: "types", target: "SqlBuilder", solution: "nested/far.slnx" })
     check("resolves an explicit relative solution against the project directory", (await argv())[0] === join(dir, "nested", "far.slnx"))
+  })
+
+  await withTemp("workspace-symbols", async (dir) => {
+    const { bin, argv } = await fakeRoslynq(dir)
+    await writeFile(join(dir, "app.slnx"), "")
+    const { execute, permissions } = await register(dir, { bin })
+
+    const invalid = await execute({ action: "workspace-symbols", target: " \t" })
+    check("workspace-symbols requires a non-empty target", /non-empty `target`/.test(invalid.content))
+    check("invalid workspace-symbols does not spawn or ask for permission", (await argv()).length === 0 && permissions.length === 0)
+
+    const result = await execute({ action: "workspace-symbols", target: " buILD " })
+    check("workspace-symbols passes a trimmed pattern", (await argv()).slice(1).join(" ") === "workspace-symbols buILD")
+    check("workspace-symbols returns CLI output and uses the solution permission", result.content === "fake output" &&
+      permissions[0]?.action === TOOL && permissions[0]?.resources?.[0] === join(dir, "app.slnx"))
+  })
+
+  await withTemp("old-daemon", async (dir) => {
+    const { bin } = await fakeRoslynq(dir, { body: `printf "error: unknown action 'workspace-symbols'\\n"\nexit 1\n` })
+    await writeFile(join(dir, "app.slnx"), "")
+    const { execute } = await register(dir, { bin })
+    const result = await execute({ action: "workspace-symbols", target: "build" })
+    check("an older daemon returns upgrade and restart guidance", /build that supports it.*roslynq <solution> stop/.test(result.content))
   })
 
   await withTemp("rename", async (dir) => {

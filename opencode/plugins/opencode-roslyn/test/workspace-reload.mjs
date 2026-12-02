@@ -1,4 +1,4 @@
-// Exercise the real daemon; pass a roslynq executable to test an installed version.
+// Exercise workspace reload and symbol search in the real daemon.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -24,8 +24,14 @@ try {
     <ItemGroup><Compile Remove="excluded/**/*.cs" /></ItemGroup>
   </Project>`)
   mkdirSync(join(dir, "excluded"))
-  write("Included.cs", "public class Included {}")
-  write("excluded/Hidden.cs", "public class Hidden {}")
+  write("Included.cs", `namespace Fixture;
+public class IncludedBuilder {
+    public void Build() {}
+    public void Build(int count) {}
+    public int BuildCount { get; set; }
+    public string Text => "Builder";
+}`)
+  write("excluded/Hidden.cs", "public class HiddenBuilder {}")
   write("NuGet.Config", "<configuration><packageSources><clear /></packageSources></configuration>")
   execFileSync("dotnet", ["restore", "Fixture.csproj"], options)
 
@@ -40,11 +46,32 @@ try {
   assert.equal(types(), first)
   assert.equal(reloads(), 0, "an unchanged excluded source must not reload the workspace")
 
-  write("Added.cs", "public class Added {}")
+  const matches = query("workspace-symbols", " buILD ")
+  assert.match(matches, /Fixture\.IncludedBuilder  \[class\]  Included\.cs:2:14/)
+  assert.match(matches, /IncludedBuilder\.Build\(\)  \[method\]  Included\.cs:3:17/)
+  assert.match(matches, /IncludedBuilder\.Build\(int\)  \[method\]  Included\.cs:4:17/)
+  assert.match(matches, /IncludedBuilder\.BuildCount  \[property\]  Included\.cs:5:16/)
+  assert.equal(matches.trim().split("\n").length, 4, "only source declarations should match")
+  assert.match(query("symbols", "Fixture.IncludedBuilder.BuildCount"), /kind: +property/)
+  assert.match(query("workspace-symbols", "NoSuchDeclaration"), /no workspace symbols matching/)
+  assert.throws(() => query("workspace-symbols", " "), error =>
+    error.status === 1 && error.stdout.includes("non-empty pattern"))
+
+  write("Included.cs", "namespace Fixture; public class IncludedBuilder { public void Rebuild() {} }")
+  const updated = query("workspace-symbols", "build")
+  assert.match(updated, /IncludedBuilder\.Rebuild\(\)  \[method\]/)
+  assert.doesNotMatch(updated, /IncludedBuilder\.Build\(/)
+  assert.equal(reloads(), 0, "editing a source file should update symbols without reloading the workspace")
+
+  const fields = Array.from({ length: 201 }, (_, index) => `    public int ManyMatches${index};`)
+  write("Added.cs", `public class Added {\n${fields.join("\n")}\n}`)
   assert.match(types(), /\bAdded\b/, "new compile inputs must be visible on the next query")
   assert.doesNotMatch(types(), /\bHidden\b/)
+  const capped = query("workspace-symbols", "ManyMatches").trim().split("\n")
+  assert.equal(capped.length, 201, "return at most 200 declarations plus the truncation notice")
+  assert.equal(capped.at(-1), "... (truncated at 200)")
   assert.equal(reloads(), 1, "the added input should cause exactly one reload")
-  console.log("ok: excluded source stays excluded; a new compile input is picked up once")
+  console.log("ok: workspace symbol search, source edits, excluded source, and workspace reload")
 } finally {
   try {
     if (started) query("stop")

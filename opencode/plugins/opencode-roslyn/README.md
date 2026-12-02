@@ -79,6 +79,7 @@ return refs
 | `structure`       | —                                                    | Projects, namespaces and types of the solution            |
 | `types`           | type-name substring                                  | Matching type names                                       |
 | `symbols`         | full name, e.g. `NextORM.Core.SqlBuilder.MakeSelect` | Definition location(s)                                    |
+| `workspace-symbols` | type or member name substring (required)           | Source declarations with kind and location                |
 | `members`         | type full name                                       | Members of the type                                       |
 | `refs`            | member/type full name                                | Every reference                                           |
 | `callers`         | member full name                                     | Incoming call sites                                       |
@@ -87,6 +88,22 @@ return refs
 
 Inputs: `action` (required), `target`, `newName` (required for `rename`), `apply` (rename only),
 `solution` (path, absolute or relative to the project directory).
+
+Use `workspace-symbols` to find declarations when you know only part of a type or member name.
+For example, to find C# methods and properties whose names contain `select`, call:
+
+```ts
+return await tools.roslyn({ action: "workspace-symbols", target: "select" })
+```
+
+The search ignores case, matches simple names, and returns up to 200 declarations with
+solution-relative file paths and one-based line and column numbers. To run the same search from a
+terminal, use `roslynq App.slnx workspace-symbols select`, replacing `App.slnx` with your solution
+path. Both calls use the same daemon for that solution.
+
+This action requires a `roslynq` build that supports `workspace-symbols`; version `1.0.1` doesn't
+include it. If an older daemon is still running after you switch builds, run `roslynq App.slnx stop`
+before searching again.
 
 ## Options
 
@@ -185,7 +202,7 @@ binary resolution precedence.
 [`opencode-sharp`](https://github.com/adamhathcock/opencode-sharp) is the closest neighbour: it starts
 the `roslyn-language-server` sidecar and exposes diagnostics, code actions, organize-imports and
 workspace symbols. This plugin runs no language server and pulls no diagnostics — it covers the
-navigation and rename surface (`structure`/`types`/`symbols`/`members`/`refs`/`callers`/
+navigation and rename surface (`structure`/`types`/`symbols`/`workspace-symbols`/`members`/`refs`/`callers`/
 `implementations`/`rename`) through `roslynq`. The two can be installed side by side.
 
 ## Releasing
@@ -245,4 +262,3 @@ Not done yet:
 - The `~/.config/opencode/tools/roslyn-cli/` copy and the one in
   [`AlexeyShirshov/opencode-config`](https://github.com/AlexeyShirshov/opencode-config) are now legacy;
   the global tool is installed from the NuGet package, not from them.
-

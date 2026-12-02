@@ -379,6 +379,7 @@ static void PrintUsage()
           structure                     projects and top namespaces
           types <pattern>               find types by simple-name substring
           symbols <name>                definition of a type or member
+          workspace-symbols <pattern>   find type and member declarations by simple-name substring
           members <type>                members of a type
           refs <name>                   all references to a symbol
           callers <name>                call sites of a method/property
@@ -632,6 +633,7 @@ sealed class QueryEngine : IDisposable
             case "structure": await Structure(w); break;
             case "types": await Types(w, request.Target ?? ""); break;
             case "symbols": await Symbols(w, request.Target ?? ""); break;
+            case "workspace-symbols": await WorkspaceSymbols(w, request.Target); break;
             case "members": await Members(w, request.Target ?? ""); break;
             case "refs": await Refs(w, request.Target ?? ""); break;
             case "callers": await Callers(w, request.Target ?? ""); break;
@@ -779,6 +781,42 @@ sealed class QueryEngine : IDisposable
             }
         }
         if (found == 0) w.WriteLine($"(no types matching '{pattern}')");
+    }
+
+    async Task WorkspaceSymbols(TextWriter w, string? target)
+    {
+        var pattern = target?.Trim();
+        if (string.IsNullOrEmpty(pattern))
+            throw new ArgumentException("workspace-symbols requires a non-empty pattern");
+
+        const int limit = 200;
+        var matches = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var project in _solution.Projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var compilation = await project.GetCompilationAsync();
+            if (compilation is null) continue;
+
+            foreach (var symbol in compilation.GetSymbolsWithName(
+                         name => name.Contains(pattern, StringComparison.OrdinalIgnoreCase),
+                         SymbolFilter.TypeAndMember))
+            {
+                if (symbol.IsImplicitlyDeclared || symbol is IMethodSymbol { AssociatedSymbol: not null })
+                    continue;
+
+                foreach (var location in symbol.Locations.Where(location => location.IsInSource))
+                {
+                    var match = $"{symbol.ToDisplayString()}  [{Kind(symbol)}]  {Loc(location)}";
+                    if (!matches.Add(match)) continue;
+                    if (matches.Count > limit)
+                    {
+                        w.WriteLine($"... (truncated at {limit})");
+                        return;
+                    }
+                    w.WriteLine(match);
+                }
+            }
+        }
+        if (matches.Count == 0) w.WriteLine($"(no workspace symbols matching '{pattern}')");
     }
 
     async Task Symbols(TextWriter w, string name)
