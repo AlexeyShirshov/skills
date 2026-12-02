@@ -1,4 +1,7 @@
+import { execFile } from "node:child_process"
+import { realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { promisify } from "node:util"
 import { z } from "zod"
 import type { PdcaPlanFinishedEvent } from "../../pdca-rpc.js"
 import { newMessageID, newRunID } from "../../util/ids.js"
@@ -26,7 +29,25 @@ const entryInstructions = [
   worktreeInstruction,
   entryScopeInstruction,
 ].join("\n")
-const Workspace = z.object({ origin: z.string(), directory: z.string(), base: z.string().optional() })
+const Workspace = z.object({
+  origin: z.string(), directory: z.string(), base: z.string().optional(), branch: z.string().optional(),
+})
+const execFileAsync = promisify(execFile)
+
+async function requireWorktreeBranch(directory: string, origin: string, branch: string) {
+  const git = async (...args: string[]) =>
+    (await execFileAsync("git", args, { cwd: directory, timeout: 30_000 })).stdout.trim()
+  const current = await git("branch", "--show-current")
+  if (current === branch) return
+  const [root, checkout, source] = await Promise.all([
+    realpath(await git("rev-parse", "--show-toplevel")), realpath(directory), realpath(origin),
+  ])
+  // A run that already moved must never silently switch or recreate its branch.
+  if (root !== checkout || checkout === source) {
+    throw new Error(`the assigned worktree ${directory} is not on branch ${branch}`)
+  }
+  await git("switch", "--no-guess", "-c", branch)
+}
 
 function reportAnswer(text: string): string {
   return text.trimEnd().replace(/(?:^|\r?\n)SOFT-FACTORY \{[^\n]+\}$/u, "").trimEnd()
@@ -260,11 +281,17 @@ export async function registerPdcaCommand(
               branch: base,
               name: `sf-${plan.runID}`,
             })
-            assignment = { origin, directory: worktree ? worktree.directory : origin, base }
+            assignment = {
+              origin, directory: worktree ? worktree.directory : origin, base,
+              branch: worktree ? `soft-factory/${plan.runID}` : undefined,
+            }
             await ctx.storage.set(workspaceKey, assignment)
           }
+          if (assignment.directory !== origin && assignment.origin !== origin) {
+            throw new Error(`resume this run in its assigned workspace: ${assignment.directory}`)
+          }
+          if (assignment.branch) await requireWorktreeBranch(assignment.directory, origin, assignment.branch)
           if (assignment.directory === origin) return assignment.directory
-          if (assignment.origin !== origin) throw new Error(`resume this run in its assigned workspace: ${assignment.directory}`)
           // Steer applies the location switch even when the initiating chat is idle.
           await ctx.session.move({ sessionID, directory: assignment.directory as typeof origin, delivery: "steer" })
           await ctx.session.wait({ sessionID }, { signal: shutdown.signal })

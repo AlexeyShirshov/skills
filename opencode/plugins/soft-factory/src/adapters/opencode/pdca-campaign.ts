@@ -2,6 +2,7 @@ import { realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
+import { errorMessage } from "../../util/redact.js"
 import { readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
 import { campaignEnvironmentBrief, mergeCampaignEnvironment } from "./pdca-campaign-environment.js"
 import { controlPdcaCycle, countersSchema, recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
@@ -13,6 +14,10 @@ const planner = "pdca-planner"
 const executor = "pdca-executor"
 const checker = "pdca-check"
 const packetReceipt = z.object({ packet: Ref }).strict()
+const stepHistoryBaseline = z.object({
+  sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  capturedAt: z.iso.datetime(),
+})
 const stepPlanReceipt = z.union([
   z.object({ plan: Ref, state: countersSchema }).strict(),
   z.object({ state: z.literal("scope-conflict"), question: z.string().trim().min(1).max(2000) }).strict(),
@@ -165,8 +170,28 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       const stepBase = `.pdca/${campaign}-step-${step}`
       const stepEvidence = `${stepBase}/rv1`
       const stepKey = `campaign:step:${step}`
-      const stepInvoke: typeof invoke = (role, turn, brief, beforeSend) =>
-        invoke(role, `${stepKey}:${turn}`, brief, beforeSend, stepKey)
+      const historyKey = `campaign-step-history:${runID}:${step}`
+      async function captureStepHistory() {
+        if (step === 1 || await ctx.storage.get(historyKey) !== undefined) return
+        await ctx.storage.set(historyKey, {
+          sha256: await previousStepRecordsHash(root, status, step),
+          capturedAt: new Date().toISOString(),
+        })
+      }
+      const stepInvoke: typeof invoke = async (role, turn, brief, beforeSend) => {
+        if (role === checker && /^check(?:$|:)/u.test(turn)) {
+          const saved = await ctx.storage.get(historyKey)
+          if (saved !== undefined) {
+            const baseline = stepHistoryBaseline.parse(saved)
+            const current = await previousStepRecordsHash(root, status, step).catch((error) => errorMessage(error))
+            brief += `\n\nSoft Factory preservation evidence for ${status}, step records 1–${step - 1} only. ` +
+              `SHA-256 before step ${step} was dispatched (${baseline.capturedAt}): ${baseline.sha256}. ` +
+              `Current comparison: ${current === baseline.sha256 ? `matches (${current})` : `does not match or could not be computed (${current})`}. ` +
+              "The comparison excludes the active step, campaign headings/checkpoint and shared progress log. Judge its relevance to the frozen criteria independently."
+          }
+        }
+        return invoke(role, `${stepKey}:${turn}`, brief, beforeSend, stepKey)
+      }
       const planHash = sha256(current.text)
       const planRef = { path: `${stepEvidence}/report-${planHash}.md`, sha256: planHash }
       await requirePdcaDirectories(root, [stepBase, stepEvidence])
@@ -177,48 +202,61 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         ...(step > 1 ? [`Before your first write, verify that the shared checkpoint records step ${step - 1} with accepted ACT completed; preserve the prior records and ownership history.`] : []),
         checkScope,
         `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record as open PLAN, pending outcome. Do not start DO or run the step in this turn.`,
+        `Record this exact step PLAN reference in the shared status and in the receipt: ${JSON.stringify(planRef)}. The campaign-level copy does not replace the step artifact.`,
         kind === "current-state" ?
           "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT." :
           "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract.",
         'After recording, end with: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":1,"rv":1}} using the actual recorded counters.',
       ].join("\n")
-      let opened = await stepInvoke(executor, "record-plan", openBrief + campaignEnvironmentBrief(environment))
-      let handoff: z.infer<typeof stepPlanReceipt>
-      try {
-        handoff = receipt(opened.text, stepPlanReceipt)
-      } catch {
-        await input.onDecision?.(`Step ${step} PLAN handoff`, opened, "Reconcile the executor's response against the assigned PLAN before starting DO.")
-        const recovered = await stepInvoke(executor, "record-plan:reconcile", [
-          `Recover the PLAN handoff for campaign step ${step}. The earlier response ${pdcaSource(opened)} did not supply the required {plan,state} receipt.`,
-          "Inspect the assigned step's records before writing. If its exact authorized PLAN is already recorded, verify and reuse it with its existing initial counters. If the step has not been opened, record only the already authorized PLAN below. Do not regenerate the PLAN, revisit earlier ACT, run DO or commit.",
-          openBrief,
-        ].join("\n"))
+      async function readHandoff(report: PdcaReport) {
+        const handoff = receipt(report.text, stepPlanReceipt)
+        if (handoff.state === "scope-conflict") return handoff
+        if (handoff.plan.sha256 !== planHash || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
+          throw new Error("campaign step handoff does not match the exact PLAN and recorded initial counters")
+        }
+        await verifyPdcaArtifact(root, handoff.plan, planRef.path)
+        await requireStepStatus(root, status, step, planRef)
+        return handoff
+      }
+      async function recoverHandoff(opened: PdcaReport, turn: string) {
         try {
-          handoff = receipt(recovered.text, stepPlanReceipt)
-          opened = recovered
-        } catch {
-          await input.onDecision?.(`Step ${step} PLAN recovery`, recovered, "Retry recording the authorized PLAN with its exact text included; keep DO on hold.")
-          const recorded = await stepInvoke(executor, "record-plan:inline", [
-            `PLAN recording only: campaign step ${step}. The preceding reply did not confirm that this PLAN was recorded.`,
-            campaignContext,
-            `step_id: ${step}; step_kind: ${kind}; step_overlay: ${overlay}\nstep_evidence_root: ${stepEvidence}`,
-            `The planner report ${pdcaSource(current)} below is already authorized. It is the only PLAN to record.`,
-            `Pin the exact report at ${planRef.path} and verify SHA-256 ${planRef.sha256}. The source message is authoritative for the exact bytes.`,
-            checkScope,
-            `Inspect the shared status for "### Step ${step}" before editing. If the exact PLAN is already recorded, reuse it. Otherwise verify the accepted basis where applicable and record only this step's initial counters, PLAN checkpoint and base cycle skeleton with a pending outcome. Preserve all prior step records. Do not reopen ACT, run DO or commit.`,
-            `Return a receipt only after verifying the PLAN and its entry in the shared status. End with SOFT-FACTORY {"plan":${JSON.stringify(planRef)},"state":{"N":${step},"r":1,"n":1,"rv":1}}, using the actual recorded N.`,
-            "Exact authorized planner report follows:",
-            current.text,
+          return { opened, handoff: await readHandoff(opened) }
+        } catch (error) {
+          await input.onDecision?.(`Step ${step} PLAN handoff`, opened, "Reconcile the executor's response against the assigned PLAN before starting DO.")
+          const recovered = await stepInvoke(executor, `${turn}:reconcile`, [
+            `Recover the PLAN handoff for campaign step ${step}. The earlier response ${pdcaSource(opened)} did not pass verification: ${errorMessage(error)}.`,
+            "Inspect the assigned step's records before writing. If the exact authorized PLAN was pinned at another path, verify its bytes and pin the same report at the required step path. Correct the reference in this step's shared status and in the receipt; preserve existing counters, checkpoints and history. If the step has not been opened, record only the already authorized PLAN below. Do not regenerate the PLAN, revisit earlier ACT, run DO or commit.",
+            openBrief,
           ].join("\n"))
           try {
-            handoff = receipt(recorded.text, stepPlanReceipt)
-            opened = recorded
-          } catch (error) {
-            await input.onDecision?.(`Step ${step} PLAN recovery`, recorded, "Pause: the executor did not confirm that this step's PLAN was recorded.")
-            throw new Error(`campaign step ${step} PLAN handoff could not be recovered from ${pdcaSource(recorded)}: ${error instanceof Error ? error.message : String(error)}`)
+            return { opened: recovered, handoff: await readHandoff(recovered) }
+          } catch {
+            await input.onDecision?.(`Step ${step} PLAN recovery`, recovered, "Retry recording the authorized PLAN with its exact text included; keep DO on hold.")
+            const recorded = await stepInvoke(executor, `${turn}:inline`, [
+              `PLAN recording only: campaign step ${step}. The preceding reply did not confirm that this PLAN was recorded.`,
+              campaignContext,
+              `step_id: ${step}; step_kind: ${kind}; step_overlay: ${overlay}\nstep_evidence_root: ${stepEvidence}`,
+              `The planner report ${pdcaSource(current)} below is already authorized. It is the only PLAN to record.`,
+              `Pin the exact report at ${planRef.path} and verify SHA-256 ${planRef.sha256}. The source message is authoritative for the exact bytes.`,
+              checkScope,
+              `Inspect the shared status for "### Step ${step}" before editing. If the exact PLAN is already recorded, reuse it and correct its reference to the required step path if needed. Otherwise verify the accepted basis where applicable and record only this step's initial counters, PLAN checkpoint and base cycle skeleton with a pending outcome. Preserve all prior step records. Do not reopen ACT, run DO or commit.`,
+              `Return a receipt only after verifying the PLAN and its entry in the shared status. End with SOFT-FACTORY {"plan":${JSON.stringify(planRef)},"state":{"N":${step},"r":1,"n":1,"rv":1}}, using the actual recorded N.`,
+              "Exact authorized planner report follows:",
+              current.text,
+            ].join("\n"))
+            try {
+              return { opened: recorded, handoff: await readHandoff(recorded) }
+            } catch (error) {
+              await input.onDecision?.(`Step ${step} PLAN recovery`, recorded, "Pause: the executor did not confirm that this step's PLAN was recorded.")
+              throw new Error(`campaign step ${step} PLAN handoff could not be recovered from ${pdcaSource(recorded)}: ${errorMessage(error)}`)
+            }
           }
         }
       }
+      let { opened, handoff } = await recoverHandoff(
+        await stepInvoke(executor, "record-plan", openBrief + campaignEnvironmentBrief(environment), captureStepHistory),
+        "record-plan",
+      )
       while (handoff.state === "scope-conflict") {
         const conflict = opened
         let question = handoff.question
@@ -245,21 +283,20 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
             questionSource = resolved
             continue
           }
-          opened = await stepInvoke(executor, `record-plan:scope:${resolved.id}`, [
+          const scopeTurn = `record-plan:scope:${resolved.id}`
+          const recorded = await stepInvoke(executor, scopeTurn, [
             "Reconcile the campaign scope and record the pending step PLAN; do not start DO.",
             `The exact planner decision ${pdcaSource(resolved)} found that the unchanged charter authorizes this campaign surface: ${decision.surface}`,
             `Supporting basis: ${decision.basis}`,
             "Independently verify that basis against the pinned charter and original PLAN. Correct the stale campaign Allowed surface only if it reflects those existing limits. Cite the previous text and authority in the durable record; preserve history and all protections. If the conflict remains, return another scope question.",
             openBrief,
           ].join("\n"))
-          handoff = receipt(opened.text, stepPlanReceipt)
+          const reconciled = await recoverHandoff(recorded, scopeTurn)
+          opened = reconciled.opened
+          handoff = reconciled.handoff
           break
         }
       }
-      if (handoff.plan.sha256 !== planHash || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
-        throw new Error("campaign step handoff does not match the exact PLAN and recorded initial counters")
-      }
-      await verifyPdcaArtifact(root, handoff.plan, planRef.path)
       executorStep = stepKey
       const turnPrefix = `${stepKey}:`
       const result = await controlPdcaCycle({
@@ -327,6 +364,17 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       step++
     }
   }
+}
+
+async function previousStepRecordsHash(root: string, path: string, step: number) {
+  const status = (await readPdcaArtifact(root, path)).toString("utf8")
+  const records = status.split(/^## Step records\r?$/mu)[1]?.split(/^## /mu, 1)[0]
+  const sections = records?.split(/^### Step /mu).slice(1, step) ?? []
+  if (sections.length !== step - 1 ||
+      sections.some((section, index) => !section.startsWith(`${index + 1}\r\n`) && !section.startsWith(`${index + 1}\n`))) {
+    throw new Error(`cannot compare previous step records in ${path}`)
+  }
+  return sha256(sections.map((section) => section.replace(/[\r\n]+$/u, "")).join("\n"))
 }
 
 async function requireStepStatus(root: string, path: string, step: number, ref: Ref) {

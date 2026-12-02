@@ -689,6 +689,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(assignedWorkspace).not.toBe(origin)
           expect(assignedWorkspace).not.toBe(fixture.project)
           expect(git("-C", assignedWorkspace, "rev-parse", "HEAD")).toBe(git("-C", origin, "rev-parse", "HEAD"))
+          expect(git("-C", assignedWorkspace, "branch", "--show-current")).toMatch(/^soft-factory\/run_[a-z0-9_]+$/u)
           await expect(fs.stat(path.join(assignedWorkspace, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
           return reply("entry-worktree", { state: "needs-facts", question: "Which baseline is checked out here?" })
         }
@@ -770,10 +771,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           }
           if (isolated) {
             if (brief.startsWith("Current assignment: record PLAN")) {
-              return reply("wrong-step-receipt", { state: "completed" })
+              const frozen = await pin(field("campaign_evidence_root"), "report", plan)
+              stepPlan = JSON.stringify(frozen)
+              await stepStatus("PLAN", "open", "pending")
+              return reply("wrong-step-receipt", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
             }
             if (brief.startsWith("Recover the PLAN handoff")) {
               expect(brief).toContain("Inspect the assigned step's records before writing.")
+              expect(brief).toContain(`expected a PDCA artifact at ${field("step_evidence_root")}/report-`)
+              expect(brief).toContain("Correct the reference in this step's shared status and in the receipt")
               return reply("wrong-reconciliation-receipt", { state: "completed" })
             }
             if (!brief.startsWith("Reconcile the campaign scope")) {
@@ -893,9 +899,16 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           await stepStatus("ACT", "completed", "accepted")
           return reply("campaign-act", { state: "completed" })
         }
-        const check = briefs.get(brief)
+        const check = briefs.get(brief.split("\n", 1)[0]!)
         if (check === "check-measurement") return reply(check, preservationRequest)
         if (isolated && check === "check-measurement-recheck") return reply(check, preservationBlocked)
+        if (check === "check-second" || check === "check-second-recovered") {
+          const prior = stepRecords.get(1)!.slice("### Step ".length)
+          const hash = createHash("sha256").update(prior).digest("hex")
+          expect(brief).toContain(`SHA-256 before step 2 was dispatched`)
+          expect(brief).toContain(`Current comparison: matches (${hash})`)
+          expect(brief).toContain("excludes the active step")
+        }
         if (check === "check-second") return reply(check, secondBlocked)
         if (check === "check-goal") return reply(check, "Missing whole-goal evidence for GOAL-1.")
         if (check) return reply(check, "Independent review report.")
@@ -1046,6 +1059,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
         await expect(fs.stat(path.join(origin, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
         expect(project).toBe(assignedWorkspace)
+        expect(git("-C", origin, "branch", "--show-current")).toBe("")
+        expect(git("-C", project, "branch", "--show-current")).toBe(`soft-factory/${runID}`)
         const scout = await api(`/${pdcaWorkerID(runID, "pdca-scout")}`)
         expect(scout.location.directory).toBe(assignedWorkspace)
         expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).sort())
