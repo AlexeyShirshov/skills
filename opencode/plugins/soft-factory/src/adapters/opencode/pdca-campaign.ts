@@ -148,7 +148,9 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
     ].join("\n"), undefined, executorStep)
     receipt(finalized.text, z.object({ state: z.literal("completed") }).strict())
     const content = (await readPdcaArtifact(root, status)).toString("utf8")
-    if (!content.split(/\r?\n/u).includes(`Status: ${chosen}`)) throw new Error("campaign ACT does not record the originating outcome")
+    if (!content.split(/\r?\n/u).some((line) => line.trimEnd() === `Status: ${chosen}`)) {
+      throw new Error("campaign ACT does not record the originating outcome")
+    }
     await input.onDecision?.("Campaign ACT", finalized, `Close the campaign with recorded outcome ${chosen}.`)
     await notify(`Campaign ACT completed: ${chosen}. Status: ${status}.`)
   }

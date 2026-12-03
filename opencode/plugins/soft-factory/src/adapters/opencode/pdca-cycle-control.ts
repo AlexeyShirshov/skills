@@ -84,10 +84,17 @@ export async function regatherPdcaEvidence(options: {
   packet: Ref
   allowance: Set<string>
   suffix: string
+  attempt?: number
   beforeCompactionRecovery?: () => Promise<void>
 }): Promise<Ref> {
   const { invoke, root, evidence, profile, checked, request, packet, allowance, suffix } = options
-  const { beforeCompactionRecovery } = options
+  const { attempt, beforeCompactionRecovery } = options
+  const verifyPacket = (ref: Ref) => {
+    const filename = `check-${ref.sha256}.md`
+    const attemptPath = `${evidence}/attempts/n${attempt}/regather/${filename}`
+    const expected = attempt !== undefined && ref.path === attemptPath ? attemptPath : `${evidence}/${filename}`
+    return verifyPdcaArtifact(root, ref, expected)
+  }
   requirePdcaRef(request.check, `${evidence}/report-${request.check.sha256}.md`)
   if (request.check.sha256 !== sha256(checked.text)) throw new Error("re-gather request did not reference the exact original CHECK")
   if (request.criteria.some((id) => allowance.has(id))) {
@@ -114,25 +121,26 @@ export async function regatherPdcaEvidence(options: {
     'After recording and packaging, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
   ].join("\n")
   const gathered = await invoke(executor, `check-gather${suffix}`, brief)
+  let next: Ref
   try {
-    return receipt(gathered.text, packetReceipt).packet
+    next = receipt(gathered.text, packetReceipt).packet
   } catch (error) {
     if (!gathered.compactedWithoutTools || !beforeCompactionRecovery) throw error
+    const resumed = await invoke(executor, `check-gather${suffix}:after-compaction`, [
+      "Current assignment: complete the already authorized CHECK evidence re-gather below.",
+      `OpenCode compacted the previous turn (${pdcaSource(gathered)}) before any tool ran. Continue the same re-gather; reuse existing evidence and do not start a new DO or spend another re-gather allowance.`,
+      brief,
+    ].join("\n"), async () => {
+      await beforeCompactionRecovery()
+      await Promise.all([
+        verifyPdcaArtifact(root, request.check, `${evidence}/report-${request.check.sha256}.md`),
+        verifyPacket(packet),
+      ])
+    })
+    next = receipt(resumed.text, packetReceipt).packet
+    if (next.sha256 === packet.sha256) throw new Error("re-gather after compaction returned the original CHECK packet")
   }
-  const resumed = await invoke(executor, `check-gather${suffix}:after-compaction`, [
-    "Current assignment: complete the already authorized CHECK evidence re-gather below.",
-    `OpenCode compacted the previous turn (${pdcaSource(gathered)}) before any tool ran. Continue the same re-gather; reuse existing evidence and do not start a new DO or spend another re-gather allowance.`,
-    brief,
-  ].join("\n"), async () => {
-    await beforeCompactionRecovery()
-    await Promise.all([
-      verifyPdcaArtifact(root, request.check, `${evidence}/report-${request.check.sha256}.md`),
-      verifyPdcaArtifact(root, packet, `${evidence}/check-${packet.sha256}.md`),
-    ])
-  })
-  const next = receipt(resumed.text, packetReceipt).packet
-  if (next.sha256 === packet.sha256) throw new Error("re-gather after compaction returned the original CHECK packet")
-  await verifyPdcaArtifact(root, next, `${evidence}/check-${next.sha256}.md`)
+  await verifyPacket(next)
   return next
 }
 
@@ -479,7 +487,6 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     let suffix = turn()
     let consulted: string | undefined
     for (;;) {
-      requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
       const check = await invoke(checker, `check${suffix}`, JSON.stringify(packet))
       const recordBrief = [
         profile(),
@@ -624,6 +631,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           'After recording it, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
         ].join("\n"))
         packet = receipt(handed.text, packetReceipt).packet
+        requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
         await publish("Expert review", expert, "Send the recorded expert opinion to the independent checker for the same candidate.")
         continue
       }
@@ -632,6 +640,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       packet = await regatherPdcaEvidence({
         invoke, root, evidence: evidence(), profile: profile(), checked: check,
         request: route, packet, allowance: regathered, suffix,
+        attempt: work.nestedCampaignStep ? attempt.state.n : undefined,
         async beforeCompactionRecovery() {
           const lines = (await requireStatus(attempt.plan)).split(/\r?\n/u)
           const { N, r, n } = attempt.state

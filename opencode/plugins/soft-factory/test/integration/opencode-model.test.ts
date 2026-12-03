@@ -710,7 +710,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
         "#### PLAN record", step === 1 ? stepPlan : secondFrozen, "#### Approval record", "not applicable: autonomous",
       ].join("\r\n"))
-      return save(campaign, [`Status: ${finalized ? "met" : "running"}`, "## Step records", ...stepRecords.values()].join("\r\n"))
+      const status = finalized ? "Status: met  " : "Status: running"
+      return save(campaign, [status, "## Step records", ...stepRecords.values()].join("\r\n"))
     }
     const provider = createServer(async (request, response) => {
       try {
@@ -937,7 +938,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(brief).toContain("include concurrent sessions for that checkout")
             expect(brief).toContain("opencode api get '/api/session/<sessionID>/message?limit=100'")
             expect(brief).toContain("compare the hashes against the snapshots")
-            return reply("gather-step-evidence", { packet: await packet(field("evidence_root"), "check-measurement-recheck") })
+            const directory = `${field("evidence_root")}/attempts/n1/regather`
+            return reply("gather-step-evidence", { packet: await packet(directory, "check-measurement-recheck") })
           }
           return reply("gather-goal-evidence", { packet: await packet(evidence, "check-goal-recheck") })
         }
