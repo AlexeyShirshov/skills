@@ -688,6 +688,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const secondBlocked = "The second step needs its own test authorization."
     const secondVerification = "Verify the second step's test endpoint."
     const secondPlan = 'Check the second campaign increment.\nSOFT-FACTORY {"route":"next","overlay":"none"}'
+    const secondChange = 'Change the second increment from the observed fixture baseline.\nSOFT-FACTORY {"kind":"change"}'
+    const secondBasis = "The disposable fixture contains two compatible rows and no foreign key."
     const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
     const entryQuestion = "The prior step's status excludes measurement; the campaign charter permits it. Which applies to this successor?"
     const entryAnswer = "Use the campaign charter for the successor; the old limit belongs to the prior step."
@@ -782,7 +784,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(summary).not.toContain("password")
           expect(brief).not.toContain(preservationVerification)
           expect(Buffer.byteLength(summary)).toBeLessThan(400)
-          const frozen = await pin(field("step_evidence_root"), "report", secondPlan)
+          if (!brief.includes(secondChange)) {
+            expect(brief).toContain(secondPlan)
+            return reply("second-dispatch-conflict", { state: "dispatch-conflict", reason: "The fixture basis is missing." })
+          }
+          const frozen = await pin(field("step_evidence_root"), "report", secondChange)
           secondFrozen = JSON.stringify(frozen)
           await stepStatus("PLAN", "open", "pending", 2)
           return reply("open-second", { plan: frozen, state: { N: 1, r: 1, n: 1, rv: 1 } })
@@ -822,6 +828,25 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
          }
          if (unresolvedDispatch && /^Soft Factory run_/u.test(brief)) {
            return respond(parsed, response, "Waiting for the factory.")
+         }
+         if (brief.includes("Correct the PLAN dispatch for the same unopened campaign step 2.")) {
+           return reply("second-dispatch-correction", 'Measure the fixture before changing it.\nSOFT-FACTORY {"kind":"current-state"}')
+         }
+         if (brief.includes("Keep campaign step 2 in the same pending PLAN")) {
+           return reply("request-basis-probe", {
+             state: "needs-probe", question: "Is the fixture comparable?",
+             procedure: "Inspect the disposable fixture.", observable: "Rows and foreign keys.",
+           })
+         }
+         if (brief.includes("Execute the single bounded PLAN basis probe for unopened step 2")) {
+           expect(stepRecords.has(2)).toBe(false)
+           expect(stepRecords.get(1)).toContain("`ACT` · record: `completed`")
+           expect(brief).toContain("Do not modify product, protected files, or campaign status")
+           return reply("observe-basis-probe", { state: "observed", evidence: secondBasis })
+         }
+         if (brief.includes("Resolve the same unopened step 2 using the bounded probe")) {
+           expect(brief).toContain(secondBasis)
+           return reply("plan-with-observed-basis", secondChange)
          }
          if (brief.includes("Correct the PLAN dispatch for the same unopened campaign step")) {
            expect(brief).toContain(dispatchConflict)
@@ -1189,7 +1214,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered", "check-handoff-echo"] : []),
         "record-check", "step-retro", "step-act",
         ...(isolated ? [
-          "discovery", "boundary-next", "open-second", "do-second", "check-second", "record-second-blocked",
+          "discovery", "boundary-next", "second-dispatch-conflict", "second-dispatch-correction", "request-basis-probe",
+          "observe-basis-probe", "plan-with-observed-basis", "open-second", "do-second", "check-second", "record-second-blocked",
           "recover-second", "check-second-recovered", "record-second", "second-retro", "second-act",
         ] : []),
         "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",

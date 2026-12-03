@@ -24,6 +24,16 @@ const stepPlanReceipt = z.union([
   z.object({ state: z.literal("dispatch-conflict"), reason: z.string().trim().min(1).max(2000) }).strict(),
 ])
 const dispatchCorrection = z.object({ kind: z.enum(["current-state", "change"]) }).strict()
+const dispatchProbe = z.object({
+  state: z.literal("needs-probe"),
+  question: z.string().trim().min(1).max(2000),
+  procedure: z.string().trim().min(1).max(4000),
+  observable: z.string().trim().min(1).max(2000),
+}).strict()
+const dispatchProbeResult = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("observed"), evidence: z.string().trim().min(1).max(8000) }).strict(),
+  z.object({ state: z.literal("unavailable"), reason: z.string().trim().min(1).max(2000) }).strict(),
+])
 const checkDispatch = [
   "Before pinning or recording PLAN, compare its mandatory deliverables and operations with the assigned step kind and the instructions below. For current-state, allow evidence that records the measurement, but check whether PLAN also requires completing or changing deliverables beyond that measurement. For change, verify the required comparable basis.",
   'If the assignment contradicts PLAN or lacks the basis required for its step kind, leave the step unrecorded and return SOFT-FACTORY {"state":"dispatch-conflict","reason":"cite the exact conflicting requirements or missing basis"}. Use scope-conflict separately when a user decision about authorized scope is needed.',
@@ -218,9 +228,11 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         ...(dispatchHistory ? [dispatchHistory] : []),
         `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record as open PLAN, pending outcome. Do not start DO or run the step in this turn.`,
         `Record this exact step PLAN reference in the shared status and in the receipt: ${JSON.stringify(stepPlanRef())}. The campaign-level copy does not replace the step artifact.`,
-        kind === "current-state" ?
-          "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT." :
-          "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract.",
+        kind === "current-state"
+          ? "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT."
+          : step === 1
+            ? "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract."
+            : "Verify that the accepted campaign basis remains applicable. If PLAN uses scenario-specific observations, verify their provenance and applicability before recording the step; keep the established campaign baseline unchanged.",
         'After recording, end with: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":1,"rv":1}} using the actual recorded counters.',
         `Exact planner report to verify and record:\n${current.text}`,
       ].join("\n")
@@ -283,7 +295,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
           const reason = `Campaign step ${step} PLAN dispatch conflict: ${handoff.reason} (${pdcaSource(opened)})`
           if (correctedDispatch) throw new Error(reason)
           await input.onDecision?.(`Step ${step} PLAN dispatch`, opened, "Keep DO on hold and return the conflicting assignment to the same planner.")
-          const corrected = await stepInvoke(planner, "correct-plan-dispatch", [
+          let corrected: PdcaReport = await stepInvoke(planner, "correct-plan-dispatch", [
             campaignContext,
             `Correct the PLAN dispatch for the same unopened campaign step ${step}. ${reason}`,
             `Assigned kind: ${kind}; overlay: ${overlay}. Original campaign PLAN: ${pdcaSource(plan)}.`,
@@ -298,7 +310,46 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
             throw new Error(`${reason}; planner correction ${pdcaSource(corrected)} was not dispatchable: ${errorMessage(error)}`)
           }
           if (step > 1 && decision.kind !== "change") {
-            throw new Error(`${reason}; planner correction ${pdcaSource(corrected)} would re-open baseline measurement after an accepted step`)
+            const measurement = corrected
+            const probeTurn = `${stepKey}:review-dispatch-basis:${measurement.id}`
+            const request = await invoke(planner, probeTurn, [
+              campaignContext,
+              `Keep campaign step ${step} in the same pending PLAN. The previous step is accepted and the campaign baseline is already established. Do not open a new current-state step.`,
+              `plan_reference_path: ${planPath}`,
+              "The corrected PLAN below identifies a scenario-specific basis, not a replacement for the campaign baseline. First look for applicable existing evidence. If a decision-critical observation requires execution, request one bounded PLAN probe within the immutable charter and existing permissions. Name one question, the smallest procedure, and the observable result that would decide whether change has a comparable basis.",
+              "The probe may inspect existing data or use an already authorized disposable test fixture. It must not apply the target change, edit product or protected files, or open a step or attempt.",
+              factRequestInstruction,
+              'Return a complete change PLAN with SOFT-FACTORY {"kind":"change"} only if the basis is established. Otherwise request SOFT-FACTORY {"state":"needs-probe","question":"...","procedure":"...","observable":"..."} or report the precise blocker without a receipt.',
+              `Exact correction ${pdcaSource(measurement)}:\n${measurement.text}`,
+            ].join("\n"))
+            corrected = await finishPendingPlan({ ...input, plan: request }, probeTurn, undefined, undefined,
+              "Keep the same campaign step unopened. Use the requested facts to return a complete change PLAN, request the one bounded needs-probe receipt, or report a precise blocker.")
+            const probe = receipt(corrected.text, z.union([dispatchCorrection, dispatchProbe]))
+            if ("state" in probe) {
+              const observed = await stepInvoke(executor, `plan-basis-probe:${corrected.id}`, [
+                campaignContext,
+                `Execute the single bounded PLAN basis probe for unopened step ${step}, requested in ${pdcaSource(corrected)}. This is evidence gathering before PLAN is pinned.`,
+                `step_overlay: ${overlay}`,
+                overlayInstructions,
+                "First verify the procedure is within the immutable charter and existing tool permissions. Use only existing evidence or an authorized disposable test fixture. Do not modify product, protected files, or campaign status, apply the target change, or start DO.",
+                `Question: ${probe.question}\nProcedure: ${probe.procedure}\nObservable: ${probe.observable}`,
+                `Scenario and preserved requirements from ${pdcaSource(measurement)}:\n${measurement.text}`,
+                'Report the actual observation, its provenance and limits as SOFT-FACTORY {"state":"observed","evidence":"..."}. If it cannot be obtained as authorized, return SOFT-FACTORY {"state":"unavailable","reason":"..."}.',
+              ].filter(Boolean).join("\n"))
+              const result = receipt(observed.text, dispatchProbeResult)
+              if (result.state === "unavailable") throw new Error(`${reason}; PLAN basis probe unavailable: ${result.reason} (${pdcaSource(observed)})`)
+              corrected = await stepInvoke(planner, `apply-plan-basis:${observed.id}`, [
+                campaignContext,
+                `Resolve the same unopened step ${step} using the bounded probe. Keep the accepted campaign baseline, checkout, criteria, requirements and overlay unchanged. Distinguish observed scenario state from the target change.`,
+                `Exact observed evidence from ${pdcaSource(observed)}:\n${result.evidence}`,
+                `Exact prior PLAN from ${pdcaSource(measurement)}:\n${measurement.text}`,
+                'Only if the observation establishes a comparable basis, cite it and return the complete change PLAN followed by SOFT-FACTORY {"kind":"change"}. Otherwise report the precise blocker without a receipt. Do not request another probe.',
+              ].join("\n"))
+            }
+            decision = receipt(corrected.text, dispatchCorrection)
+            if (decision.kind !== "change") {
+              throw new Error(`${reason}; the same PLAN still lacks a comparable basis (${pdcaSource(corrected)})`)
+            }
           }
           dispatchHistory = `Record why the dispatch was corrected: initial PLAN ${pdcaSource(current)} (kind ${kind}), conflicting assignment ${pdcaSource(opened)}, and planner correction ${pdcaSource(corrected)} (kind ${decision.kind}). Preserve the immutable charter. If a different PLAN is already pinned in this step's status, report a dispatch conflict rather than overwriting it.`
           current = corrected
