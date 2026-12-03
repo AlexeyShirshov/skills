@@ -86,7 +86,7 @@ export async function finishEntryPlan(
 
 export async function finishPendingPlan(
   input: PdcaDrive, turn: string, beforeSend?: () => Promise<void>, plannerScope?: string, continuationInstruction?: string,
-  repairableReceipt?: z.ZodType,
+  repairableReceipt?: z.ZodType, previousReceipt?: z.ZodType,
 ) {
   const { ctx, pdcaPath, plan, task, runID, sessionID } = input
   const invoke = pdcaTurns(input, { collection: plannerScope !== undefined, plannerScope })
@@ -113,20 +113,32 @@ export async function finishPendingPlan(
   let repaired = false
   for (;;) {
     if (repairableReceipt) {
+      const repairTurn = `${turn}:repair-receipt:${pending.id}`
+      let payload: unknown
       try {
-        receipt(pending.text, z.union([FactRequest, repairableReceipt]))
+        payload = receipt(pending.text, z.union([FactRequest, repairableReceipt]))
       } catch (error) {
         if (repaired) throw error
         repaired = true
-        pending = await invoke("pdca-planner", `${turn}:repair-receipt:${pending.id}`, [
+        pending = await invoke("pdca-planner", repairTurn, [
           `Correct the invalid transport receipt for the same pending PLAN (${pdcaSource(pending)}).`,
           `Original assignment: ${pdcaSource(plan)}. Keep the accepted basis, scope and criteria unchanged.`,
           planReference,
           `Validation failure: ${error instanceof Error ? error.message : String(error)}`,
-          "Use the evidence already delivered in this assignment. Do not repeat the rejected receipt, run a probe, or request a fact that was already gathered.",
+          "Use the evidence already delivered in this assignment. Do not repeat the rejected receipt, execute a probe yourself, or request a fact that was already gathered.",
           factRequestInstruction,
           continuationInstruction,
         ].join("\n"), beforeSend)
+        continue
+      }
+      // A schema expansion must not supersede a repair already dispatched by an older driver.
+      if (previousReceipt && !repaired && !FactRequest.safeParse(payload).success &&
+          !previousReceipt.safeParse(payload).success &&
+          (await roleMessages(ctx, pending.sessionID)).some(
+            (message) => message.type === "user" && message.id === pdcaTurnID(runID, repairTurn),
+          )) {
+        repaired = true
+        pending = await invoke("pdca-planner", repairTurn, "", beforeSend)
         continue
       }
     }

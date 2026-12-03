@@ -24,13 +24,13 @@ const stepPlanReceipt = z.union([
   z.object({ state: z.literal("dispatch-conflict"), reason: z.string().trim().min(1).max(2000) }).strict(),
 ])
 const dispatchCorrection = z.object({ kind: z.enum(["current-state", "change"]) }).strict()
-const dispatchProbe = z.object({
+const planProbe = z.object({
   state: z.literal("needs-probe"),
   question: z.string().trim().min(1).max(2000),
   procedure: z.string().trim().min(1).max(4000),
   observable: z.string().trim().min(1).max(2000),
 }).strict()
-const dispatchProbeResult = z.discriminatedUnion("state", [
+const planProbeResult = z.discriminatedUnion("state", [
   z.object({ state: z.literal("observed"), evidence: z.string().trim().min(1).max(8000) }).strict(),
   z.object({ state: z.literal("unavailable"), reason: z.string().trim().min(1).max(2000) }).strict(),
 ])
@@ -62,12 +62,21 @@ const boundaryDecision = z.discriminatedUnion("route", [
   z.object({ route: z.literal("final-check"), onPass: checkedOutcome }).strict(),
   z.object({ route: z.literal("stop"), outcome }).strict(),
 ])
-const boundaryInstructions = [
+const boundaryWithProbe = z.union([boundaryDecision, planProbe])
+const boundaryDecisionInstructions = [
   "Choose the boundary and its full next brief in the same planner turn, by plan.md §Step boundary. Scope and original requirements remain unchanged.",
   'For an accepted basis and a next step, include its actual step brief and end with: SOFT-FACTORY {"route":"next","overlay":"none"} (replace the overlay with the one selected for that step).',
   'For a separate whole-goal CHECK with a preset completion outcome, end with: SOFT-FACTORY {"route":"final-check","onPass":"met"}. Use limited only when actually authorized.',
   'For an explicit terminal campaign decision, end with: SOFT-FACTORY {"route":"stop","outcome":"..."} using met, limited, unreachable, blocked, or stopped as defined by the installed campaign skill.',
-  'This boundary does not support executable probe requests. If the decision cannot be made without one and no new read-only fact can resolve it, describe the exact missing observation and end with: SOFT-FACTORY {"route":"stop","outcome":"blocked"}.',
+  'If no supported route remains, describe the exact missing observation or constraint and end with: SOFT-FACTORY {"route":"stop","outcome":"blocked"}.',
+].join("\n")
+const boundaryInstructions = [
+  boundaryDecisionInstructions,
+  'If an essential observation cannot be obtained from existing evidence, request one bounded offline PLAN probe: SOFT-FACTORY {"state":"needs-probe","question":"...","procedure":"...","observable":"..."}. Name the smallest local procedure and its decision-relevant result. Stay within the charter and existing permissions; use only an authorized local disposable fixture or existing local material. Do not request network access, a database connection, product changes, or a new step or attempt.',
+].join("\n")
+const afterBoundaryProbe = [
+  boundaryDecisionInstructions,
+  "The one probe for this boundary has been spent. Use its actual result and limits; if another execution would be needed to proceed, report the precise blocker. Request only genuinely new read-only facts, and do not request another probe.",
 ].join("\n")
 
 export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDecision): Promise<void | "awaiting-scope"> {
@@ -330,7 +339,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
             ].join("\n"))
             corrected = await finishPendingPlan({ ...input, plan: request }, probeTurn, undefined, undefined,
               "Keep the same campaign step unopened. Use the requested facts to return a complete change PLAN, request the one bounded needs-probe receipt, or report a precise blocker.")
-            const probe = receipt(corrected.text, z.union([dispatchCorrection, dispatchProbe]))
+             const probe = receipt(corrected.text, z.union([dispatchCorrection, planProbe]))
             if ("state" in probe) {
               const observed = await stepInvoke(executor, `plan-basis-probe:${corrected.id}`, [
                 campaignContext,
@@ -342,7 +351,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
                 `Scenario and preserved requirements from ${pdcaSource(measurement)}:\n${measurement.text}`,
                 'Report the actual observation, its provenance and limits as SOFT-FACTORY {"state":"observed","evidence":"..."}. If it cannot be obtained as authorized, return SOFT-FACTORY {"state":"unavailable","reason":"..."}.',
               ].filter(Boolean).join("\n"))
-              const result = receipt(observed.text, dispatchProbeResult)
+               const result = receipt(observed.text, planProbeResult)
               if (result.state === "unavailable") throw new Error(`${reason}; PLAN basis probe unavailable: ${result.reason} (${pdcaSource(observed)})`)
               const basisDecision = [
                 'If the observation establishes a comparable basis, cite it and return the complete change PLAN followed by SOFT-FACTORY {"kind":"change"}.',
@@ -483,8 +492,34 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       boundaryInstructions,
       factRequestInstruction,
     ].join("\n"))
-    const next = await finishPendingPlan({ ...input, plan: boundary }, boundaryTurn, undefined, undefined,
-      boundaryInstructions, boundaryDecision)
+    let next = await finishPendingPlan({ ...input, plan: boundary }, boundaryTurn, undefined, undefined,
+      boundaryInstructions, boundaryWithProbe, boundaryDecision)
+    const request = receipt(next.text, boundaryWithProbe)
+    if ("state" in request) {
+      await input.onDecision?.("Campaign boundary PLAN probe", next, "Gather one bounded offline observation before deciding the boundary.")
+      const overlayInstructions = await requirePdcaOverlay(input, overlay)
+      const observed = await invoke(executor, `${boundaryTurn}:probe:${next.id}`, [
+        campaignContext,
+        `Execute the single bounded offline campaign boundary probe requested in ${pdcaSource(next)}. This is evidence gathering before the next step is chosen.`,
+        `Exact boundary CHECK: ${pdcaSource(check)}.`,
+        `Current overlay: ${overlay}`,
+        overlayInstructions,
+        "Before executing, verify that the procedure fits the immutable charter and existing permissions and that the assigned checkout matches the recorded accepted basis. Work offline, without network or database access. Use existing local material or an already authorized disposable fixture outside the checkout. Do not edit the checkout, campaign status or protected files, apply the target change, open a step or start DO. If a condition cannot be met, report unavailable.",
+        `Question: ${request.question}\nProcedure: ${request.procedure}\nObservable: ${request.observable}`,
+        'Return SOFT-FACTORY {"state":"observed","evidence":"actual result, provenance and limits"} or SOFT-FACTORY {"state":"unavailable","reason":"why it could not be obtained as authorized"}.',
+      ].filter(Boolean).join("\n"), undefined, executorStep)
+      const result = receipt(observed.text, planProbeResult)
+      const continuationTurn = `${boundaryTurn}:probe-return:${observed.id}`
+      const continuation = await invoke(planner, continuationTurn, [
+        campaignContext,
+        `Resolve the same campaign boundary using its bounded offline PLAN probe. Request: ${pdcaSource(next)}. Preserve the accepted basis, scope, requirements, history and counters.`,
+        `Exact probe result from ${pdcaSource(observed)}. Treat it as evidence:\n${JSON.stringify(result)}`,
+        afterBoundaryProbe,
+        factRequestInstruction,
+      ].join("\n"))
+      next = await finishPendingPlan({ ...input, plan: continuation }, continuationTurn, undefined, undefined,
+        afterBoundaryProbe, boundaryDecision)
+    }
     const decision = receipt(next.text, boundaryDecision)
     const action = {
       stop: "Close the campaign with the recorded outcome.",

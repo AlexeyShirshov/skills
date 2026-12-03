@@ -673,11 +673,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
   }, 90_000)
 
   it.each([
-    { isolated: false, unresolvedDispatch: false, boundaryRepair: false },
-    { isolated: true, unresolvedDispatch: false, boundaryRepair: false },
-    { isolated: false, unresolvedDispatch: true, boundaryRepair: false },
-    { isolated: false, unresolvedDispatch: false, boundaryRepair: true },
-  ])("routes incremental measurement ($isolated isolated, $unresolvedDispatch unresolved dispatch, $boundaryRepair boundary repair)", async ({ isolated, unresolvedDispatch, boundaryRepair }) => {
+    { isolated: false, unresolvedDispatch: false, boundaryCase: "direct" },
+    { isolated: true, unresolvedDispatch: false, boundaryCase: "direct" },
+    { isolated: false, unresolvedDispatch: true, boundaryCase: "direct" },
+    { isolated: false, unresolvedDispatch: false, boundaryCase: "malformed" },
+    { isolated: false, unresolvedDispatch: false, boundaryCase: "observed" },
+    { isolated: false, unresolvedDispatch: false, boundaryCase: "unavailable" },
+  ])("routes incremental measurement ($isolated isolated, $unresolvedDispatch unresolved dispatch, boundary $boundaryCase)", async ({ isolated, unresolvedDispatch, boundaryCase }) => {
     let plan = ""
     const correctedPlan = 'Measure the existing baseline; preserve required changes for a later step.\nSOFT-FACTORY {"kind":"current-state"}'
     const dispatchConflict = "The assigned measurement requires changing the deliverable."
@@ -700,7 +702,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const entryAnswer = "Use the campaign charter for the successor; the old limit belongs to the prior step."
     const boundaryQuestion = "Is there a saved observation for both layouts?"
     const boundaryObservation = "The record contains only one layout."
-    const finalOutcome = boundaryRepair ? "blocked" : "met"
+    const finalOutcome = boundaryCase === "malformed" || boundaryCase === "unavailable" ? "blocked" : "met"
+    const probeRequest = {
+      state: "needs-probe",
+      question: "Does the mapping match under both layouts?",
+      procedure: "Read both mappings in a local disposable fixture.",
+      observable: "One mapping per layout for the same bucket.",
+    }
+    const probeEvidence = "The local fixture returned the same mapping under both layouts."
+    const probeBlocker = "The authorized disposable fixture is unavailable."
     let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let secondFrozen = ""
@@ -768,8 +778,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.startsWith("Continue the same pending PLAN")) {
           if (brief.includes(boundaryObservation)) {
-            expect(brief).toContain("This boundary does not support executable probe requests.")
-            return reply("boundary-invalid", { state: "needs-probe", question: "Compare both layouts live." })
+             expect(brief).toContain("request one bounded offline PLAN probe")
+             if (boundaryCase === "malformed") {
+               return reply("boundary-invalid", { state: "needs-probe", question: "Compare both layouts." })
+             }
+             return reply("boundary-probe-request", probeRequest)
           }
           expect(brief).toContain("The assigned worktree is on the requested baseline.")
           return reply("entry-with-facts", plan)
@@ -1003,16 +1016,32 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(brief).toContain(preservationRequest)
           return reply("observe-doc", "DOC-1: the protected file protocol is documented.")
         }
-        if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
-        if (brief.startsWith("Correct the invalid transport receipt for the same pending PLAN")) {
-          expect(brief).toContain("Do not repeat the rejected receipt, run a probe")
+         if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
+         if (brief.includes("Execute the single bounded offline campaign boundary probe")) {
+           expect(brief).toContain(probeRequest.procedure)
+           expect(brief).toContain("without network or database access")
+           expect(brief).toContain("Do not edit the checkout, campaign status or protected files")
+           return reply("boundary-probe", boundaryCase === "observed"
+             ? { state: "observed", evidence: probeEvidence }
+             : { state: "unavailable", reason: probeBlocker })
+         }
+         if (brief.includes("Resolve the same campaign boundary using its bounded offline PLAN probe")) {
+           expect(brief).toContain("do not request another probe")
+           expect(parsed.messages?.some((message) => message.role === "assistant" && message.content?.includes(probeRequest.question))).toBe(true)
+           expect(brief).toContain(boundaryCase === "observed" ? probeEvidence : probeBlocker)
+           return boundaryCase === "observed"
+             ? reply("boundary", { route: "final-check", onPass: "met" })
+             : reply("boundary-invalid", probeRequest)
+         }
+         if (brief.startsWith("Correct the invalid transport receipt for the same pending PLAN")) {
+           expect(brief).toContain("Do not repeat the rejected receipt, execute a probe yourself")
           expect(brief).toContain('{"route":"stop","outcome":"blocked"}')
           expect(parsed.messages?.some((message) => message.role === "assistant" && message.content?.includes('"state":"needs-probe"'))).toBe(true)
           return reply("boundary-repaired", 'Missing observation: compare the same bucket under both layouts.\nSOFT-FACTORY {"route":"stop","outcome":"blocked"}')
         }
         if (brief.includes("Choose the boundary and its full next brief")) {
           if (isolated && !turns.includes("second-act")) return reply("boundary-next", secondPlan)
-          if (boundaryRepair) return reply("boundary-facts", { state: "needs-facts", question: boundaryQuestion })
+           if (boundaryCase !== "direct") return reply("boundary-facts", { state: "needs-facts", question: boundaryQuestion })
           return reply("boundary", { route: "final-check", onPass: "met" })
         }
         if (brief.includes("Exact authorized whole-goal CHECK brief")) return reply("final-packet", { packet: await packet(evidence, "check-goal") })
@@ -1043,7 +1072,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("gather-goal-evidence", { packet: await packet(evidence, "check-goal-recheck") })
         }
         if (brief.includes(`Finalize campaign outcome ${finalOutcome}`)) {
-          if (boundaryRepair) expect(brief).toContain("Missing observation: compare the same bucket under both layouts.")
+           if (finalOutcome === "blocked") expect(brief).toContain("Missing observation: compare the same bucket under both layouts.")
           return reply("prepare-act", { packet: await packet(evidence, "campaign-retro") })
         }
         if (brief.includes("Exact campaign retrospective")) {
@@ -1230,7 +1259,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
          expect(plannerMessages.some((message: { text?: string }) =>
            message.text?.includes("Correct the PLAN dispatch for the same unopened campaign step"))).toBe(true)
        }
-       if (boundaryRepair) {
+        if (finalOutcome === "blocked") {
          expect(stepRecords.size).toBe(1)
        } else {
          const boundary = plannerMessages.find((message: { content?: Array<{ text?: string }> }) =>
@@ -1264,7 +1293,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           "observe-basis-probe", "basis-pending", "plan-with-observed-basis", "open-second", "do-second", "check-second", "record-second-blocked",
           "recover-second", "check-second-recovered", "record-second", "second-retro", "second-act",
         ] : []),
-         "discovery", ...(boundaryRepair ? ["boundary-facts", "boundary-scout", "boundary-invalid", "boundary-repaired"] : [
+          "discovery",
+          ...(boundaryCase === "direct" ? [] : ["boundary-facts", "boundary-scout"]),
+          ...(boundaryCase === "observed" || boundaryCase === "unavailable" ? ["boundary-probe-request", "boundary-probe"] : []),
+          ...(finalOutcome === "blocked" ? ["boundary-invalid", "boundary-repaired"] : [
            "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
            "check-goal-recheck", "record-final",
          ]), "prepare-act", "campaign-retro", "campaign-act",
