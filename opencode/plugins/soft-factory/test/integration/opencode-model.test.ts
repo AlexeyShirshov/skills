@@ -818,7 +818,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             }
             expect(brief).toBe(rejectedBrief)
           }
-          if (isolated) {
+           if (isolated) {
             if (brief.startsWith("Current assignment: record PLAN")) {
               const frozen = await pin(field("campaign_evidence_root"), "report", plan)
               stepPlan = JSON.stringify(frozen)
@@ -859,8 +859,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             }
             expect(brief).toContain("only confirmed PLAN")
             expect(brief).toContain("Do not record PLAN again, restart the attempt, or revisit earlier steps.")
-            expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
-          }
+             expect(brief).toContain(`Exact authorized planner report follows:\n${plan}`)
+           } else {
+             const draft = `${field("evidence_root")}/baseline-draft.txt`
+             if (!turns.includes("do-partial")) {
+               await save(draft, "Saved observation")
+               return reply("do-partial", "The observation is saved. DO is still open.")
+             }
+             expect(brief).toContain("Continue the open DO")
+             expect(brief).toContain("do not repeat completed work")
+             expect(await fs.readFile(path.join(project, draft), "utf8")).toBe("Saved observation")
+           }
           return reply("measure", `**Measurement finished; the baseline is recorded.** See [the report](https://example.invalid/report) and \`baseline.json\` for the exact measurement inputs and results.\n\nFull measurement details stay available.\n\nSOFT-FACTORY ${JSON.stringify({
             packet: await packet(field("evidence_root"), "check-measurement"),
           })}`)
@@ -1120,7 +1129,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(turns).toEqual([
         "entry", ...(isolated ? ["entry-scope-answer", "entry-worktree", "entry-scout", "entry-with-facts"] : []), "prepare", ...(isolated
           ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"] : ["auth-rejected"]),
-        "open-step", ...(isolated ? ["do-echoed-plan"] : []), "measure", "check-measurement", "record-step-evidence-request",
+         "open-step", isolated ? "do-echoed-plan" : "do-partial", "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",
         ...(isolated ? ["record-step-blocked", "recover-step", "check-measurement-recovered", "check-handoff-echo"] : []),
         "record-check", "step-retro", "step-act",

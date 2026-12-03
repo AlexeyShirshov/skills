@@ -349,10 +349,13 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     return "incomplete" as const
   }
 
-  async function runDo(previous?: PdcaReport) {
-    return invoke(executor, previous ? `do${turn()}:reconcile-plan-echo` : `do${turn()}`, [
+  async function runDo(previous?: PdcaReport, resumeOpenDo = false) {
+    const suffix = resumeOpenDo ? ":continue-open-do" : previous ? ":reconcile-plan-echo" : ""
+    return invoke(executor, `do${turn()}${suffix}`, [
       `Current assignment: execute DO for cycle N=${attempt.state.N}, revision r${attempt.state.r}, attempt n${attempt.state.n}. The PLAN is already recorded; its receipt is not a DO result.`,
-      ...(previous ? [
+      ...(previous && resumeOpenDo ? [
+        `Continue the open DO from ${pdcaSource(previous)}, which did not provide a valid result receipt. Inspect the current files and recorded progress before working. Preserve drafts, evidence, the pre-work baseline and counters. Complete the remaining authorized work in this attempt; do not repeat completed work, record PLAN again, or open a new attempt.`,
+      ] : previous ? [
         `The previous response ${pdcaSource(previous)} only confirmed PLAN. Inspect the assigned step and worktree first; preserve any existing work and evidence for this attempt. Then carry out the authorized DO and return its candidate or incomplete result. Do not record PLAN again, restart the attempt, or revisit earlier steps.`,
       ] : []),
       profile(),
@@ -366,12 +369,20 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       "For a complete candidate, write the ready CHECK brief and package it using the installed scripts/check_handoff.py candidate procedure. Include only the applicable overlay sections verbatim; give CHECK no installed file paths.",
       'For a ready candidate, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
       'If DO cannot finish under the contract and you are returning DO → ACT, report cause, evidence and remaining requirements, then end with: SOFT-FACTORY {"outcome":"cannot-finish"}. A transport issue or pending verification is not this outcome.',
-      ...(previous ? ["Exact authorized planner report follows:", input.plan.text] : []),
+      ...(previous && !resumeOpenDo ? ["Exact authorized planner report follows:", input.plan.text] : []),
     ].join("\n"), async () => {
       const state = await requireStatus(attempt.plan)
       const phase = attempt.finding ? "DO" : "PLAN"
       const lines = state.split(/\r?\n/u)
       const isOpen = (name: string) => lines.includes(`- phase: \`${name}\` · record: \`open\` · outcome: \`pending\``)
+      if (resumeOpenDo) {
+        const { N, r, n } = attempt.state
+        if (!isOpen("DO") || !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
+          throw new Error("the recorded DO phase or counters changed before continuation")
+        }
+        await verifyPdcaArtifact(root, attempt.plan, attempt.plan.path)
+        return
+      }
       // A campaign can persist its first PLAN→DO transition before the executor starts work.
       const alreadyOpen = !previous && work.nestedCampaignStep && turn() === "" && isOpen("DO")
       if (!isOpen(phase) && !alreadyOpen) {
@@ -443,9 +454,11 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
   for (;;) {
     let doReport = await runDo()
     let result: z.infer<typeof candidate>
+    let receiptMissing = true
     try {
       const response = receipt(doReport.text, work.nestedCampaignStep && turn() === ""
         ? z.union([candidate, planReceipt]) : candidate)
+      receiptMissing = false
       if ("plan" in response) {
         const { plan, state } = attempt
         if (response.plan.path !== plan.path || response.plan.sha256 !== plan.sha256 ||
@@ -455,13 +468,19 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         }
         await publish("DO", doReport, "The reply only confirms PLAN. Reissue DO for the same attempt if PLAN is still open.")
         doReport = await runDo(doReport)
+        receiptMissing = true
         result = receipt(doReport.text, candidate)
       } else {
         result = response
       }
     } catch (error) {
-      await publish("DO", doReport, "Pause: the executor did not provide a valid candidate or incomplete-DO report.")
-      throw new Error(`DO did not return a candidate or incomplete result from ${pdcaSource(doReport)}: ${error instanceof Error ? error.message : String(error)}`)
+      if (!work.nestedCampaignStep || !receiptMissing) {
+        await publish("DO", doReport, "Pause: the executor did not provide a valid candidate or incomplete-DO report.")
+        throw new Error(`DO did not return a candidate or incomplete result from ${pdcaSource(doReport)}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      await publish("DO", doReport, "The result receipt is missing or invalid. Continue the same recorded DO once if it is still open.")
+      doReport = await runDo(doReport, true)
+      result = receipt(doReport.text, candidate)
     }
     if ("outcome" in result) {
       await publish("DO", doReport, "Record incomplete execution and proceed to ACT without CHECK.")
