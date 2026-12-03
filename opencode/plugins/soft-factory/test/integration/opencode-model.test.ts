@@ -672,8 +672,14 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     }
   }, 90_000)
 
-  it.each([false, true])("runs one incremental measurement step and applies a preset STOP (isolated worktree: %s)", async (isolated) => {
+  it.each([
+    { isolated: false, unresolvedDispatch: false },
+    { isolated: true, unresolvedDispatch: false },
+    { isolated: false, unresolvedDispatch: true },
+  ])("routes incremental measurement ($isolated isolated, $unresolvedDispatch unresolved dispatch)", async ({ isolated, unresolvedDispatch }) => {
     let plan = ""
+    const correctedPlan = 'Measure the existing baseline; preserve required changes for a later step.\nSOFT-FACTORY {"kind":"current-state"}'
+    const dispatchConflict = "The assigned measurement requires changing the deliverable."
     const turns: string[] = []
     const briefs = new Map<string, string>()
     const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
@@ -807,7 +813,21 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             return reply("second-act", { state: "completed" })
           }
         }
-        if (brief.includes("step_kind: current-state")) {
+         if (brief.includes("Soft Factory technical escalation") && brief.includes("Last exact assignment:")) {
+           expect(unresolvedDispatch).toBe(true)
+           expect(brief).toContain(dispatchConflict)
+           expect(brief).toContain("record-corrected-plan-dispatch")
+           return reply("primary-dispatch-diagnosis", { route: "blocked", diagnosis: "The corrected dispatch still conflicts.", detail: "PLAN remains pending." })
+         }
+         if (unresolvedDispatch && /^Soft Factory run_/u.test(brief)) {
+           return respond(parsed, response, "Waiting for the factory.")
+         }
+         if (brief.includes("Correct the PLAN dispatch for the same unopened campaign step")) {
+           expect(brief).toContain(dispatchConflict)
+           expect(brief).toContain(plan)
+           return reply("correct-plan-dispatch", correctedPlan)
+         }
+         if (brief.includes("step_kind: current-state")) {
           if (!isolated) {
             if (rejectedBrief === undefined) {
               rejectedBrief = brief
@@ -816,7 +836,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
                 .end(JSON.stringify({ error: { code: "token_expired", message: "Provided authentication token is expired." } }))
               return
             }
-            expect(brief).toBe(rejectedBrief)
+             if (!turns.includes("dispatch-conflict")) {
+               expect(brief).toBe(rejectedBrief)
+               expect(brief).toContain("Before pinning or recording PLAN")
+               return reply("dispatch-conflict", { state: "dispatch-conflict", reason: dispatchConflict })
+             }
+             expect(brief).toContain(createHash("sha256").update(correctedPlan).digest("hex"))
+             if (unresolvedDispatch) {
+               return reply("dispatch-still-conflicts", { state: "dispatch-conflict", reason: dispatchConflict })
+             }
           }
            if (isolated) {
             if (brief.startsWith("Current assignment: record PLAN")) {
@@ -843,7 +871,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             }
             expect(brief).toContain("Correct the stale campaign Allowed surface only if it reflects those existing limits.")
           }
-          const frozen = await pin(field("step_evidence_root"), "report", plan)
+           const frozen = await pin(field("step_evidence_root"), "report", isolated ? plan : correctedPlan)
           stepPlan = JSON.stringify(frozen)
           // The executor can record PLAN→DO before the measurement is dispatched.
           await stepStatus(isolated ? "PLAN" : "DO", "open", "pending")
@@ -1010,7 +1038,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       git("worktree", "add", "--detach", origin)
       git("-C", origin, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "Previous run base")
     }
-    plan = `Campaign entry and measurement contract.\nSOFT-FACTORY ${JSON.stringify({
+    const goal = isolated ? "Campaign entry and measurement contract." :
+      "Campaign entry: measure the current baseline and complete the existing draft deliverable in this first step."
+    plan = `${goal}\nSOFT-FACTORY ${JSON.stringify({
       form: "incremental", first: { overlay: "none", kind: "current-state" },
     })}`
     const server = await serve(project, fixture.home)
@@ -1026,7 +1056,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         return data?.data ?? data
       }
       await waitForSoftFactory(server.baseURL, server.authorization, project)
-      const chat = await api("", { title: "Campaign origin", location: { directory: origin } })
+      const chat = await api("", { title: "Campaign origin", location: { directory: origin }, ...(unresolvedDispatch ? { agent: "alpha" } : {}) })
       const command = (text: string) => api(`/${chat.id}/command`, { name: "soft-factory", text, delivery: "queue" })
       let reportCommand: string | undefined
       const outcome = async (count: number, expectedBlocker = false) => {
@@ -1101,7 +1131,20 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         expect(turns).toEqual(["entry", "prepare", "auth-rejected"])
         await command(`--resume ${/run_[a-z0-9_]+/u.exec(blocked)![0]}`)
       }
-      const done = await outcome(1)
+       if (unresolvedDispatch) {
+         await expect.poll(() => turns.at(-1), { timeout: 15_000 }).toBe("primary-dispatch-diagnosis").catch(async (error) => {
+           throw new Error(`${error}\n${turns.join(", ")}\n${server.logs()}`)
+         })
+         const messages = await api(`/${chat.id}/message?type=user&limit=20`) as Array<{ text?: string }>
+         expect(messages.filter(({ text }) => text?.includes("Soft Factory technical escalation"))).toHaveLength(1)
+         expect(turns).toEqual([
+           "entry", "prepare", "auth-rejected", "dispatch-conflict", "correct-plan-dispatch",
+           "dispatch-still-conflicts", "primary-dispatch-diagnosis",
+         ])
+         expect(stepRecords.size).toBe(0)
+         return
+       }
+       const done = await outcome(1)
       const runID = /run_[a-z0-9_]+/u.exec(done)![0]
       const step = "campaign:step:1"
       const executorPrompts = await api(`/${pdcaWorkerID(runID, "pdca-executor", step)}/message?type=user&limit=40`)
@@ -1114,7 +1157,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "check-measurement", "check-measurement-recheck",
         ...(isolated ? ["check-measurement-recovered"] : []), "step-retro",
       ])
-      const plannerMessages = await api(`/${pdcaWorkerID(runID, "pdca-planner")}/message?limit=30`)
+       const plannerMessages = await api(`/${pdcaWorkerID(runID, "pdca-planner")}/message?limit=30`)
+       if (!isolated) {
+         expect(plannerMessages.some((message: { text?: string }) =>
+           message.text?.includes("Correct the PLAN dispatch for the same unopened campaign step"))).toBe(true)
+       }
       const boundary = plannerMessages.find((message: { content?: Array<{ text?: string }> }) =>
         message.content?.some(({ text }) => text?.includes('"route":"final-check"')))
       const wholeChecks = await api(`/${pdcaWorkerID(runID, "pdca-check", `campaign:whole-goal:${boundary.id}`)}/message?limit=30`)
@@ -1133,7 +1180,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
       expect(turns).toEqual([
         "entry", ...(isolated ? ["entry-scope-answer", "entry-worktree", "entry-scout", "entry-with-facts"] : []), "prepare", ...(isolated
-          ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"] : ["auth-rejected"]),
+           ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"]
+           : ["auth-rejected", "dispatch-conflict", "correct-plan-dispatch"]),
          "open-step", ...(isolated ? ["do-echoed-plan"] : ["do-partial", "do-premature-stop"]),
          "measure", "check-measurement", "record-step-evidence-request",
         "observe-doc", "gather-step-evidence", "check-measurement-recheck",

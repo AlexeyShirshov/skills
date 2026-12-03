@@ -21,7 +21,13 @@ const stepHistoryBaseline = z.object({
 const stepPlanReceipt = z.union([
   z.object({ plan: Ref, state: countersSchema }).strict(),
   z.object({ state: z.literal("scope-conflict"), question: z.string().trim().min(1).max(2000) }).strict(),
+  z.object({ state: z.literal("dispatch-conflict"), reason: z.string().trim().min(1).max(2000) }).strict(),
 ])
+const dispatchCorrection = z.object({ kind: z.enum(["current-state", "change"]) }).strict()
+const checkDispatch = [
+  "Before pinning or recording PLAN, compare its mandatory deliverables and operations with the assigned step kind and the instructions below. For current-state, allow evidence that records the measurement, but check whether PLAN also requires completing or changing deliverables beyond that measurement. For change, verify the required comparable basis.",
+  'If the assignment contradicts PLAN or lacks the basis required for its step kind, leave the step unrecorded and return SOFT-FACTORY {"state":"dispatch-conflict","reason":"cite the exact conflicting requirements or missing basis"}. Use scope-conflict separately when a user decision about authorized scope is needed.',
+].join("\n")
 const scopeDecision = z.discriminatedUnion("route", [
   z.object({ route: z.literal("reconcile"), surface: z.string().trim().min(1), basis: z.string().trim().min(1) }).strict(),
   z.object({ route: z.literal("clarify"), question: z.string().trim().min(1).max(2000) }).strict(),
@@ -196,26 +202,33 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         }
         return invoke(role, `${stepKey}:${turn}`, brief, beforeSend, stepKey)
       }
-      const planHash = sha256(current.text)
-      const planRef = { path: `${stepEvidence}/report-${planHash}.md`, sha256: planHash }
       await requirePdcaDirectories(root, [stepBase, stepEvidence])
-      const openBrief = [
+      let dispatchHistory: string | undefined
+      const stepPlanRef = () => {
+        const sha = sha256(current.text)
+        return { path: `${stepEvidence}/report-${sha}.md`, sha256: sha }
+      }
+      const openBrief = () => [
         `Current assignment: record PLAN for campaign step ${step}. Previous steps are history; do not close or revisit their ACT.`,
         campaignContext,
         `step_id: ${step}; step_kind: ${kind}; step_overlay: ${overlay}\nstep_evidence_root: ${stepEvidence}`,
         ...(step > 1 ? [`Before your first write, verify that the shared checkpoint records step ${step - 1} with accepted ACT completed; preserve the prior records and ownership history.`] : []),
         checkScope,
+        checkDispatch,
+        ...(dispatchHistory ? [dispatchHistory] : []),
         `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record as open PLAN, pending outcome. Do not start DO or run the step in this turn.`,
-        `Record this exact step PLAN reference in the shared status and in the receipt: ${JSON.stringify(planRef)}. The campaign-level copy does not replace the step artifact.`,
+        `Record this exact step PLAN reference in the shared status and in the receipt: ${JSON.stringify(stepPlanRef())}. The campaign-level copy does not replace the step artifact.`,
         kind === "current-state" ?
           "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT." :
           "Before change-producing work, verify that the recorded basis is accepted and applicable. If the initial PLAN already establishes a comparable current value, carry its exact evidence into the baseline record as specified by the campaign contract.",
         'After recording, end with: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":1,"rv":1}} using the actual recorded counters.',
+        `Exact planner report to verify and record:\n${current.text}`,
       ].join("\n")
       async function readHandoff(report: PdcaReport) {
         const handoff = receipt(report.text, stepPlanReceipt)
-        if (handoff.state === "scope-conflict") return handoff
-        if (handoff.plan.sha256 !== planHash || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
+        if (!("plan" in handoff)) return handoff
+        const planRef = stepPlanRef()
+        if (handoff.plan.sha256 !== planRef.sha256 || handoff.state.r !== 1 || handoff.state.n !== 1 || handoff.state.rv !== 1) {
           throw new Error("campaign step handoff does not match the exact PLAN and recorded initial counters")
         }
         await verifyPdcaArtifact(root, handoff.plan, planRef.path)
@@ -230,12 +243,13 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
           const recovered = await stepInvoke(executor, `${turn}:reconcile`, [
             `Recover the PLAN handoff for campaign step ${step}. The earlier response ${pdcaSource(opened)} did not pass verification: ${errorMessage(error)}.`,
             "Inspect the assigned step's records before writing. If the exact authorized PLAN was pinned at another path, verify its bytes and pin the same report at the required step path. Correct the reference in this step's shared status and in the receipt; preserve existing counters, checkpoints and history. If the step has not been opened, record only the already authorized PLAN below. Do not regenerate the PLAN, revisit earlier ACT, run DO or commit.",
-            openBrief,
+            openBrief(),
           ].join("\n"))
           try {
             return { opened: recovered, handoff: await readHandoff(recovered) }
           } catch {
             await input.onDecision?.(`Step ${step} PLAN recovery`, recovered, "Retry recording the authorized PLAN with its exact text included; keep DO on hold.")
+            const planRef = stepPlanRef()
             const recorded = await stepInvoke(executor, `${turn}:inline`, [
               `PLAN recording only: campaign step ${step}. The preceding reply did not confirm that this PLAN was recorded.`,
               campaignContext,
@@ -243,6 +257,8 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
               `The planner report ${pdcaSource(current)} below is already authorized. It is the only PLAN to record.`,
               `Pin the exact report at ${planRef.path} and verify SHA-256 ${planRef.sha256}. The source message is authoritative for the exact bytes.`,
               checkScope,
+              checkDispatch,
+              ...(dispatchHistory ? [dispatchHistory] : []),
               `Inspect the shared status for "### Step ${step}" before editing. If the exact PLAN is already recorded, reuse it and correct its reference to the required step path if needed. Otherwise verify the accepted basis where applicable and record only this step's initial counters, PLAN checkpoint and base cycle skeleton with a pending outcome. Preserve all prior step records. Do not reopen ACT, run DO or commit.`,
               `Return a receipt only after verifying the PLAN and its entry in the shared status. End with SOFT-FACTORY {"plan":${JSON.stringify(planRef)},"state":{"N":${step},"r":1,"n":1,"rv":1}}, using the actual recorded N.`,
               "Exact authorized planner report follows:",
@@ -258,10 +274,42 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         }
       }
       let { opened, handoff } = await recoverHandoff(
-        await stepInvoke(executor, "record-plan", openBrief + campaignEnvironmentBrief(environment), captureStepHistory),
+        await stepInvoke(executor, "record-plan", openBrief() + campaignEnvironmentBrief(environment), captureStepHistory),
         "record-plan",
       )
-      while (handoff.state === "scope-conflict") {
+      let correctedDispatch = false
+      while (!("plan" in handoff)) {
+        if (handoff.state === "dispatch-conflict") {
+          const reason = `Campaign step ${step} PLAN dispatch conflict: ${handoff.reason} (${pdcaSource(opened)})`
+          if (correctedDispatch) throw new Error(reason)
+          await input.onDecision?.(`Step ${step} PLAN dispatch`, opened, "Keep DO on hold and return the conflicting assignment to the same planner.")
+          const corrected = await stepInvoke(planner, "correct-plan-dispatch", [
+            campaignContext,
+            `Correct the PLAN dispatch for the same unopened campaign step ${step}. ${reason}`,
+            `Assigned kind: ${kind}; overlay: ${overlay}. Original campaign PLAN: ${pdcaSource(plan)}.`,
+            "Do not change the immutable charter, original goal, criteria, scope, authorizations or overlay. Return a complete corrected step PLAN. Keep measurement and change distinct: if measurement must come first, preserve any deferred deliverables as binding campaign requirements for the subsequent change. Select change only if an accepted or PLAN-established comparable basis supports it, and cite that basis.",
+            'End with SOFT-FACTORY {"kind":"current-state"} or {"kind":"change"}. If the dispatch cannot be corrected within the charter, explain why and omit the receipt.',
+            `Exact conflicting step PLAN:\n${current.text}`,
+          ].join("\n"))
+          let decision: z.infer<typeof dispatchCorrection>
+          try {
+            decision = receipt(corrected.text, dispatchCorrection)
+          } catch (error) {
+            throw new Error(`${reason}; planner correction ${pdcaSource(corrected)} was not dispatchable: ${errorMessage(error)}`)
+          }
+          if (step > 1 && decision.kind !== "change") {
+            throw new Error(`${reason}; planner correction ${pdcaSource(corrected)} would re-open baseline measurement after an accepted step`)
+          }
+          dispatchHistory = `Record why the dispatch was corrected: initial PLAN ${pdcaSource(current)} (kind ${kind}), conflicting assignment ${pdcaSource(opened)}, and planner correction ${pdcaSource(corrected)} (kind ${decision.kind}). Preserve the immutable charter. If a different PLAN is already pinned in this step's status, report a dispatch conflict rather than overwriting it.`
+          current = corrected
+          kind = decision.kind
+          correctedDispatch = true
+          const turn = "record-corrected-plan-dispatch"
+          const reconciled = await recoverHandoff(await stepInvoke(executor, turn, openBrief() + campaignEnvironmentBrief(environment)), turn)
+          opened = reconciled.opened
+          handoff = reconciled.handoff
+          continue
+        }
         const conflict = opened
         let question = handoff.question
         let questionSource = conflict
@@ -293,7 +341,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
             `The exact planner decision ${pdcaSource(resolved)} found that the unchanged charter authorizes this campaign surface: ${decision.surface}`,
             `Supporting basis: ${decision.basis}`,
             "Independently verify that basis against the pinned charter and original PLAN. Correct the stale campaign Allowed surface only if it reflects those existing limits. Cite the previous text and authority in the durable record; preserve history and all protections. If the conflict remains, return another scope question.",
-            openBrief,
+            openBrief(),
           ].join("\n"))
           const reconciled = await recoverHandoff(recorded, scopeTurn)
           opened = reconciled.opened
