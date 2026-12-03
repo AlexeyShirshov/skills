@@ -690,6 +690,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const secondPlan = 'Check the second campaign increment.\nSOFT-FACTORY {"route":"next","overlay":"none"}'
     const secondChange = 'Change the second increment from the observed fixture baseline.\nSOFT-FACTORY {"kind":"change"}'
     const secondBasis = "The disposable fixture contains two compatible rows and no foreign key."
+    const missingBasis = "Supply the target mapping for this exact fixture."
     const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
     const entryQuestion = "The prior step's status excludes measurement; the campaign charter permits it. Which applies to this successor?"
     const entryAnswer = "Use the campaign charter for the successor; the old limit belongs to the prior step."
@@ -846,6 +847,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
          }
          if (brief.includes("Resolve the same unopened step 2 using the bounded probe")) {
            expect(brief).toContain(secondBasis)
+           return reply("basis-pending", { state: "needs-facts", question: missingBasis })
+         }
+         if (brief.includes("Continue the same unopened step 2 from")) {
+           expect(brief).toContain("The one PLAN probe has already run; do not run it again.")
+           expect(brief).toContain("The mapping is child.OwnerId to parent.Id.")
+           expect(stepRecords.has(2)).toBe(false)
            return reply("plan-with-observed-basis", secondChange)
          }
          if (brief.includes("Correct the PLAN dispatch for the same unopened campaign step")) {
@@ -1109,7 +1116,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             return notices.at(-1)!
           }
           const blockers = messages.filter((text) => text.includes("Blocked:"))
-           const unexpected = blockers.filter((text) => !text.includes(secondBlocked))
+           const unexpected = blockers.filter((text) => !text.includes(secondBlocked) && !text.includes(missingBasis))
            if (unexpected.length > 1) throw new Error(`${blockers.join("\n")}\n${turns.join(", ")}\n${server.logs()}`)
           if (blockers.length) {
             expect(blockers[0]).toContain(isolated ? preservationBlocked : authBlocked)
@@ -1144,10 +1151,18 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         expect(forms).toHaveLength(1)
         expect(forms[0].fields[0].description).toContain(preservationBlocked)
         expect(forms[0].fields[0].description).toContain(preservationVerification)
-        await api(`/${chat.id}/form/${forms[0].id}/reply`, {
-          answer: { approved: true },
-        })
-        const nextForm = async () => (await api(`/${chat.id}/form`)).find(
+         await api(`/${chat.id}/form/${forms[0].id}/reply`, {
+           answer: { approved: true },
+         })
+         const basisCommand = async () => {
+           const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string } }>
+           const notice = inbox.find((item) => item.payload?.text?.includes(missingBasis))?.payload?.text ?? ""
+           return /--resume run_[a-z0-9_]+ --facts msg_[a-zA-Z0-9]+/u.exec(notice)?.[0]
+         }
+         await expect.poll(basisCommand, { timeout: 15_000 }).toBeDefined()
+         expect(stepRecords.has(2)).toBe(false)
+         await command(`${await basisCommand()}\nThe mapping is child.OwnerId to parent.Id.`)
+         const nextForm = async () => (await api(`/${chat.id}/form`)).find(
           (form: { fields: Array<{ description?: string }> }) => form.fields[0]?.description?.includes(secondBlocked),
         )
         await expect.poll(nextForm, { timeout: 15_000 }).toBeDefined()
@@ -1215,7 +1230,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         "record-check", "step-retro", "step-act",
         ...(isolated ? [
           "discovery", "boundary-next", "second-dispatch-conflict", "second-dispatch-correction", "request-basis-probe",
-          "observe-basis-probe", "plan-with-observed-basis", "open-second", "do-second", "check-second", "record-second-blocked",
+          "observe-basis-probe", "basis-pending", "plan-with-observed-basis", "open-second", "do-second", "check-second", "record-second-blocked",
           "recover-second", "check-second-recovered", "record-second", "second-retro", "second-act",
         ] : []),
         "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
