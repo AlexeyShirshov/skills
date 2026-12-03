@@ -119,10 +119,16 @@ export async function regatherPdcaEvidence(options: {
     throw new Error("CHECK requested evidence after that criterion's allowance was spent")
   }
   request.criteria.forEach((id) => allowance.add(id))
+  const exactRequest = [
+    `Requested criteria: ${JSON.stringify(request.criteria)}.`,
+    "Exact independent CHECK report follows. Use its evidence request to determine the required scope and depth of verification.",
+    checked.text,
+  ].join("\n")
   const observation = request.scout ? await invoke("pdca-scout", `check-observe${suffix}`, [
     `Workspace: ${root}\nExact pinned CHECK request: ${JSON.stringify(request.check)}.`,
     "Gather only the requested read-only facts on the same frozen candidate. For a requested baseline comparison, look for available pre-work records and independent history under your existing permissions. Return facts and exact evidence pointers. Do not edit, run proving commands or judge.",
     sessionHistoryAccess,
+    exactRequest,
   ].join("\n")) : undefined
   const brief = [
     profile,
@@ -131,12 +137,15 @@ export async function regatherPdcaEvidence(options: {
     "Execute only the proving action explicitly requested by CHECK, if any. Preserve the frozen product, tests and identity. Do not change the revision, attempt, or defect history. Record evidence and diagnostics from the request in the existing CHECK.",
     "Handle routine verification setup failures within the authorized request and existing permissions. Complete the independent parts of the consolidated request even if one part is blocked. Ask for input only if the governing contract requires a user decision or authorization.",
     "For each requested observation, use the available evidence and authorized methods that answer that same question. For a requested preservation comparison, use the recorded baseline or look for existing pre-work snapshots and independently attributable change history within your permissions. Do not use current Git status alone as proof of the starting contents.",
+    "Before collecting evidence, identify the requested population, the property to verify, and what would establish it. If CHECK asks for full coverage, enumerate the cases or justify groups that share the same proof and map every case to a result. When CHECK asks for semantic agreement, verify the meaning against the relevant source and expected result; counts, links, lexical matches and samples do not establish it.",
+    "Compare the results from your work and any scout against the entire request before handoff. Within this same assignment, finish any missing work allowed by the request. Record the verified coverage, mismatches and remaining gaps with exact identifiers or references. Report what prevented verification where a gap remains.",
     "When a protected file differs and CHECK needs attribution, inspect the existing OpenCode session history during this same re-gather, even if the scout was assigned a different item. Bound the search to the checkout and the before/after snapshot interval; include concurrent sessions for that checkout, not only this run's children.",
     sessionHistoryAccess,
     "Look for successful tool operations that actually wrote the path, including patches and shell commands. Record the session, message and tool IDs, operation time, target and result. Where recorded edits and available bytes allow it, replay or reverse the edits in memory and compare the hashes against the snapshots. Never rewrite the protected file. A matching timestamp, a mention of the path, or an unrelated session's claim is not proof of a write.",
     "In the handoff, account for every item in the consolidated request with the observed result and evidence pointer, or the concrete diagnostic that prevented obtaining it. For unresolved attribution, identify which relevant history was inspected or the specific access failure; do not report history unavailable solely because the file is untracked or the scout did not inspect the session journal.",
     "Package a fresh candidate CHECK handoff for the same candidate with the evidence or actual resource failure. Include the complete CHECK contract and applicable PLAN-selected sections. The checker decides on the result.",
     'After recording and packaging, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
+    exactRequest,
   ].join("\n")
   const gathered = await invoke(executor, `check-gather${suffix}`, brief)
   let next: Ref
@@ -156,8 +165,8 @@ export async function regatherPdcaEvidence(options: {
       ])
     })
     next = receipt(resumed.text, packetReceipt).packet
-    if (next.sha256 === packet.sha256) throw new Error("re-gather after compaction returned the original CHECK packet")
   }
+  if (next.sha256 === packet.sha256) throw new Error("re-gather returned the original CHECK packet")
   await verifyCheckPacket(root, evidence, next, attempt, /^regather$/u)
   return next
 }

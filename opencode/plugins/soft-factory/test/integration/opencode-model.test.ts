@@ -682,7 +682,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const dispatchConflict = "The assigned measurement requires changing the deliverable."
     const turns: string[] = []
     const briefs = new Map<string, string>()
-    const preservationRequest = "DOC-1 needs an outside observation. PRESERVE-1 needs attribution of a protected file change."
+    const preservationRequest = [
+      "DOC-1 needs an outside observation: verify each example against its exact overload and expected result.",
+      "PRESERVE-1 needs attribution of a protected file change.",
+    ].join("\n")
     const preservationBlocked = "The existing write record is unavailable."
     const preservationVerification = "Verify the newly available write record."
     const secondBlocked = "The second step needs its own test authorization."
@@ -988,6 +991,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         }
         if (brief.includes("Exact pinned CHECK request:")) {
           expect(brief).toContain("use the configured CLI (`opencode api`)")
+          expect(brief).toContain(preservationRequest)
           return reply("observe-doc", "DOC-1: the protected file protocol is documented.")
         }
         if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
@@ -1009,6 +1013,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(brief).toContain("Do not change the revision, attempt, or defect history.")
           if (brief.includes("Active step: 1;")) {
             expect(brief).toContain("Exact observation report:")
+            expect(brief).toContain(preservationRequest)
+            expect(brief).toContain('Requested criteria: ["DOC-1","PRESERVE-1"]')
+            expect(brief).toContain("map every case to a result")
+            expect(brief).toContain("Compare the results from your work and any scout against the entire request before handoff.")
             expect(brief).toContain("inspect the existing OpenCode session history during this same re-gather, even if the scout was assigned a different item")
             expect(brief).toContain("include concurrent sessions for that checkout")
             expect(brief).toContain("opencode api get '/api/session/<sessionID>/message?limit=100'")
