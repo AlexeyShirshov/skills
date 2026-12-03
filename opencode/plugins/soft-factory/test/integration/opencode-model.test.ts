@@ -710,9 +710,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       return pinned
     }
     const stepStatus = (phase: string, state: string, outcome: string, step = 1) => {
+      const attemptDisplay = step === 2 ? " (1/3)" : ""
       stepRecords.set(step, [
         `### Step ${step}`, "#### Current state",
-        "- cycle: `N=1` · revision: `r=1` · attempt: `n=1`",
+        `- cycle: \`N=1\` · revision: \`r=1\` · attempt: \`n=1\`${attemptDisplay}`,
         `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
         "#### PLAN record", step === 1 ? stepPlan : secondFrozen, "#### Approval record", "not applicable: autonomous",
       ].join("\r\n"))

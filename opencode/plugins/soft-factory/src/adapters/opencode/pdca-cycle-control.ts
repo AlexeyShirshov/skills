@@ -336,6 +336,11 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     input.onDecision?.(`${phase} · cycle ${attempt.state.N}, r${attempt.state.r}/n${attempt.state.n}`, report, next)
   let attempt: Attempt = { plan: work.plan, state: work.initial ?? { N: 1, r: 1, n: 1, rv: 1 } }
   const evidence = () => `${evidenceBase}/rv${attempt.state.rv}`
+  function hasRecordedCounters(lines: string[]) {
+    const { N, r, n } = attempt.state
+    const counters = `- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``
+    return lines.includes(counters) || (work.nestedCampaignStep && lines.includes(`${counters} (${n}/3)`))
+  }
   async function validateCandidatePacket(packet: Ref) {
     if (work.nestedCampaignStep) {
       await verifyCheckPacket(root, evidence(), packet, attempt.state.n, undefined, true)
@@ -417,8 +422,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       const lines = state.split(/\r?\n/u)
       const isOpen = (name: string) => lines.includes(`- phase: \`${name}\` · record: \`open\` · outcome: \`pending\``)
       if (reason) {
-        const { N, r, n } = attempt.state
-        if (!isOpen("DO") || !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
+        if (!isOpen("DO") || !hasRecordedCounters(lines)) {
           throw new Error("the recorded DO phase or counters changed before continuation")
         }
         await verifyPdcaArtifact(root, attempt.plan, attempt.plan.path)
@@ -434,7 +438,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         const cycle = `cycle: \`N=${N}\` · revision: \`r=${r}\``
         const currentAttempt = `attempt: \`n=${n}\``
         const countersMatch = work.nestedCampaignStep && turn() === ""
-          ? lines.includes(`- ${cycle} · ${currentAttempt}`)
+          ? hasRecordedCounters(lines)
           : state.includes(cycle) &&
             (state.includes(currentAttempt) || (attempt.finding && state.includes(`attempt: \`n=${n - 1}\``)))
         if (!countersMatch) {
@@ -618,9 +622,8 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
             check.text,
           ].join("\n"), async () => {
             const lines = (await requireStatus(attempt.plan)).split(/\r?\n/u)
-            const { N, r, n } = attempt.state
             if (!lines.includes("- phase: `CHECK` · record: `open` · outcome: `pending`") ||
-                !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
+                !hasRecordedCounters(lines)) {
               throw new Error("the recorded CHECK phase or counters changed before handoff recovery")
             }
             await verifyPdcaArtifact(root, packet, packet.path)
@@ -733,9 +736,8 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         attempt: work.nestedCampaignStep ? attempt.state.n : undefined,
         async beforeCompactionRecovery() {
           const lines = (await requireStatus(attempt.plan)).split(/\r?\n/u)
-          const { N, r, n } = attempt.state
           if (!lines.includes("- phase: `CHECK` · record: `open` · outcome: `pending`") ||
-              !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
+              !hasRecordedCounters(lines)) {
             throw new Error("the recorded CHECK phase or counters changed before re-gather recovery")
           }
         },
