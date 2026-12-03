@@ -46,7 +46,13 @@ const checkRoute = z.discriminatedUnion("route", [
   }).strict(),
 ])
 const accepted = z.object({ verdict: z.literal("accepted"), packet: Ref, actReady }).strict()
-const candidate = z.union([packetReceipt, z.object({ outcome: z.literal("cannot-finish") }).strict()])
+const incompleteDo = z.object({
+  outcome: z.literal("cannot-finish"),
+  blocker: z.string().trim().min(1),
+  evidence: Ref,
+  remaining: z.string().trim().min(1),
+}).strict()
+const candidate = z.union([packetReceipt, incompleteDo, z.object({ outcome: z.literal("cannot-finish") }).strict()])
 const planReceipt = z.object({ plan: Ref, state: countersSchema }).strict()
 
 type CycleControl = {
@@ -354,12 +360,16 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     return "incomplete" as const
   }
 
-  async function runDo(previous?: PdcaReport, resumeOpenDo = false) {
-    const suffix = resumeOpenDo ? ":continue-open-do" : previous ? ":reconcile-plan-echo" : ""
+  async function runDo(previous?: PdcaReport, reason?: "missing-receipt" | "unsubstantiated-stop") {
+    const suffix = reason === "unsubstantiated-stop" ? ":continue-after-unsubstantiated-stop"
+      : reason ? ":continue-open-do" : previous ? ":reconcile-plan-echo" : ""
     return invoke(executor, `do${turn()}${suffix}`, [
       `Current assignment: execute DO for cycle N=${attempt.state.N}, revision r${attempt.state.r}, attempt n${attempt.state.n}. The PLAN is already recorded; its receipt is not a DO result.`,
-      ...(previous && resumeOpenDo ? [
-        `Continue the open DO from ${pdcaSource(previous)}, which did not provide a valid result receipt. Inspect the current files and recorded progress before working. Preserve drafts, evidence, the pre-work baseline and counters. Complete the remaining authorized work in this attempt; do not repeat completed work, record PLAN again, or open a new attempt.`,
+      ...(previous && reason ? [
+        `Continue the open DO from ${pdcaSource(previous)}. ${reason === "unsubstantiated-stop"
+          ? "The previous receipt requested ACT without verified evidence of a concrete blocker."
+          : "The previous turn did not provide a valid result receipt."}`,
+        "Inspect the current files and recorded progress before working. Preserve drafts, evidence, the pre-work baseline and counters. Complete the remaining authorized work in this attempt; do not repeat completed work, record PLAN again, or open a new attempt.",
       ] : previous ? [
         `The previous response ${pdcaSource(previous)} only confirmed PLAN. Inspect the assigned step and worktree first; preserve any existing work and evidence for this attempt. Then carry out the authorized DO and return its candidate or incomplete result. Do not record PLAN again, restart the attempt, or revisit earlier steps.`,
       ] : []),
@@ -373,14 +383,19 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       overlayInstructions,
       "For a complete candidate, write the ready CHECK brief and package it using the installed scripts/check_handoff.py candidate procedure. Include only the applicable overlay sections verbatim; give CHECK no installed file paths.",
       'For a ready candidate, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
-      'If DO cannot finish under the contract and you are returning DO → ACT, report cause, evidence and remaining requirements, then end with: SOFT-FACTORY {"outcome":"cannot-finish"}. A transport issue or pending verification is not this outcome.',
-      ...(previous && !resumeOpenDo ? ["Exact authorized planner report follows:", input.plan.text] : []),
+      ...(work.nestedCampaignStep ? [
+        "An unfinished deliverable, unrun validation or the end of a model turn is not a blocker. Use cannot-finish only for a concrete prerequisite, constraint or failure that prevents further authorized work. Record what you tried, why available remedies cannot proceed and what remains. Leave the recorded phase open until Soft Factory routes ACT.",
+        'For that terminal result, end with: SOFT-FACTORY {"outcome":"cannot-finish","blocker":"concrete reason independent of the work remaining","evidence":{"path":"existing diagnostic in the current evidence root","sha256":"..."},"remaining":"..."}',
+      ] : [
+        'If DO cannot finish under the contract and you are returning DO → ACT, report cause, evidence and remaining requirements, then end with: SOFT-FACTORY {"outcome":"cannot-finish"}. A transport issue or pending verification is not this outcome.',
+      ]),
+      ...(previous && !reason ? ["Exact authorized planner report follows:", input.plan.text] : []),
     ].join("\n"), async () => {
       const state = await requireStatus(attempt.plan)
       const phase = attempt.finding ? "DO" : "PLAN"
       const lines = state.split(/\r?\n/u)
       const isOpen = (name: string) => lines.includes(`- phase: \`${name}\` · record: \`open\` · outcome: \`pending\``)
-      if (resumeOpenDo) {
+      if (reason) {
         const { N, r, n } = attempt.state
         if (!isOpen("DO") || !lines.includes(`- cycle: \`N=${N}\` · revision: \`r=${r}\` · attempt: \`n=${n}\``)) {
           throw new Error("the recorded DO phase or counters changed before continuation")
@@ -408,6 +423,25 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       if (alreadyOpen || previous) await verifyPdcaArtifact(root, attempt.plan, attempt.plan.path)
       await beforeDo?.(attempt.state)
     })
+  }
+
+  async function recordedIncompleteDo(source: PdcaReport) {
+    // Older runs may already have been routed with a bare receipt. Replay the
+    // exact saved assignment rather than applying a new gate to its history.
+    const promptID = pdcaTurnID(input.runID, `${work.turnPrefix ?? ""}record-incomplete-do`)
+    const messages = await roleMessages(input.ctx, source.sessionID)
+    return messages.some((message) => message.type === "user" && message.id === promptID &&
+      message.text?.includes(`Exact DO → ACT source: ${pdcaSource(source)}.`))
+  }
+
+  async function supportedIncompleteDo(result: Exclude<z.infer<typeof candidate>, { packet: Ref }>) {
+    if (!("evidence" in result)) return false
+    const { path } = result.evidence
+    if (!path.startsWith(`${evidence()}/`) || path.split("/").some((part) => part === "" || part === "." || part === "..")) {
+      return false
+    }
+    const bytes = await verifyPdcaArtifact(root, result.evidence, path).catch(() => undefined)
+    return Boolean(bytes?.length)
   }
 
   async function revise(finding: Ref, check: PdcaReport) {
@@ -484,23 +518,33 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         throw new Error(`DO did not return a candidate or incomplete result from ${pdcaSource(doReport)}: ${error instanceof Error ? error.message : String(error)}`)
       }
       await publish("DO", doReport, "The result receipt is missing or invalid. Continue the same recorded DO once if it is still open.")
-      doReport = await runDo(doReport, true)
+      doReport = await runDo(doReport, "missing-receipt")
       result = receipt(doReport.text, candidate)
+    }
+    if (work.nestedCampaignStep && "outcome" in result &&
+        !(await supportedIncompleteDo(result)) && !(await recordedIncompleteDo(doReport))) {
+      await publish("DO", doReport, "Keep DO open: the stop receipt lacks verified evidence of a concrete blocker. Continue the same attempt.")
+      doReport = await runDo(doReport, "unsubstantiated-stop")
+      result = receipt(doReport.text, candidate)
+      if ("outcome" in result && !(await supportedIncompleteDo(result))) {
+        throw new Error(`DO still lacks a candidate or verified blocker evidence from ${pdcaSource(doReport)}`)
+      }
     }
     if ("outcome" in result) {
       await publish("DO", doReport, "Record incomplete execution and proceed to ACT without CHECK.")
       const closed = await invoke(executor, "record-incomplete-do", [
         profile(),
         `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Exact DO → ACT source: ${pdcaSource(doReport)}.`,
+        ...("evidence" in result ? [`Recorded blocker: ${result.blocker}\nDiagnostic: ${JSON.stringify(result.evidence)}\nRemaining work: ${result.remaining}`] : []),
         "Load pdca and read references/act.md. Pin the complete DO result and record DO → ACT (open) with the cause, evidence and residual requirements from DO. CHECK did not run. Add no attempt or goal credit.",
         "Package the mandatory ACT retrospective from the actual phase reports using scripts/check_handoff.py retrospective.",
         'After recording, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
         ...(canFinalizePreparedAct ? [actPreparation("incomplete")] : []),
       ].join("\n"))
-      const result = receipt(closed.text, actPacketReceipt)
-      return finish(result.packet, "close-incomplete-act",
+      const closure = receipt(closed.text, actPacketReceipt)
+      return finish(closure.packet, "close-incomplete-act",
         `Incomplete DO source: ${pdcaSource(doReport)}. No candidate CHECK ran; no PASS or goal credit.`,
-        "DO", "incomplete", result.actReady ? closed : undefined)
+        "DO", "incomplete", closure.actReady ? closed : undefined)
     }
 
     requirePdcaRef(result.packet, `${evidence()}/check-${result.packet.sha256}.md`)
