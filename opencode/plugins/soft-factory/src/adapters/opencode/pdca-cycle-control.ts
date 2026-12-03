@@ -269,11 +269,16 @@ export async function closePdcaAct(options: {
   requireStatus: CycleControl["requireStatus"]
   pin?: { invoke: TerminalReportPin; input: Pick<PdcaDrive, "sessionID" | "runID" | "signal"> }
   prepared?: PreparedPdcaAct
+  campaign?: { root: string; attempt: number }
   captureEnvironment?: boolean
   transportRetrospective?: PdcaDrive["transportRetrospective"]
 }) {
   const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared, captureEnvironment } = options
-  requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
+  if (options.campaign) {
+    await verifyCheckPacket(options.campaign.root, evidence, packet, options.campaign.attempt, undefined, true)
+  } else {
+    requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
+  }
   if (prepared) {
     await Promise.all([
       verifyPdcaArtifact(prepared.root, packet, packet.path),
@@ -331,6 +336,13 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     input.onDecision?.(`${phase} · cycle ${attempt.state.N}, r${attempt.state.r}/n${attempt.state.n}`, report, next)
   let attempt: Attempt = { plan: work.plan, state: work.initial ?? { N: 1, r: 1, n: 1, rv: 1 } }
   const evidence = () => `${evidenceBase}/rv${attempt.state.rv}`
+  async function validateCandidatePacket(packet: Ref) {
+    if (work.nestedCampaignStep) {
+      await verifyCheckPacket(root, evidence(), packet, attempt.state.n, undefined, true)
+    } else {
+      requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
+    }
+  }
   const profile = () => [
     work.profile,
     `status_path: ${statusPath}\nevidence_root: ${evidence()}`,
@@ -351,6 +363,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     const closure = await closePdcaAct({
       ...work, profile: actProfile, plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
+      campaign: work.nestedCampaignStep ? { root, attempt: attempt.state.n } : undefined,
       captureEnvironment: isAccepted && work.onEnvironmentFacts !== undefined,
       transportRetrospective: input.transportRetrospective,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
@@ -555,11 +568,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         "DO", "incomplete", closure.actReady ? closed : undefined)
     }
 
-    if (work.nestedCampaignStep) {
-      await verifyCheckPacket(root, evidence(), result.packet, attempt.state.n, undefined, true)
-    } else {
-      requirePdcaRef(result.packet, `${evidence()}/check-${result.packet.sha256}.md`)
-    }
+    await validateCandidatePacket(result.packet)
     await publish("DO", doReport, `Send the frozen candidate to independent CHECK: \`${result.packet.path}\`.`)
     const regathered = evidenceAllowance.get(attempt.state.r) ?? new Set<string>()
     evidenceAllowance.set(attempt.state.r, regathered)
@@ -712,7 +721,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           'After recording it, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
         ].join("\n"))
         packet = receipt(handed.text, packetReceipt).packet
-        requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
+        await validateCandidatePacket(packet)
         await publish("Expert review", expert, "Send the recorded expert opinion to the independent checker for the same candidate.")
         continue
       }

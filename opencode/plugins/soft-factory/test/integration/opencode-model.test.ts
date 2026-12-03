@@ -806,7 +806,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
               })
             }
             await stepStatus("ACT", "open", "accepted", 2)
-            return reply("record-second", { verdict: "accepted", packet: await packet(root, "second-retro") })
+            return reply("record-second", { verdict: "accepted", packet: await packet(`${root}/attempts/n1`, "second-retro") })
           }
           if (brief.includes("Exact retrospective source:")) {
             await stepStatus("ACT", "completed", "accepted", 2)
