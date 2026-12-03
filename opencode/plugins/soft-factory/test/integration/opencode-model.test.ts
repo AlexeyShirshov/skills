@@ -902,7 +902,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         if (brief.startsWith("Soft Factory recovery turn:")) {
           expect(brief).toContain("Caller-authorized verification:")
           expect(brief).toContain("use the configured CLI (`opencode api`)")
-          return reply("recover-step", { packet: await packet(field("evidence_root"), "check-measurement-recovered") })
+          const directory = `${field("evidence_root")}/attempts/n1/recovery-4df1a6d0`
+          return reply("recover-step", { packet: await packet(directory, "check-measurement-recovered") })
         }
         if (brief.includes("Exact retrospective source:")) {
           expect(brief).toContain("The executor closes the step in the shared status")

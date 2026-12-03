@@ -1,5 +1,5 @@
 import { lstat, readFile, realpath } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
 import { pdcaPayload, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
@@ -74,6 +74,16 @@ type CycleControl = {
 const sessionHistoryAccess =
   "For an authorized OpenCode history lookup, use the configured CLI (`opencode api`) so it selects the service and handles authentication. From the affected checkout, use `opencode api get '/api/session?directory=<URL-encoded checkout path>&limit=100'`, then `opencode api get '/api/session/<sessionID>/message?limit=100'` and follow the response cursor as needed. Do not probe local ports or request credentials. If the configured CLI fails or permissions deny the lookup, report that exact diagnostic."
 
+function verifyCheckPacket(root: string, evidence: string, ref: Ref, attempt: number | undefined, directory: RegExp) {
+  const filename = `check-${ref.sha256}.md`
+  const subdirectory = basename(dirname(ref.path))
+  const nested = `${evidence}/attempts/n${attempt}/${subdirectory}/${filename}`
+  const expected = attempt !== undefined && directory.test(subdirectory) && ref.path === nested
+    ? nested
+    : `${evidence}/${filename}`
+  return verifyPdcaArtifact(root, ref, expected)
+}
+
 export async function regatherPdcaEvidence(options: {
   invoke: CycleControl["invoke"]
   root: string
@@ -89,12 +99,6 @@ export async function regatherPdcaEvidence(options: {
 }): Promise<Ref> {
   const { invoke, root, evidence, profile, checked, request, packet, allowance, suffix } = options
   const { attempt, beforeCompactionRecovery } = options
-  const verifyPacket = (ref: Ref) => {
-    const filename = `check-${ref.sha256}.md`
-    const attemptPath = `${evidence}/attempts/n${attempt}/regather/${filename}`
-    const expected = attempt !== undefined && ref.path === attemptPath ? attemptPath : `${evidence}/${filename}`
-    return verifyPdcaArtifact(root, ref, expected)
-  }
   requirePdcaRef(request.check, `${evidence}/report-${request.check.sha256}.md`)
   if (request.check.sha256 !== sha256(checked.text)) throw new Error("re-gather request did not reference the exact original CHECK")
   if (request.criteria.some((id) => allowance.has(id))) {
@@ -134,13 +138,13 @@ export async function regatherPdcaEvidence(options: {
       await beforeCompactionRecovery()
       await Promise.all([
         verifyPdcaArtifact(root, request.check, `${evidence}/report-${request.check.sha256}.md`),
-        verifyPacket(packet),
+        verifyCheckPacket(root, evidence, packet, attempt, /^(?:regather|recovery-[a-f0-9]{8})$/u),
       ])
     })
     next = receipt(resumed.text, packetReceipt).packet
     if (next.sha256 === packet.sha256) throw new Error("re-gather after compaction returned the original CHECK packet")
   }
-  await verifyPacket(next)
+  await verifyCheckPacket(root, evidence, next, attempt, /^regather$/u)
   return next
 }
 
@@ -155,6 +159,7 @@ export async function recoverPdcaCheck(options: {
   checked: PdcaReport
   packet: Ref
   reason: string
+  attempt?: number
   verification?: string
   turnPrefix?: string
   executorSessionID?: string
@@ -233,7 +238,7 @@ export async function recoverPdcaCheck(options: {
     throw await blocked(result.unavailable)
   }
   if (result.packet.sha256 === packet.sha256) throw await blocked("Recovery returned the old CHECK packet.")
-  await verifyPdcaArtifact(root, result.packet, `${evidence}/check-${result.packet.sha256}.md`)
+  await verifyCheckPacket(root, evidence, result.packet, options.attempt, /^recovery-[a-f0-9]{8}$/u)
   await input.onDecision?.("CHECK recovery", recovered, "Send the same candidate and the newly available evidence back to independent CHECK.")
   return result.packet
 }
@@ -586,6 +591,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           turnPrefix: work.turnPrefix,
           executorSessionID: recorded.sessionID,
           isolatedTurns: work.collection,
+          attempt: work.nestedCampaignStep ? attempt.state.n : undefined,
           reason: `CHECK remains open at ${statusPath}: ${route.reason}`,
           verification: route.verification,
           currentReason: async () => {
