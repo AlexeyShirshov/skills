@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path"
 import { z } from "zod"
-import { pdcaPayload } from "./pdca-artifacts.js"
+import { pdcaPayload, receipt } from "./pdca-artifacts.js"
 import { pdcaSource, pdcaTurnID, pdcaTurns, pdcaWorkerID, roleMessages, type PdcaDrive } from "./pdca-roles.js"
 
 const FactRequest = z.object({ state: z.literal("needs-facts"), question: z.string().trim().min(1) }).strict()
@@ -86,6 +86,7 @@ export async function finishEntryPlan(
 
 export async function finishPendingPlan(
   input: PdcaDrive, turn: string, beforeSend?: () => Promise<void>, plannerScope?: string, continuationInstruction?: string,
+  repairableReceipt?: z.ZodType,
 ) {
   const { ctx, pdcaPath, plan, task, runID, sessionID } = input
   const invoke = pdcaTurns(input, { collection: plannerScope !== undefined, plannerScope })
@@ -109,7 +110,26 @@ export async function finishPendingPlan(
     return false
   }
   let pending = plan
+  let repaired = false
   for (;;) {
+    if (repairableReceipt) {
+      try {
+        receipt(pending.text, z.union([FactRequest, repairableReceipt]))
+      } catch (error) {
+        if (repaired) throw error
+        repaired = true
+        pending = await invoke("pdca-planner", `${turn}:repair-receipt:${pending.id}`, [
+          `Correct the invalid transport receipt for the same pending PLAN (${pdcaSource(pending)}).`,
+          `Original assignment: ${pdcaSource(plan)}. Keep the accepted basis, scope and criteria unchanged.`,
+          planReference,
+          `Validation failure: ${error instanceof Error ? error.message : String(error)}`,
+          "Use the evidence already delivered in this assignment. Do not repeat the rejected receipt, run a probe, or request a fact that was already gathered.",
+          factRequestInstruction,
+          continuationInstruction,
+        ].join("\n"), beforeSend)
+        continue
+      }
+    }
     const request = FactRequest.safeParse(pdcaPayload(pending.text))
     if (!request.success) return pending
 

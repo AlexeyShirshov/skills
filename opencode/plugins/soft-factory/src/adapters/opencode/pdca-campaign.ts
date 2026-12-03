@@ -67,6 +67,7 @@ const boundaryInstructions = [
   'For an accepted basis and a next step, include its actual step brief and end with: SOFT-FACTORY {"route":"next","overlay":"none"} (replace the overlay with the one selected for that step).',
   'For a separate whole-goal CHECK with a preset completion outcome, end with: SOFT-FACTORY {"route":"final-check","onPass":"met"}. Use limited only when actually authorized.',
   'For an explicit terminal campaign decision, end with: SOFT-FACTORY {"route":"stop","outcome":"..."} using met, limited, unreachable, blocked, or stopped as defined by the installed campaign skill.',
+  'This boundary does not support executable probe requests. If the decision cannot be made without one and no new read-only fact can resolve it, describe the exact missing observation and end with: SOFT-FACTORY {"route":"stop","outcome":"blocked"}.',
 ].join("\n")
 
 export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDecision): Promise<void | "awaiting-scope"> {
@@ -149,10 +150,11 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
     }
   }
 
-  async function close(chosen: z.infer<typeof outcome>, source: string) {
+  async function close(chosen: z.infer<typeof outcome>, source: string, boundaryReport?: string) {
     const prepared = await invoke(executor, "campaign:prepare-act", [
       campaignContext,
       `Finalize campaign outcome ${chosen} from ${source}. Check the selected STOP prerequisites against the durable campaign record. A successful outcome requires accepted whole-goal CHECK evidence for its exact scope. Do not invent missing input or a verdict.`,
+      ...(boundaryReport ? [`Exact planner boundary report:\n${boundaryReport}`] : []),
       "Record the originating outcome without closing ACT; package the campaign's mandatory retrospective with the incremental parent-only scope.",
       'Only when the outcome is supported and the retrospective is ready, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
     ].join("\n"), undefined, executorStep)
@@ -481,7 +483,8 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       boundaryInstructions,
       factRequestInstruction,
     ].join("\n"))
-    const next = await finishPendingPlan({ ...input, plan: boundary }, boundaryTurn)
+    const next = await finishPendingPlan({ ...input, plan: boundary }, boundaryTurn, undefined, undefined,
+      boundaryInstructions, boundaryDecision)
     const decision = receipt(next.text, boundaryDecision)
     const action = {
       stop: "Close the campaign with the recorded outcome.",
@@ -489,7 +492,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       next: `Record the authorized PLAN for step ${step + 1} before dispatching DO.`,
     }[decision.route]
     await input.onDecision?.("Campaign boundary PLAN", next, action)
-    if (decision.route === "stop") return close(decision.outcome, `planner boundary ${pdcaSource(next)} and stored evidence`)
+    if (decision.route === "stop") return close(decision.outcome, `planner boundary ${pdcaSource(next)} and stored evidence`, next.text)
     if (decision.route === "final-check") {
       const checked = await wholeGoal(next, decision.onPass, next.id)
       if (checked.accepted) return close(decision.onPass, `preset planner boundary ${pdcaSource(next)} and accepted CHECK ${pdcaSource(checked.check)}`)

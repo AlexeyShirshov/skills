@@ -673,10 +673,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
   }, 90_000)
 
   it.each([
-    { isolated: false, unresolvedDispatch: false },
-    { isolated: true, unresolvedDispatch: false },
-    { isolated: false, unresolvedDispatch: true },
-  ])("routes incremental measurement ($isolated isolated, $unresolvedDispatch unresolved dispatch)", async ({ isolated, unresolvedDispatch }) => {
+    { isolated: false, unresolvedDispatch: false, boundaryRepair: false },
+    { isolated: true, unresolvedDispatch: false, boundaryRepair: false },
+    { isolated: false, unresolvedDispatch: true, boundaryRepair: false },
+    { isolated: false, unresolvedDispatch: false, boundaryRepair: true },
+  ])("routes incremental measurement ($isolated isolated, $unresolvedDispatch unresolved dispatch, $boundaryRepair boundary repair)", async ({ isolated, unresolvedDispatch, boundaryRepair }) => {
     let plan = ""
     const correctedPlan = 'Measure the existing baseline; preserve required changes for a later step.\nSOFT-FACTORY {"kind":"current-state"}'
     const dispatchConflict = "The assigned measurement requires changing the deliverable."
@@ -697,6 +698,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const authBlocked = "model provider rejected authentication (HTTP 401) before any tool ran"
     const entryQuestion = "The prior step's status excludes measurement; the campaign charter permits it. Which applies to this successor?"
     const entryAnswer = "Use the campaign charter for the successor; the old limit belongs to the prior step."
+    const boundaryQuestion = "Is there a saved observation for both layouts?"
+    const boundaryObservation = "The record contains only one layout."
+    const finalOutcome = boundaryRepair ? "blocked" : "met"
     let rejectedBrief: string | undefined
     let project = "", campaign = "", evidence = "", stepPlan = ""
     let secondFrozen = ""
@@ -723,7 +727,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         `- phase: \`${phase}\` · record: \`${state}\` · outcome: \`${outcome}\``,
         "#### PLAN record", step === 1 ? stepPlan : secondFrozen, "#### Approval record", "not applicable: autonomous",
       ].join("\r\n"))
-      const status = finalized ? "Status: met  " : "Status: running"
+      const status = finalized ? `Status: ${finalOutcome}  ` : "Status: running"
       return save(campaign, [status, "## Step records", ...stepRecords.values()].join("\r\n"))
     }
     const provider = createServer(async (request, response) => {
@@ -756,12 +760,17 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("entry-worktree", { state: "needs-facts", question: "Which baseline is checked out here?" })
         }
         if (brief.includes("Read-only fact gather requested by pdca-planner")) {
+          if (brief.includes(boundaryQuestion)) return reply("boundary-scout", boundaryObservation)
           expect(field("Workspace")).toBe(assignedWorkspace)
           expect(brief).toContain("use this workspace as the working directory")
           expect(brief).toContain("Which baseline is checked out here?")
           return reply("entry-scout", "The assigned worktree is on the requested baseline.")
         }
         if (brief.startsWith("Continue the same pending PLAN")) {
+          if (brief.includes(boundaryObservation)) {
+            expect(brief).toContain("This boundary does not support executable probe requests.")
+            return reply("boundary-invalid", { state: "needs-probe", question: "Compare both layouts live." })
+          }
           expect(brief).toContain("The assigned worktree is on the requested baseline.")
           return reply("entry-with-facts", plan)
         }
@@ -995,8 +1004,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("observe-doc", "DOC-1: the protected file protocol is documented.")
         }
         if (brief.includes("Campaign discovery for the next boundary")) return reply("discovery", "The basis is accepted; a whole-goal check is possible.")
+        if (brief.startsWith("Correct the invalid transport receipt for the same pending PLAN")) {
+          expect(brief).toContain("Do not repeat the rejected receipt, run a probe")
+          expect(brief).toContain('{"route":"stop","outcome":"blocked"}')
+          expect(parsed.messages?.some((message) => message.role === "assistant" && message.content?.includes('"state":"needs-probe"'))).toBe(true)
+          return reply("boundary-repaired", 'Missing observation: compare the same bucket under both layouts.\nSOFT-FACTORY {"route":"stop","outcome":"blocked"}')
+        }
         if (brief.includes("Choose the boundary and its full next brief")) {
           if (isolated && !turns.includes("second-act")) return reply("boundary-next", secondPlan)
+          if (boundaryRepair) return reply("boundary-facts", { state: "needs-facts", question: boundaryQuestion })
           return reply("boundary", { route: "final-check", onPass: "met" })
         }
         if (brief.includes("Exact authorized whole-goal CHECK brief")) return reply("final-packet", { packet: await packet(evidence, "check-goal") })
@@ -1026,7 +1042,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           }
           return reply("gather-goal-evidence", { packet: await packet(evidence, "check-goal-recheck") })
         }
-        if (brief.includes("Finalize campaign outcome met")) return reply("prepare-act", { packet: await packet(evidence, "campaign-retro") })
+        if (brief.includes(`Finalize campaign outcome ${finalOutcome}`)) {
+          if (boundaryRepair) expect(brief).toContain("Missing observation: compare the same bucket under both layouts.")
+          return reply("prepare-act", { packet: await packet(evidence, "campaign-retro") })
+        }
         if (brief.includes("Exact campaign retrospective")) {
           finalized = true
           await stepStatus("ACT", "completed", "accepted")
@@ -1104,7 +1123,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         for (let i = 0; i < 150; i++) {
           const inbox = await api(`/${chat.id}/inbox`) as Array<{ payload?: { text?: string; description?: string } }>
           const messages = inbox.flatMap((item) => item.payload?.text ? [item.payload.text] : [])
-           const notices = messages.filter((text) => text.includes("Campaign ACT completed: met."))
+           const notices = messages.filter((text) => text.includes(`Campaign ACT completed: ${finalOutcome}.`))
           if (notices.length === count) {
             expect(messages.filter((text) => text.includes("Step 1 accepted; ACT completed."))).toHaveLength(1)
             const decisions = messages.filter((text) => text.includes("Measurement finished; the baseline is recorded."))
@@ -1211,10 +1230,14 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
          expect(plannerMessages.some((message: { text?: string }) =>
            message.text?.includes("Correct the PLAN dispatch for the same unopened campaign step"))).toBe(true)
        }
-      const boundary = plannerMessages.find((message: { content?: Array<{ text?: string }> }) =>
-        message.content?.some(({ text }) => text?.includes('"route":"final-check"')))
-      const wholeChecks = await api(`/${pdcaWorkerID(runID, "pdca-check", `campaign:whole-goal:${boundary.id}`)}/message?limit=30`)
-      expect(checkerPrompts(wholeChecks).reverse()).toEqual(["check-goal", "check-goal-recheck"])
+       if (boundaryRepair) {
+         expect(stepRecords.size).toBe(1)
+       } else {
+         const boundary = plannerMessages.find((message: { content?: Array<{ text?: string }> }) =>
+           message.content?.some(({ text }) => text?.includes('"route":"final-check"')))
+         const wholeChecks = await api(`/${pdcaWorkerID(runID, "pdca-check", `campaign:whole-goal:${boundary.id}`)}/message?limit=30`)
+         expect(checkerPrompts(wholeChecks).reverse()).toEqual(["check-goal", "check-goal-recheck"])
+       }
       if (isolated) {
         await expect(fs.stat(path.join(fixture.project, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
         await expect(fs.stat(path.join(origin, ".pdca"))).rejects.toMatchObject({ code: "ENOENT" })
@@ -1226,7 +1249,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         expect(git("worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).sort())
           .toEqual([`worktree ${fixture.project}`, `worktree ${origin}`, `worktree ${project}`].sort())
       }
-      expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain("Status: met")
+       expect(await fs.readFile(path.join(project, campaign), "utf8")).toContain(`Status: ${finalOutcome}`)
       expect(turns).toEqual([
         "entry", ...(isolated ? ["entry-scope-answer", "entry-worktree", "entry-scout", "entry-with-facts"] : []), "prepare", ...(isolated
            ? ["wrong-step-receipt", "wrong-reconciliation-receipt", "scope-conflict", "review-scope"]
@@ -1241,8 +1264,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           "observe-basis-probe", "basis-pending", "plan-with-observed-basis", "open-second", "do-second", "check-second", "record-second-blocked",
           "recover-second", "check-second-recovered", "record-second", "second-retro", "second-act",
         ] : []),
-        "discovery", "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
-        "check-goal-recheck", "record-final", "prepare-act", "campaign-retro", "campaign-act",
+         "discovery", ...(boundaryRepair ? ["boundary-facts", "boundary-scout", "boundary-invalid", "boundary-repaired"] : [
+           "boundary", "final-packet", "check-goal", "record-evidence-request", "gather-goal-evidence",
+           "check-goal-recheck", "record-final",
+         ]), "prepare-act", "campaign-retro", "campaign-act",
       ])
       const firstTurns = [...turns]
       await command(`--resume ${runID}`)
