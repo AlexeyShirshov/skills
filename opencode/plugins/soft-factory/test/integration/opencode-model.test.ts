@@ -790,7 +790,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           const root = field("evidence_root")
           expect(brief).not.toContain("Prior environment observations")
           if (brief.includes("Carry out DO under the frozen contract.")) {
-            return reply("do-second", { packet: await packet(root, "check-second") })
+            return reply("do-second", { packet: await packet(`${root}/attempts/n1`, "check-second") })
           }
           if (brief.startsWith("Soft Factory recovery turn:")) {
             expect(brief).toContain(secondVerification)

@@ -80,11 +80,19 @@ type CycleControl = {
 const sessionHistoryAccess =
   "For an authorized OpenCode history lookup, use the configured CLI (`opencode api`) so it selects the service and handles authentication. From the affected checkout, use `opencode api get '/api/session?directory=<URL-encoded checkout path>&limit=100'`, then `opencode api get '/api/session/<sessionID>/message?limit=100'` and follow the response cursor as needed. Do not probe local ports or request credentials. If the configured CLI fails or permissions deny the lookup, report that exact diagnostic."
 
-function verifyCheckPacket(root: string, evidence: string, ref: Ref, attempt: number | undefined, directory: RegExp) {
+function verifyCheckPacket(
+  root: string, evidence: string, ref: Ref, attempt: number | undefined, directory?: RegExp,
+  allowAttemptRoot = false,
+) {
   const filename = `check-${ref.sha256}.md`
+  const attemptRoot = `${evidence}/attempts/n${attempt}`
+  const direct = `${attemptRoot}/${filename}`
+  if (attempt !== undefined && allowAttemptRoot && ref.path === direct) {
+    return verifyPdcaArtifact(root, ref, direct)
+  }
   const subdirectory = basename(dirname(ref.path))
-  const nested = `${evidence}/attempts/n${attempt}/${subdirectory}/${filename}`
-  const expected = attempt !== undefined && directory.test(subdirectory) && ref.path === nested
+  const nested = `${attemptRoot}/${subdirectory}/${filename}`
+  const expected = attempt !== undefined && directory?.test(subdirectory) && ref.path === nested
     ? nested
     : `${evidence}/${filename}`
   return verifyPdcaArtifact(root, ref, expected)
@@ -144,7 +152,7 @@ export async function regatherPdcaEvidence(options: {
       await beforeCompactionRecovery()
       await Promise.all([
         verifyPdcaArtifact(root, request.check, `${evidence}/report-${request.check.sha256}.md`),
-        verifyCheckPacket(root, evidence, packet, attempt, /^(?:regather|recovery-[a-f0-9]{8})$/u),
+        verifyCheckPacket(root, evidence, packet, attempt, /^(?:regather|recovery-[a-f0-9]{8})$/u, true),
       ])
     })
     next = receipt(resumed.text, packetReceipt).packet
@@ -547,7 +555,11 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         "DO", "incomplete", closure.actReady ? closed : undefined)
     }
 
-    requirePdcaRef(result.packet, `${evidence()}/check-${result.packet.sha256}.md`)
+    if (work.nestedCampaignStep) {
+      await verifyCheckPacket(root, evidence(), result.packet, attempt.state.n, undefined, true)
+    } else {
+      requirePdcaRef(result.packet, `${evidence()}/check-${result.packet.sha256}.md`)
+    }
     await publish("DO", doReport, `Send the frozen candidate to independent CHECK: \`${result.packet.path}\`.`)
     const regathered = evidenceAllowance.get(attempt.state.r) ?? new Set<string>()
     evidenceAllowance.set(attempt.state.r, regathered)
