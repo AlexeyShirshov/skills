@@ -4,8 +4,8 @@ name: pdca-role-assets
 # rules: the six canonical roles and their generated overlay mirrors must stay
 # byte-identical, every agent frontmatter must parse as real YAML (a malformed
 # block makes the host refuse to register the agent at all), and the focused
-# entry/forms/routing/contract guards run when the base skill, its references or
-# a canonical role changes. No network integration, no host requirements, no
+# entry/forms/routing/contract guards run alongside the size check for every
+# repository SKILL.md. No network integration, no host requirements, no
 # publication.
 
 on:
@@ -21,7 +21,8 @@ on:
       - "skills/pdca-incremental/assets/opencode-agents/**"
       - "tools/pdca/sync_role_assets.py"
       - "tests/pdca/test_role_assets.py"
-      - "skills/pdca/SKILL.md"
+      - "**/SKILL.md"
+      - "tests/pdca/test_skill_size.py"
       - "skills/pdca/references/**"
       - "tests/pdca/test_routing_consistency.py"
       - "tests/pdca/test_frontmatter_yaml.py"
@@ -44,7 +45,8 @@ on:
       - "skills/pdca-incremental/assets/opencode-agents/**"
       - "tools/pdca/sync_role_assets.py"
       - "tests/pdca/test_role_assets.py"
-      - "skills/pdca/SKILL.md"
+      - "**/SKILL.md"
+      - "tests/pdca/test_skill_size.py"
       - "skills/pdca/references/**"
       - "tests/pdca/test_routing_consistency.py"
       - "tests/pdca/test_frontmatter_yaml.py"
@@ -70,6 +72,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Check every skill's entry file size
+        run: python3 -m unittest discover -s tests/pdca -p 'test_skill_size.py' -v
       - name: Check canonical roles and mirrors
         run: python3 tools/pdca/sync_role_assets.py --check
       - name: Install PyYAML (frontmatter gate dependency)
