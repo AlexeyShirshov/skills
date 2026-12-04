@@ -175,16 +175,17 @@ async function onceProject(providerPort: number, prefix: string) {
 }
 
 describe.skipIf(!enabled)("OpenCode model inference integration", () => {
-  it.each(["accepted", "accepted-autocommit", "accepted-check-continuation", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act", "primary-recovery", "primary-replay-blocked"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
+  it.each(["accepted", "accepted-attempt-packet", "accepted-autocommit", "accepted-check-continuation", "incomplete-do", "terminal-plan", "terminal-plan-pin-denied", "act-write-denied", "legacy-act", "primary-recovery", "primary-replay-blocked"])("drives a bounded PDCA cycle and reuses its completed turns on resume (%s)", async (scenario) => {
     const pinDenied = scenario === "terminal-plan-pin-denied"
     const terminal = scenario === "terminal-plan" || pinDenied
     const actDenied = scenario === "act-write-denied"
     const legacy = scenario === "legacy-act"
     const primaryReplayBlocked = scenario === "primary-replay-blocked"
     const primaryRecovery = scenario === "primary-recovery" || primaryReplayBlocked
+    const attemptPacket = scenario === "accepted-attempt-packet"
     const authorizeVerification = scenario === "accepted-check-continuation"
     const autocommit = scenario === "accepted-autocommit" || authorizeVerification
-    const needsFacts = scenario === "accepted" || autocommit
+    const needsFacts = scenario === "accepted" || attemptPacket || autocommit
     const task = autocommit ? "Compute the value. Автокомит." : "Compute the value"
     const cannotFinish = scenario === "incomplete-do" || actDenied || legacy || primaryRecovery
     const outcome = terminal ? "goal-unmeasurable" : cannotFinish ? "incomplete" : "accepted"
@@ -207,10 +208,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       return { path: `${evidence}/report-${digest}.md`, sha256: digest }
     }
     const preparedAct = legacy || autocommit ? "" : ',"actReady":true'
-    const pin = async (kind: string, text: string) => {
+    const pin = async (kind: string, text: string, directory = evidence) => {
       const sha256 = createHash("sha256").update(text).digest("hex")
-      const file = `${evidence}/${kind}-${sha256}.md`
-      await fs.mkdir(path.join(project, evidence), { recursive: true })
+      const file = `${directory}/${kind}-${sha256}.md`
+      await fs.mkdir(path.join(project, directory), { recursive: true })
       await fs.writeFile(path.join(project, file), text)
       return JSON.stringify({ path: file, sha256 })
     }
@@ -234,9 +235,9 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     const recoverCheck = autocommit
     const projectOverlay = delegatedDo || recoverCheck
     const projectCheck = "## CHECK\nCheck the fixture's project constraint."
-    const candidatePacket = (brief: string, body = "") => pin("check", [
+    const candidatePacket = (brief: string, body = "", directory = evidence) => pin("check", [
       "mode: candidate", body, brief.match(/^## CHECK\n[^\n]+/mu)?.[0] ?? "", "<!-- end CHECK handoff -->\n",
-    ].join("\n"))
+    ].join("\n"), directory)
     let finishChild!: () => void
     const childMayFinish = new Promise<void>((resolve) => { finishChild = resolve })
     const delegatedTask = "Produce the candidate fixture for the executor."
@@ -396,13 +397,13 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           if (cannotFinish) {
             text = 'Cannot finish under the frozen contract: prerequisite unavailable.\nSOFT-FACTORY {"outcome":"cannot-finish"}'
           } else {
-            candidate = await candidatePacket(brief)
+            candidate = await candidatePacket(brief, "", attemptPacket ? `${evidence}/attempts/n1` : evidence)
             text = `Candidate complete.\nSOFT-FACTORY {"packet":${candidate}}`
           }
         } else if (brief?.includes("Exact DO → ACT source:")) {
           turns.push("record-incomplete-do")
           expect(brief).toContain("CHECK did not run")
-          retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
+           retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
           await recordOpenAct()
           if (primaryRecovery) await fs.unlink(path.join(project, JSON.parse(retrospective).path))
           text = `DO outcome recorded.\nSOFT-FACTORY {"packet":${retrospective}${preparedAct}}`
@@ -424,7 +425,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
               return respond(parsed, response, `CHECK pending.\nSOFT-FACTORY {"route":"blocked","check":${blocked},"reason":"Test endpoint unavailable."}`)
             }
             if (autocommit) expect(brief).toContain("leave ACT open and omit actReady")
-            retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
+              retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n",
+                attemptPacket ? `${evidence}/attempts/n1` : evidence)
             await recordOpenAct()
             text = `CHECK recorded.\nSOFT-FACTORY {"verdict":"accepted","packet":${retrospective}${preparedAct}}`
           } else {
@@ -439,7 +441,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           if (projectOverlay) expect(brief).toContain(projectCheck)
           if (delegatedDo && !fixtureEndpointReady()) return
           turns.push("gather-check-evidence")
-          candidate = await candidatePacket(brief, "Observed evidence for AC-1")
+          candidate = await candidatePacket(brief, "Observed evidence for AC-1",
+            attemptPacket ? `${evidence}/attempts/n1/regather` : evidence)
           text = `Evidence gathered.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.startsWith("Soft Factory recovery turn:")) {
           expect(brief).toContain(projectCheck)

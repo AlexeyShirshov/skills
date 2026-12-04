@@ -82,7 +82,7 @@ const sessionHistoryAccess =
 
 function verifyCheckPacket(
   root: string, evidence: string, ref: Ref, attempt: number | undefined, directory?: RegExp,
-  allowAttemptRoot = false,
+  allowAttemptRoot = false, verifyLegacyRoot = true,
 ) {
   const filename = `check-${ref.sha256}.md`
   const attemptRoot = `${evidence}/attempts/n${attempt}`
@@ -92,10 +92,12 @@ function verifyCheckPacket(
   }
   const subdirectory = basename(dirname(ref.path))
   const nested = `${attemptRoot}/${subdirectory}/${filename}`
-  const expected = attempt !== undefined && directory?.test(subdirectory) && ref.path === nested
-    ? nested
-    : `${evidence}/${filename}`
-  return verifyPdcaArtifact(root, ref, expected)
+  if (attempt !== undefined && directory?.test(subdirectory) && ref.path === nested) {
+    return verifyPdcaArtifact(root, ref, nested)
+  }
+  const legacy = `${evidence}/${filename}`
+  if (verifyLegacyRoot) return verifyPdcaArtifact(root, ref, legacy)
+  requirePdcaRef(ref, legacy)
 }
 
 export async function regatherPdcaEvidence(options: {
@@ -278,13 +280,13 @@ export async function closePdcaAct(options: {
   requireStatus: CycleControl["requireStatus"]
   pin?: { invoke: TerminalReportPin; input: Pick<PdcaDrive, "sessionID" | "runID" | "signal"> }
   prepared?: PreparedPdcaAct
-  campaign?: { root: string; attempt: number }
+  validatePacket?: (packet: Ref) => void | Promise<void>
   captureEnvironment?: boolean
   transportRetrospective?: PdcaDrive["transportRetrospective"]
 }) {
   const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared, captureEnvironment } = options
-  if (options.campaign) {
-    await verifyCheckPacket(options.campaign.root, evidence, packet, options.campaign.attempt, undefined, true)
+  if (options.validatePacket) {
+    await options.validatePacket(packet)
   } else {
     requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
   }
@@ -351,11 +353,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     return lines.includes(counters) || (work.nestedCampaignStep && lines.includes(`${counters} (${n}/3)`))
   }
   async function validateCandidatePacket(packet: Ref) {
-    if (work.nestedCampaignStep) {
-      await verifyCheckPacket(root, evidence(), packet, attempt.state.n, undefined, true)
-    } else {
-      requirePdcaRef(packet, `${evidence()}/check-${packet.sha256}.md`)
-    }
+    await verifyCheckPacket(root, evidence(), packet, attempt.state.n, undefined, true, work.nestedCampaignStep === true)
   }
   const profile = () => [
     work.profile,
@@ -377,7 +375,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     const closure = await closePdcaAct({
       ...work, profile: actProfile, plan: attempt.plan, packet, evidence: evidence(),
       turn: name, source, accepted: isAccepted,
-      campaign: work.nestedCampaignStep ? { root, attempt: attempt.state.n } : undefined,
+      validatePacket: validateCandidatePacket,
       captureEnvironment: isAccepted && work.onEnvironmentFacts !== undefined,
       transportRetrospective: input.transportRetrospective,
       prepared: origin && canFinalizePreparedAct ? { ...work, origin, outcome, counters: attempt.state } : undefined,
@@ -668,7 +666,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           turnPrefix: work.turnPrefix,
           executorSessionID: recorded.sessionID,
           isolatedTurns: work.collection,
-          attempt: work.nestedCampaignStep ? attempt.state.n : undefined,
+          attempt: attempt.state.n,
           reason: `CHECK remains open at ${statusPath}: ${route.reason}`,
           verification: route.verification,
           currentReason: async () => {
@@ -742,7 +740,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       packet = await regatherPdcaEvidence({
         invoke, root, evidence: evidence(), profile: profile(), checked: check,
         request: route, packet, allowance: regathered, suffix,
-        attempt: work.nestedCampaignStep ? attempt.state.n : undefined,
+        attempt: attempt.state.n,
         async beforeCompactionRecovery() {
           const lines = (await requireStatus(attempt.plan)).split(/\r?\n/u)
           if (!lines.includes("- phase: `CHECK` · record: `open` · outcome: `pending`") ||
