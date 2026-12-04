@@ -438,11 +438,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           expect(brief).toContain("Complete the independent parts of the consolidated request")
           expect(brief).toContain("look for existing pre-work snapshots and independently attributable change history")
           expect(brief).toContain("account for every item in the consolidated request")
+          expect(brief).toContain(`${evidence}/attempts/n1/regather/check-<packet-sha256>.md`)
           if (projectOverlay) expect(brief).toContain(projectCheck)
           if (delegatedDo && !fixtureEndpointReady()) return
           turns.push("gather-check-evidence")
           candidate = await candidatePacket(brief, "Observed evidence for AC-1",
-            attemptPacket ? `${evidence}/attempts/n1/regather` : evidence)
+            attemptPacket ? `${evidence}/attempts/n1` : evidence)
           text = `Evidence gathered.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.startsWith("Soft Factory recovery turn:")) {
           expect(brief).toContain(projectCheck)

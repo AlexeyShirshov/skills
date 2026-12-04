@@ -137,6 +137,7 @@ export async function regatherPdcaEvidence(options: {
     sessionHistoryAccess,
     exactRequest,
   ].join("\n")) : undefined
+  const packetDirectory = attempt === undefined ? evidence : `${evidence}/attempts/n${attempt}/regather`
   const brief = [
     profile,
     `CHECK evidence re-gather only. Exact frozen request: ${JSON.stringify(request.check)}. Candidate CHECK packet: ${JSON.stringify(packet)}.`,
@@ -151,6 +152,7 @@ export async function regatherPdcaEvidence(options: {
     "Look for successful tool operations that actually wrote the path, including patches and shell commands. Record the session, message and tool IDs, operation time, target and result. Where recorded edits and available bytes allow it, replay or reverse the edits in memory and compare the hashes against the snapshots. Never rewrite the protected file. A matching timestamp, a mention of the path, or an unrelated session's claim is not proof of a write.",
     "In the handoff, account for every item in the consolidated request with the observed result and evidence pointer, or the concrete diagnostic that prevented obtaining it. For unresolved attribution, identify which relevant history was inspected or the specific access failure; do not report history unavailable solely because the file is untracked or the scout did not inspect the session journal.",
     "Package a fresh candidate CHECK handoff for the same candidate with the evidence or actual resource failure. Include the complete CHECK contract and applicable PLAN-selected sections. The checker decides on the result.",
+    `Write the new packet at ${packetDirectory}/check-<packet-sha256>.md.`,
     'After recording and packaging, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
     exactRequest,
   ].join("\n")
@@ -174,7 +176,7 @@ export async function regatherPdcaEvidence(options: {
     next = receipt(resumed.text, packetReceipt).packet
   }
   if (next.sha256 === packet.sha256) throw new Error("re-gather returned the original CHECK packet")
-  await verifyCheckPacket(root, evidence, next, attempt, /^regather$/u)
+  await verifyCheckPacket(root, evidence, next, attempt, /^regather$/u, true)
   return next
 }
 
