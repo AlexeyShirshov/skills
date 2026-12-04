@@ -367,7 +367,8 @@ availability changes, resume just that verification on the same candidate (`refe
 
 **DO → ACT** — DO cannot finish under the approved contract: a missing prerequisite, refuted
 assumption, unavailable capability, security or permission boundary, or contract contradiction
-prevents producing the deliverable itself. ACT records the cause, evidence and residual `unmet`/`unverified`
+prevents producing the deliverable itself. If a tool operation fails, try a viable permitted alternative
+or record why none can produce the result. ACT records cause, evidence and residual `unmet`/`unverified`
 requirements, with no `PASS`, no `done` and no credit.
 
 #### CHECK
@@ -454,8 +455,8 @@ not establish content correctness. Slide-marker words — "should work", "probab
 ### Workspace and durable status
 
 The cycle's **persistent PDCA state and evidence** live under one fixed project-root `.pdca/`
-(`git rev-parse --show-toplevel`). Product edits and temporary scratch are not PDCA state; see
-§Evidence root below.
+(`git rev-parse --show-toplevel`). For separate worktrees use `references/driver.md` §Dispatch transport.
+Product edits and temporary scratch are not PDCA state.
 
 ```text
 .pdca/

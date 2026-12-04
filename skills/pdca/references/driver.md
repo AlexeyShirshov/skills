@@ -1,11 +1,9 @@
 # DRIVER: dispatcher mechanics
 
-The driver (`pdca-orchestrator`, or the normal-mode primary) reads this file in full right after it
-loads the **base `pdca` entry contract by exact ID** (`../SKILL.md` §References). Resolve this file,
-`references/check.md` and `references/escalate.md` against the base directory its load result returns;
-load form contracts in addition. This file owns only dispatch mechanics; governing contracts win
-conflicts and missing rules block. The base §Preflight — required skill contracts owns the exact-ID
-closure after PLAN selects a form/overlay; pass it before dependent preparation, DO or work dispatch.
+The driver (`pdca-orchestrator` or normal-mode primary) reads this file in full after loading the **base `pdca` entry contract by exact ID**.
+Resolve it, `references/check.md` and `references/escalate.md` against the base directory its load result returns.
+Governing contracts take precedence over dispatch mechanics; missing rules block. Load form contracts in addition.
+The base §Preflight — required skill contracts owns the exact-ID closure after PLAN selects a form/overlay; pass it before dependent preparation, DO or work dispatch.
 
 | Rule | Owner |
 |---|---|
@@ -48,6 +46,11 @@ A fresh dispatch carries `contract: pdca`, `form: UNDECIDED` and no persisted pl
 
 ## Dispatch transport
 
+**Worktree-local dispatch.** Before preparation or DO, root the unit's dispatch session in the authorized worktree that owns its `.pdca/`.
+In OpenCode the authorized caller can start it there or use `opencode.session.move`; confirm the new location on the next turn. An executor's shell `workdir` does not set a checker's location.
+For candidate or ACT retrospective, confirm the receiving session resolves the receipt in that worktree. After a wrong-root dispatch, reconcile its handle and resend the unchanged `{path, sha256}` only from the correct location.
+If binding is unavailable or access there is denied, report expected/actual locations and the blocked phase. Keep outcome and counters; do not copy evidence to another checkout, widen permissions or restart DO.
+
 **Role transport.** On resume reread this section before sending a new role brief. For a pending user question also reread §Routed, not taken. Reconcile pending work by its original handle; keep its sender.
 For an authorized new follow-up to an idle direct child, **call `pdca_dispatch_v1` instead of `subagent`** when it is available and [managed child dispatch](adapters.md#managed-child-dispatch) applies. If unavailable, use native `subagent`; keep any route already owned by another adapter.
 
@@ -71,19 +74,17 @@ Compose a dispatch from the receiving phase's own contract inputs, plus only the
   | `pdca-coder` | `SKILL.md` §Existing-test compatibility; §Code evidence requirements (relevant rules); §Coverage evidence lifecycle; §Build and test command forms; §Test run safety (every phase — DO and CHECK), only when relevant. |
   | `pdca-dotnet` (inherits coder) | Relevant coder sections, plus `SKILL.md` §.NET toolchain and commands; §Coverage comparison and report reuse; §.NET check deltas → Tests are judged on the applicable complete scope; §.NET do/act deltas → Freeze order and line endings, Integration lane or Test host safety (DO and CHECK), only when relevant. |
 
-**Prepare once, route by path.** Inline CHECK content belongs inside the handoff file, not in the tool prompt.
-The executor prepares it at the existing producer boundary. Route its printed `{path, sha256}` unchanged, without
-opening it or assembling fields. Reuse it for a transport retry; changed inputs need a fresh file.
+**Prepare once, route by path.** The executor packages inline CHECK content in the handoff file at the existing producer boundary.
+Forward its printed `{path, sha256}` unchanged without opening it or assembling fields. Reuse it for a transport retry; changed inputs need a fresh file.
 Missing packet: request packaging, not another product attempt. This does not grant file access.
 
 **Report transport.** For a read-only role's completed report pass its exact host session/message handle to the executor in the existing status write, before resuming that session. For an existing pinned report pass the pair. The executor captures and verifies the original bytes, then returns the pair and the routing outcome. Use the pair for status, approvals and later dispatches; do not request a separate plan read-back. For the CHECK dispatch above, “handoff path” always includes its SHA-256.
 
 ### Interrupted dispatches
 
-Preserve exact brief, counters, handle/checkpoint and output; reuse completed results or resume the session. Never duplicate a live/unknown planner/executor call; follow host completion without polling.
-If status remains unknown at host timeout, retain the handle and record a Recovery resource blocker (not confirmed failure); continue independent authorized work.
-Do not poll, wait indefinitely or retry until failure is confirmed. Transport changes no counters/history.
-After confirmed failure and transient-cause resolution, retry unchanged once; another failure is a Recovery blocker, not a primary PLAN decision.
+Preserve exact brief, counters, handle/checkpoint and output; reuse completed results or resume the session. Follow host completion without polling or duplicating live/unknown calls.
+At host timeout, retain the handle and record unknown status as a Recovery resource blocker; continue independent authorized work.
+Only after confirmed failure and transient-cause resolution, retry unchanged once. Another failure is a Recovery blocker, not a primary PLAN decision. Transport changes no counters/history.
 
 ## Read scope
 
@@ -101,9 +102,8 @@ Metadata — status path, form, contract, overlay, dispatch rule and refs — ar
 
 ## Routed, not taken
 
-- Planner decisions are routed, never re-decided: the next step or the STOP exactly as the loaded
-  `pdca-incremental` contract's §Step boundary says, including a pre-approved STOP on PASS; a
-  non-PASS goes back to the planner as a loop-back.
+- Route the next step or STOP per the loaded `pdca-incremental` contract's §Step boundary,
+  including a pre-approved STOP on PASS; send a non-PASS back to the planner as a loop-back.
 - **`pending user clarification` (normal mode):** preserve the question and PLAN report handle in
   the handoff and via the executor in any assigned status. Relay to the primary, who asks the exact
   question in the originating dialogue. Keep PLAN open without DO or ACT; return the exact answer

@@ -230,6 +230,18 @@ class DriverDispatchTest(unittest.TestCase):
         # The procedure (which dispatch, which default, why) is not restated in the driver.
         self.assertNotIn("contract default .pdca/<task>/rv<k>/", self.transport)
 
+    def test_sibling_worktree_receipt_is_routed_in_the_receivers_workspace(self) -> None:
+        rule = section(self.text, "**Worktree-local dispatch.**", "**Role transport.**")
+        for token in (
+            "before preparation or do",
+            "candidate or act retrospective",
+            "shell workdir does not set a checker's location",
+            "resend the unchanged {path, sha256}",
+            "do not copy evidence to another checkout, widen permissions or restart do",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, rule)
+
     def test_one_rule_covers_initial_follow_up_and_regather(self) -> None:
         for token in (
             "every do dispatch",
