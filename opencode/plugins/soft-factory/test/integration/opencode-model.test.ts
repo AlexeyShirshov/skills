@@ -450,13 +450,15 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             expect(brief).toContain("Verify rollback on the frozen candidate in an isolated environment.")
             expect(brief).toContain("You own the verification setup and recovery from routine infrastructure failures")
             expect(brief).not.toContain("Do not rerun tests")
+            expect(brief).toMatch(/\/attempts\/n1\/recovery-[a-f0-9]{8}\/check-<packet-sha256>\.md/u)
             if (!fixtureEndpointReady()) return
           } else {
             expect(brief).toContain("attempts/live-results.xml")
             expect(brief).toContain("Do not rerun tests")
           }
           turns.push("check-recover")
-          candidate = await candidatePacket(brief, "New evidence: attempts/live-results.xml")
+          const recoveryDirectory = authorizeVerification ? `${evidence}/attempts/n1/recovery-84932` : evidence
+          candidate = await candidatePacket(brief, "New evidence: attempts/live-results.xml", recoveryDirectory)
           text = `Availability confirmed.\nSOFT-FACTORY {"packet":${candidate}}`
         } else if (brief?.split("\n", 1)[0] === retrospective && retrospective) {
           turns.push("retrospective")

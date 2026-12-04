@@ -80,6 +80,11 @@ type CycleControl = {
 const sessionHistoryAccess =
   "For an authorized OpenCode history lookup, use the configured CLI (`opencode api`) so it selects the service and handles authentication. From the affected checkout, use `opencode api get '/api/session?directory=<URL-encoded checkout path>&limit=100'`, then `opencode api get '/api/session/<sessionID>/message?limit=100'` and follow the response cursor as needed. Do not probe local ports or request credentials. If the configured CLI fails or permissions deny the lookup, report that exact diagnostic."
 
+// Saved recovery receipts can use a five-character abbreviation of the turn hash.
+const recoveryDirectoryName = "recovery-(?:[a-f0-9]{5}|[a-f0-9]{8})"
+const recoveryDirectory = new RegExp(`^${recoveryDirectoryName}$`, "u")
+const priorCheckDirectory = new RegExp(`^(?:regather|${recoveryDirectoryName})$`, "u")
+
 function verifyCheckPacket(
   root: string, evidence: string, ref: Ref, attempt: number | undefined, directory?: RegExp,
   allowAttemptRoot = false, verifyLegacyRoot = true,
@@ -163,7 +168,7 @@ export async function regatherPdcaEvidence(options: {
       await beforeCompactionRecovery()
       await Promise.all([
         verifyPdcaArtifact(root, request.check, `${evidence}/report-${request.check.sha256}.md`),
-        verifyCheckPacket(root, evidence, packet, attempt, /^(?:regather|recovery-[a-f0-9]{8})$/u, true),
+        verifyCheckPacket(root, evidence, packet, attempt, priorCheckDirectory, true),
       ])
     })
     next = receipt(resumed.text, packetReceipt).packet
@@ -239,12 +244,15 @@ export async function recoverPdcaCheck(options: {
 
   const turn = saved ? saved.text!.split("\n", 1)[0]!.slice(marker.length) :
     continuation ? `${prefix}continuation:${sha256(continuation)}` : `${prefix}${sha256(supplied!)}`
+  const recoveryPath = options.attempt === undefined ? evidence :
+    `${evidence}/attempts/n${options.attempt}/recovery-${turn.slice(-64, -56)}`
   const recovered = await invoke(executor, turn, [
     marker + turn,
     profile,
     `Recover the same pending CHECK under check.md §Recoverable CHECK blocker. Exact CHECK: ${pdcaSource(checked)}. Prior candidate packet: ${JSON.stringify(packet)}.`,
     `Recorded blocker: ${recordedReason}`,
     "Keep CHECK open and preserve the frozen candidate, PLAN, counters, defect history and spent re-gather allowance.",
+    `Write the new packet at ${recoveryPath}/check-<packet-sha256>.md. Use the directory name exactly as given.`,
     ...(continuation ? [
       "Carry out the caller's separately authorized verification on the frozen candidate. Use the installed PDCA instructions, existing permissions and the caller's constraints. You own the verification setup and recovery from routine infrastructure failures within that scope. Preserve the candidate and test sources.",
       sessionHistoryAccess,
@@ -263,7 +271,7 @@ export async function recoverPdcaCheck(options: {
     throw await blocked(result.unavailable)
   }
   if (result.packet.sha256 === packet.sha256) throw await blocked("Recovery returned the old CHECK packet.")
-  await verifyCheckPacket(root, evidence, result.packet, options.attempt, /^recovery-[a-f0-9]{8}$/u)
+  await verifyCheckPacket(root, evidence, result.packet, options.attempt, recoveryDirectory)
   await input.onDecision?.("CHECK recovery", recovered, "Send the same candidate and the newly available evidence back to independent CHECK.")
   return result.packet
 }
