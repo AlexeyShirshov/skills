@@ -4,11 +4,11 @@ export type OpenCodePluginContext = Parameters<Parameters<typeof Plugin.define>[
 export type NativeSession = Awaited<ReturnType<OpenCodePluginContext["session"]["get"]>>
 
 // These releases keep automation child completion from waking the parent.
-const supportedVersions = ["2.4.2", "2.4.3"]
+const supportedVersions = ["2.4.2", "2.4.3", "2.4.5"]
 
 export async function requireConversation(ctx: OpenCodePluginContext, sessionID: NativeSession["id"]) {
   if (!supportedVersions.includes(ctx.app.version)) {
-    throw new Error(`Soft Factory supports OpenCode ${supportedVersions.join(" or ")} (found ${ctx.app.version})`)
+    throw new Error(`Soft Factory supports OpenCode ${supportedVersions.join(", ")} (found ${ctx.app.version})`)
   }
   const session = await ctx.session.get({ sessionID })
   if (session.parentID || session.projectID !== ctx.location.project.id ||
