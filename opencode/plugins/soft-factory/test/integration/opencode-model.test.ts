@@ -1558,6 +1558,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           return reply("t2-project", { record: await record() })
         }
         if (brief.includes("Collection clustering after the ALL PLAN barrier")) {
+          expect(brief).toContain(`plan_reference_path: ${path.join(project, ".opencode/skills/pdca/references/plan.md")}\n`)
           expect(brief).toContain(`"sha256":"${ref("", readyPlan).sha256}"`)
           return reply("schedule", { groups: [["t2"]] })
         }
@@ -1732,7 +1733,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
       const plannerTurns = [
         [undefined, 1], ["collection:t1:plan", 1],
         ["collection:t2:plan", unrepresentable ? 1 : 3],
-        ...(!unrepresentable ? [["collection:schedule", 1]] as const : []),
+        ...(!unrepresentable ? [["collection:schedule:2", 1]] as const : []),
       ] as const
       expect(plannerSessions).toHaveLength(plannerTurns.length)
       await Promise.all(plannerTurns.map(async ([scope, prompts]) => {

@@ -69,7 +69,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   const evidence = `.pdca/${id}/rv1`
   await requirePdcaDirectories(root, [`.pdca/${id}`, evidence, ".pdca/scripts"])
   const linter = join(dirname(skill.path), "scripts", "status_lint.py")
-  const scheduleTurn = "collection:schedule"
+  const scheduleTurn = "collection:schedule:2"
   const invoke = pdcaTurns(input, { collection: true, plannerScope: scheduleTurn })
   const context = [
     "contract: pdca + pdca-collection",
@@ -185,10 +185,12 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
 
   const scheduleReport = await invoke(planner, scheduleTurn, [
     "Collection clustering after the ALL PLAN barrier. Do not replan or change any item.",
+    `plan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`,
     `Read the revision vector at ${JSON.stringify(record)} and the ready item PLAN references below. Consider dependencies, reserved footprints and a lane cap of one.`,
     JSON.stringify([...ready].map(([id, { statusPath, planRef }]) => ({ id, statusPath, planRef }))),
     `Resolved items are outside the DO queue. Ready item IDs: ${[...ready.keys()].join(", ") || "none"}.`,
-    'End with: SOFT-FACTORY {"groups":[["ITEM_IDS_IN_ORDER"]]}. Use [] if no item needs execution.',
+    "Every ready item must appear exactly once in the queue; an empty queue is not valid while ready items exist.",
+    'End with: SOFT-FACTORY {"groups":[["ITEM_IDS_IN_ORDER"]]}. Use [] only if no item needs execution.',
   ].join("\n"), requireBarrier)
   const { groups } = receipt(scheduleReport.text, z.object({ groups: z.array(z.array(z.string()).min(1)) }).strict())
   const order = groups.flat()
