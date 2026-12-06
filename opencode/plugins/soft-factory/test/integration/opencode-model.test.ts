@@ -1557,8 +1557,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           Object.assign(rows[1]!, { plan: "ready", rev: "r1" })
           return reply("t2-project", { record: await record() })
         }
+        if (brief.includes("Read-only collection schedule facts for")) {
+          return reply("schedule-facts", "Revision vector: entry r1, t1 r1, t2 r1. Pinned refs verified. Dependencies: none declared. Footprints: t1 read-only audit with reports in the assigned worktree and /tmp/opencode; t2 read-only snapshots and Git with reports only in the assigned worktree. Prerequisites resolved; no blocker.")
+        }
         if (brief.includes("Collection clustering after the ALL PLAN barrier")) {
           expect(brief).toContain(`plan_reference_path: ${path.join(project, ".opencode/skills/pdca/references/plan.md")}\n`)
+          expect(brief).toContain("Revision vector: entry r1, t1 r1, t2 r1.")
           expect(brief).toContain(`"sha256":"${ref("", readyPlan).sha256}"`)
           return reply("schedule", { groups: [["t2"]] })
         }
@@ -1704,7 +1708,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         ...(unrepresentable ? [] : ["t2-scout", "t2-pending", "t2-resolved"]),
         "t2-record", "t2-project",
         ...(unrepresentable ? [] : [
-          "schedule", "schedule-record", "t2-start", "t2-do",
+          "schedule-facts", "schedule", "schedule-record", "t2-start", "t2-do",
           ...(stopped ? ["t2-incomplete-do", "t2-retro", "t2-act", "t2-incomplete"] : [
             "t2-check", "t2-record-check", "t2-retro", "t2-act", "t2-done",
           ]),
@@ -1728,12 +1732,12 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         expect(id).toBe(pdcaWorkerID(run, agent as "pdca-executor" | "pdca-check" | "pdca-scout", metadata?.turn))
         expect(await api(`/${id}/message?type=user&limit=10`)).toHaveLength(1)
       }))
-      expect(isolated.filter(({ agent }) => agent === "pdca-scout")).toHaveLength(stopped ? 2 : unrepresentable ? 0 : 1)
+      expect(isolated.filter(({ agent }) => agent === "pdca-scout")).toHaveLength(stopped ? 3 : unrepresentable ? 0 : 2)
       const plannerSessions = children.filter(({ agent }) => agent === "pdca-planner")
       const plannerTurns = [
         [undefined, 1], ["collection:t1:plan", 1],
         ["collection:t2:plan", unrepresentable ? 1 : 3],
-        ...(!unrepresentable ? [["collection:schedule:2", 1]] as const : []),
+        ...(!unrepresentable ? [["collection:schedule:3", 1]] as const : []),
       ] as const
       expect(plannerSessions).toHaveLength(plannerTurns.length)
       await Promise.all(plannerTurns.map(async ([scope, prompts]) => {

@@ -69,7 +69,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   const evidence = `.pdca/${id}/rv1`
   await requirePdcaDirectories(root, [`.pdca/${id}`, evidence, ".pdca/scripts"])
   const linter = join(dirname(skill.path), "scripts", "status_lint.py")
-  const scheduleTurn = "collection:schedule:2"
+  const scheduleTurn = "collection:schedule:3"
   const invoke = pdcaTurns(input, { collection: true, plannerScope: scheduleTurn })
   const context = [
     "contract: pdca + pdca-collection",
@@ -183,14 +183,24 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     throw new PdcaCallerActionRequired(`collection ALL PLAN barrier is unresolved: ${gaps.join("; ")}`)
   }
 
+  const scheduleFacts = await invoke("pdca-scout", `${scheduleTurn}:facts`, [
+    `Read-only collection schedule facts for ${runID}. Workspace: ${root}.`,
+    `Verify the collection status ${JSON.stringify(record)} and the pinned entry and item PLANs below before reporting.`,
+    JSON.stringify({ entry: initial.entry, items: [...ready].map(([id, { statusPath, planRef }]) => ({ id, statusPath, planRef })) }),
+    "Return exact facts with pointers, not recommendations: the revision vector for the entry and every ready item; the pinned entry and item PLAN refs (path and sha256); declared dependencies or 'none declared'; each item's footprint and write boundaries; each item's prerequisites from its PLAN record and whether existing evidence resolves them; and any blocker to a single-lane schedule.",
+    "Do not decide the schedule, edit files, reopen item plans, or start DO.",
+  ].join("\n"))
   const scheduleReport = await invoke(planner, scheduleTurn, [
     "Collection clustering after the ALL PLAN barrier. Do not replan or change any item.",
     `plan_reference_path: ${join(dirname(pdcaPath), "references", "plan.md")}`,
-    `Read the revision vector at ${JSON.stringify(record)} and the ready item PLAN references below. Consider dependencies, reserved footprints and a lane cap of one.`,
-    JSON.stringify([...ready].map(([id, { statusPath, planRef }]) => ({ id, statusPath, planRef }))),
-    `Resolved items are outside the DO queue. Ready item IDs: ${[...ready.keys()].join(", ") || "none"}.`,
+    `Collection status: ${JSON.stringify(record)}.`,
+    `Entry PLAN: ${JSON.stringify(initial.entry)}.`,
+    `Ready item PLANs: ${JSON.stringify([...ready].map(([id, { statusPath, planRef }]) => ({ id, statusPath, planRef })))}.`,
+    "lane_cap: 1",
+    `Read-only schedule facts from ${pdcaSource(scheduleFacts)}:`,
+    scheduleFacts.text,
     "Every ready item must appear exactly once in the queue; an empty queue is not valid while ready items exist.",
-    'End with: SOFT-FACTORY {"groups":[["ITEM_IDS_IN_ORDER"]]}. Use [] only if no item needs execution.',
+    'End with: SOFT-FACTORY {"groups":[["ITEM_IDS_IN_ORDER"]]}.',
   ].join("\n"), requireBarrier)
   const { groups } = receipt(scheduleReport.text, z.object({ groups: z.array(z.array(z.string()).min(1)) }).strict())
   const order = groups.flat()
