@@ -2,7 +2,7 @@ import { lstat, readFile, realpath } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
-import { pdcaPayload, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
+import { canonicalPdcaArtifact, pdcaPayload, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
 import { actPreparation, finalizePreparedAct, type PreparedPdcaAct } from "./pdca-act.js"
 import { campaignEnvironmentInstruction, readCampaignEnvironment } from "./pdca-campaign-environment.js"
 import { finishPendingPlan } from "./pdca-plan.js"
@@ -279,6 +279,7 @@ export async function recoverPdcaCheck(options: {
 }
 
 export async function closePdcaAct(options: {
+  root?: string
   invoke: CycleControl["invoke"]
   profile: string
   plan: Ref
@@ -294,20 +295,23 @@ export async function closePdcaAct(options: {
   captureEnvironment?: boolean
   transportRetrospective?: PdcaDrive["transportRetrospective"]
 }) {
-  const { invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared, captureEnvironment } = options
+  const { root, invoke, profile, plan, packet, evidence, turn, source, accepted, requireStatus, pin, prepared, captureEnvironment } = options
+  const expectedPacket = `${evidence}/check-${packet.sha256}.md`
+  const packetRoot = root ?? prepared?.root
+  const actPacket = packetRoot === undefined ? packet : await canonicalPdcaArtifact(packetRoot, packet, expectedPacket)
   if (options.validatePacket) {
-    await options.validatePacket(packet)
+    await options.validatePacket(actPacket)
   } else {
-    requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
+    requirePdcaRef(actPacket, expectedPacket)
   }
   if (prepared) {
     await Promise.all([
-      verifyPdcaArtifact(prepared.root, packet, packet.path),
+      verifyPdcaArtifact(prepared.root, actPacket, actPacket.path),
       verifyPdcaArtifact(prepared.root, plan, `${evidence}/report-${plan.sha256}.md`),
     ])
   }
   const transport = await options.transportRetrospective?.()
-  const lessons = await invoke(checker, "retrospective", [JSON.stringify(packet), transport].filter(Boolean).join("\n\n"))
+  const lessons = await invoke(checker, "retrospective", [JSON.stringify(actPacket), transport].filter(Boolean).join("\n\n"))
   if (prepared) {
     await finalizePreparedAct(prepared, evidence, plan, lessons)
     return lessons

@@ -49,6 +49,13 @@ export async function verifyPdcaArtifact(root: string, ref: Ref, expected: strin
   return bytes
 }
 
+export async function canonicalPdcaArtifact(root: string, ref: Ref, expected: string): Promise<Ref> {
+  if (ref.path === expected) return ref
+  const bytes = await readPdcaArtifact(root, expected).catch(() => undefined)
+  if (bytes === undefined || sha256(bytes) !== ref.sha256) return ref
+  return { ...ref, path: expected }
+}
+
 export async function requirePdcaDirectories(root: string, paths: string[]): Promise<void> {
   for (const directory of [".pdca", ".pdca/status", ...paths]) {
     const path = resolve(root, directory)
