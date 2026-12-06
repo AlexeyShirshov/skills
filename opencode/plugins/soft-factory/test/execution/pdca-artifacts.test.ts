@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it } from "vitest"
-import { canonicalPdcaArtifact } from "../../src/adapters/opencode/pdca-artifacts.js"
+import { canonicalPdcaArtifact, pdcaPayload } from "../../src/adapters/opencode/pdca-artifacts.js"
 import { sha256 } from "../../src/util/hash.js"
 
 it("uses the canonical copy when a matching ACT packet was recorded under the attempt root", async () => {
@@ -29,4 +29,14 @@ it("uses the canonical copy when a matching ACT packet was recorded under the at
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it("reads a transport receipt that the final report formatted as a list item", () => {
+  const receipt = { record: { path: ".pdca/status/collection.md", sha256: "a".repeat(64) } }
+  const line = `SOFT-FACTORY ${JSON.stringify(receipt)}`
+  expect(pdcaPayload(`- ${line}`)).toEqual(receipt)
+  expect(pdcaPayload(`* ${line}`)).toEqual(receipt)
+  expect(pdcaPayload(`1. ${line}`)).toEqual(receipt)
+  expect(pdcaPayload(`Report:\n- ${line}`)).toEqual(receipt)
+  expect(pdcaPayload(`prefix ${line}`)).toBeUndefined()
 })

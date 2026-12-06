@@ -12,7 +12,9 @@ export function requirePdcaRef(ref: Ref, expected: string): void {
 
 export function pdcaPayload(text: string): unknown {
   const line = text.trimEnd().split("\n").at(-1)
-  const match = /^SOFT-FACTORY (\{.+\})$/u.exec(line ?? "")
+  // A role may format its final receipt as a Markdown list item. The receipt
+  // itself is unchanged; accept the standard list markers before it.
+  const match = /^(?:(?:[-*+]|\d+[.)])[ \t]+)?SOFT-FACTORY (\{.+\})$/u.exec(line ?? "")
   if (!match) return
   try {
     return JSON.parse(match[1]!)
