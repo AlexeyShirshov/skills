@@ -70,8 +70,8 @@ class PromptAssetTest(unittest.TestCase):
         self.assertIn("pdca-coder", self.text)
         self.assertIn("pdca-dotnet", self.text)
 
-    def test_the_three_shipped_sets_are_named(self) -> None:
-        for folder in ("opencode-agents", "claude-agents", "codex-agents"):
+    def test_the_shipped_sets_are_named(self) -> None:
+        for folder in ("opencode-agents", "claude-agents", "codex-agents", "agy-agents"):
             with self.subTest(folder=folder):
                 self.assertIn(folder, self.text)
 

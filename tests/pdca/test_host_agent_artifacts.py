@@ -38,6 +38,7 @@ PACKAGES = sorted(REPO.glob("skills/pdca*/assets/opencode-agents"))  # canonical
 
 CLAUDE = "claude-agents"
 CODEX = "codex-agents"
+AGY = "agy-agents"
 
 
 def load_generator():
@@ -114,6 +115,10 @@ def codex_files(package: Path) -> dict[str, Path]:
     return {path.stem: path for path in sorted((package.parent / CODEX).glob("*.toml"))}
 
 
+def agy_files(package: Path) -> dict[str, Path]:
+    return {path.stem: path for path in sorted((package.parent / AGY).glob("*.json"))}
+
+
 class GeneratorCheckTest(unittest.TestCase):
     def test_check_reports_no_drift(self) -> None:
         result = subprocess.run(
@@ -127,7 +132,7 @@ class GeneratorCheckTest(unittest.TestCase):
 
 
 class RoleSetTest(unittest.TestCase):
-    def test_every_package_carries_the_same_roles_in_all_three_formats(self) -> None:
+    def test_every_package_carries_the_same_roles_in_all_formats(self) -> None:
         self.assertTrue(PACKAGES, "no canonical role packages found")
         for package in PACKAGES:
             canonical = {path.stem for path in package.glob("*.md")}
@@ -135,6 +140,7 @@ class RoleSetTest(unittest.TestCase):
                 self.assertTrue(canonical)
                 self.assertEqual(canonical, set(claude_files(package)))
                 self.assertEqual(canonical, set(codex_files(package)))
+                self.assertEqual(canonical, set(agy_files(package)))
 
     def test_every_generated_file_names_its_canonical_source(self) -> None:
         for package in PACKAGES:
@@ -246,10 +252,38 @@ class CodexArtifactTest(unittest.TestCase):
                     self.assertEqual(name not in GEN.CODEX_SHELL_OFF, shell)
 
 
+class AgyArtifactTest(unittest.TestCase):
+    def test_json_carries_the_canonical_body_and_define_subagent_fields(self) -> None:
+        expected_keys = {
+            "_generated_from",
+            "_generated_by",
+            "Name",
+            "Description",
+            "SystemPrompt",
+            "EnableWriteTools",
+            "EnableSubagentTools",
+            "EnableMCPTools",
+        }
+        for package in PACKAGES:
+            for name, path in agy_files(package).items():
+                data = json.loads(read(path))
+                canonical = GEN.read_role(package / (name + ".md"))
+                with self.subTest(role=name, package=package.parents[1].name):
+                    self.assertEqual(expected_keys, set(data))
+                    self.assertEqual(name, data["Name"])
+                    self.assertEqual(canonical["description"], data["Description"])
+                    self.assertEqual(canonical["payload"], data["SystemPrompt"])
+                    self.assertEqual(name in GEN.AGY_WRITE_TOOLS, data["EnableWriteTools"])
+                    self.assertEqual(name in GEN.AGY_SUBAGENT_TOOLS, data["EnableSubagentTools"])
+                    self.assertFalse(data["EnableMCPTools"])
+                    self.assertEqual("tools/pdca/gen_host_agents.py", data["_generated_by"])
+                    self.assertTrue((REPO / data["_generated_from"]).is_file(), data["_generated_from"])
+
+
 class NoModelBoundTest(unittest.TestCase):
     """The tier binding belongs to the host, never to the shipped role."""
 
-    MODEL_KEYS = {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
+    MODEL_KEYS = {"model", "Model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
 
     def test_generated_files_carry_no_model(self) -> None:
         for package in PACKAGES:
@@ -259,6 +293,9 @@ class NoModelBoundTest(unittest.TestCase):
             for name, path in codex_files(package).items():
                 with self.subTest(harness="codex", role=name):
                     self.assertEqual(set(), self.MODEL_KEYS & set(parse_toml(read(path))))
+            for name, path in agy_files(package).items():
+                with self.subTest(harness="agy", role=name):
+                    self.assertEqual(set(), self.MODEL_KEYS & set(json.loads(read(path))))
 
 
 if __name__ == "__main__":

@@ -149,14 +149,13 @@ binds models. **Setup (once):** install the role files in the host agent directo
 of listed subagents (including `pdca-orchestrator`) plus nested delegation for a delegated driver.
 
 **Preflight — roles before work.** Before the first dispatch, confirm every needed role resolves as an
-agent; lookup only, never a probe task, dummy step or probe edit. If one is missing, **stop before any
+agent; lookup only, never a probe task, dummy step or probe edit. On `agy`, register via `references/adapters.md` §Dynamic subagent host first. If one is missing, **stop before any
 work**, then **read**
 `assets/install-agents-prompt.md` — the path is relative to this `SKILL.md` — and hand the user its
 fenced prompt **verbatim**, filling only its `Context` block. Do not paraphrase or summarise; never
-reconstruct it from memory. Role files are in `assets/opencode-agents/` (`claude-agents/` and
-`codex-agents/` for those hosts); there is no `assets/agents/` directory. The prompt copies those
-files from this installed skill, binds their models by tier where this host keeps bindings (a profile
-map or the agent file itself), and verifies the host's own agent list. Never replace the prompt with
+reconstruct it from memory. Role files are in `assets/opencode-agents/` (`claude-agents/`, `codex-agents/`,
+`agy-agents/` for those hosts); there is no `assets/agents/` directory. The prompt copies those
+files, binds their models by tier, and verifies the host's agent list. Never replace the prompt with
 your own copy instructions, substitute an agent or weaken the contract; do not install agents silently
 inside a cycle. A role
 still missing is a **resource blocker**. If the prompt cannot be read, say so and name the exact path

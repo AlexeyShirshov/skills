@@ -30,7 +30,7 @@ PRIMARY=
 PROFILE=
 ```
 
-- `HOST` — `opencode`, `claude`, `codex`, `dsh` or `custom`. Unknown value → the agent asks.
+- `HOST` — `opencode`, `claude`, `codex`, `agy`, `dsh` or `custom`. Unknown value → the agent asks.
 - `OPENCODE_MAJOR` — only for `HOST=opencode`: `auto` detects the major from `opencode --version`;
   `1`/`2` pin the adapter (must match detection; unknown or mismatch → ask). Ignored for other hosts.
 - `SKILLS_ROOT` / `AGENTS_ROOT` — empty means "use the host default" (table in
@@ -48,7 +48,7 @@ PROFILE=
 ничего не коммить и не пушь. Значения ниже — из блока Inputs; если переменная пуста или
 неоднозначна, остановись и спроси.
 
-HOST=<opencode | claude | codex | dsh | custom>
+HOST=<opencode | claude | codex | agy | dsh | custom>
 OPENCODE_MAJOR=<auto | 1 | 2>
 SKILLS_REPO=<...>
 SKILLS_ROOT=<... или пусто>
@@ -68,6 +68,9 @@ PROFILE=<профиль или пусто>
      claude   : skills ~/.claude/skills,           agents ~/.claude/agents
      codex    : skills ~/.codex/skills (или $CODEX_HOME/skills), agents — $CODEX_HOME/agents
               (обычно ~/.codex/agents), по одному TOML-файлу на роль
+     agy      : skills ~/.gemini/config/skills (или ~/.agents/skills) глобально, либо
+              .agents/skills (или .agents/skills.json) в проекте; статического каталога agents нет —
+              роли регистрируются на сессию через define_subagent из assets/agy-agents/*.json
      dsh/custom: возьми SKILLS_ROOT и AGENTS_ROOT из Inputs; если пусты — спроси, не гадай.
    - Только для HOST=opencode: определи major. `opencode --version` → первый компонент
      (1.x → V1, 2.x → V2). Если OPENCODE_MAJOR=1|2 и найденный major не совпал — остановись
@@ -101,8 +104,12 @@ PROFILE=<профиль или пусто>
      opencode → `opencode-agents/*.md` (канон: V1-карта `permission:` + V2-список `permissions:`),
      claude   → `claude-agents/*.md` (`name`, `description`, `tools`; модель добавишь сам),
      codex    → `codex-agents/*.toml` (`name`, `description`, `developer_instructions` как
-     TOML-literal + `features.shell_tool = false` у read-only ролей; модель добавишь сам).
-     Эти два набора генерируются из канона `tools/pdca/gen_host_agents.py` и стерегутся
+     TOML-literal + `features.shell_tool = false` у read-only ролей; модель добавишь сам),
+     agy      → не копирует файлы агентов на диск: `assets/agy-agents/*.json` уже лежат внутри
+     установленного скилла с параметрами `define_subagent` (`Name`, `Description`, `SystemPrompt`,
+     `EnableWriteTools`, `EnableSubagentTools`, `EnableMCPTools`); тир задаётся параметром `Model`
+     при вызове `invoke_subagent` (`flash_lite` / `flash` / `pro`).
+     Эти наборы генерируются из канона `tools/pdca/gen_host_agents.py` и стерегутся
      `--check`; правь канон, а не сгенерированный файл.
    - Привязка моделей (единственное, чего нет в наборе): opencode — `agents`-блок профиля;
      claude — поле `model:` в каждом скопированном файле (алиас, полный id или `inherit`; помни про
@@ -136,6 +143,9 @@ PROFILE=<профиль или пусто>
      `permission` map — действие `task` (не `subagent`) с allowlist ролей `pdca-*`; `skill` allow:
      `"permission": { "task": { "*": "deny", "pdca-*": "allow" }, "skill": "allow" }`.
      Массив `permissions` и action `subagent` — V2-only, в V1 их не создавай.
+   - agy: вложенная делегация включается по ролям через `EnableSubagentTools: true` в
+     `define_subagent` (уже выставлено в `agy-agents/*.json` для `pdca-orchestrator` и
+     `pdca-escalate`); отдельные ключи в конфиге не требуются.
    - claude/codex/dsh/custom: включи вложенный запуск субагентов и разреши primary
      диспетчеризовать роли средствами хоста; не выдумывай ключи — сверься с docs/install.md и,
      если формат неизвестен, остановись и спроси.
@@ -145,8 +155,12 @@ PROFILE=<профиль или пусто>
 4. Инструкции хоста
    - Убедись, что фразовые триггеры вида «по циклу»/«через PDCA» ведут в `pdca`, а не в оверлей
      или форму (`pdca-coder`/`pdca-dotnet`/`pdca-collection`/`pdca-incremental`); если в инструкциях
-     они привязаны к другому скиллу, исправь это (opencode/codex: AGENTS.md; claude: CLAUDE.md;
-     custom: файл инструкций хоста).
+     они привязаны к другому скиллу, исправь это (opencode/codex/agy: AGENTS.md или GEMINI.md;
+     claude: CLAUDE.md; custom: файл инструкций хоста).
+   - Для `HOST=agy` добавь напоминание: роли PDCA регистрируются на сессию из
+     `assets/agy-agents/*.json` через `define_subagent`, а при вызове `invoke_subagent` всегда
+     передаётся `Model` по тиру (`flash_lite` / `flash` / `pro`), как описано в
+     `pdca/references/adapters.md` §Dynamic subagent host.
    - Оставь одну нейтральную строку: «Семейство PDCA: единственный авто-вызываемый скилл —
      `pdca`; он же единственный вход и весь цикл. `pdca-coder`/`pdca-dotnet` — оверлеи, а
      `pdca-collection`/`pdca-incremental` — формы; они загружаются только по явному id или когда
@@ -172,7 +186,7 @@ PROFILE=<профиль или пусто>
      `opencode agent list` (все роли и драйвер видны) и что `pdca` виден в списке скиллов.
      `debug agents`/`debug config` — V2-only, в V1 их не требуй.
    - claude: новая сессия, `/agents` перечисляет субагентов.
-   - codex/dsh/custom: перезапуск/новая сессия по правилам хоста и его список агентов.
+   - codex/agy/dsh/custom: перезапуск/новая сессия по правилам хоста и его список агентов/скиллов.
    - Проверь, что `pdca` виден модели для авто-выбора, а `pdca-coder`, `pdca-dotnet`,
      `pdca-collection`, `pdca-incremental` — только по явному id/имени.
    - Smoke: вызови `pdca` на тривиальной задаче; убедись, что единственный PLAN назвал форму и

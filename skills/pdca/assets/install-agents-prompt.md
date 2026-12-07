@@ -1,6 +1,6 @@
 # Install prompt: the role agents for this skill
 
-The role definitions travel with the installed skill in **three ready-to-copy sets**, one per
+The role definitions travel with the installed skill in **four ready-to-copy sets**, one per
 harness, so nothing is translated at install time:
 
 | Harness | Shipped set | Envelope |
@@ -8,10 +8,11 @@ harness, so nothing is translated at install time:
 | OpenCode | `assets/opencode-agents/*.md` | canonical — V1 `permission:` map and equivalent V2 `permissions:` list |
 | Claude Code | `assets/claude-agents/*.md` | `name`, `description`, `tools` |
 | Codex | `assets/codex-agents/*.toml` | `name`, `description`, `developer_instructions`, shell feature flag |
+| Antigravity (`agy`) | `assets/agy-agents/*.json` | `define_subagent` parameters (`Name`, `Description`, `SystemPrompt`, capability booleans) |
 
-The canonical set is authored by hand; the other two are generated from it by
+The canonical set is authored by hand; the other three are generated from it by
 `tools/pdca/gen_host_agents.py` (`--check` in CI) and carry the role body byte-for-byte.
-None of the three sets carries a model — that is the one thing the installer must bind, and only
+None of the four sets carries a model — that is the one thing the installer must bind, and only
 the host knows which ids it offers.
 
 Hand the fenced prompt below to a session that may write host configuration (a `build` primary on
@@ -24,7 +25,7 @@ resolve, it stops and points here instead of substituting an agent.
 
 ```text
 SKILL_DIR=<absolute path of the installed skill, e.g. ~/.config/opencode/skills/pdca>
-HOST=<opencode | claude | codex | dsh | custom>
+HOST=<opencode | claude | codex | agy | dsh | custom>
 SCOPE=<global | project>
 PROJECT=<project root, only for SCOPE=project>
 PROFILE=<opencode profile that holds the agents block; empty = do not touch bindings>
@@ -32,7 +33,8 @@ MODELS=<cheap=<model>, medium=<model>, strong=<model> | ask>
 ```
 
 `MODELS` means the host's own model ids: `provider/model` on OpenCode, an alias or full id on Claude
-Code, a Codex model name such as `gpt-6-luna` on Codex.
+Code, a Codex model name such as `gpt-6-luna` on Codex, or a tier model (`flash_lite`, `flash`,
+`pro`, `inherit`) for `invoke_subagent` on Antigravity (`agy`).
 
 ## Prompt
 
@@ -42,7 +44,7 @@ do not commit or push, and stop and ask whenever a value is missing or ambiguous
 named below — do not fetch a different version from the network or from another skill.
 
 SKILL_DIR=<...>
-HOST=<opencode | claude | codex | dsh | custom>
+HOST=<opencode | claude | codex | agy | dsh | custom>
 SCOPE=<global | project>
 PROJECT=<...>
 PROFILE=<...>
@@ -50,7 +52,8 @@ MODELS=<...>
 
 0. Resolve the paths and show the plan (files, target directory, backups, bindings) before writing.
    - Source files are the host's own shipped set — OpenCode `assets/opencode-agents/*.md`,
-     Claude Code `assets/claude-agents/*.md`, Codex `assets/codex-agents/*.toml`. If the coder or
+     Claude Code `assets/claude-agents/*.md`, Codex `assets/codex-agents/*.toml`, Antigravity (`agy`)
+     `assets/agy-agents/*.json`. If the coder or
      .NET overlay is installed (pdca-coder / pdca-dotnet), take pdca-security-auditor from that
      skill's same directory; the six shared roles always come from pdca.
    - Target by host:
@@ -59,6 +62,8 @@ MODELS=<...>
      claude   : ~/.claude/agents or <PROJECT>/.claude/agents
      codex    : $CODEX_HOME/agents (personal, normally ~/.codex/agents) or
                 <PROJECT>/.codex/agents (project)
+     agy      : none (no static agents directory on disk; roles are registered per conversation
+                via `define_subagent` from `assets/agy-agents/*.json`)
      custom (dsh, ...): the host's agent root — if you cannot establish it, ask instead of guessing.
 1. Copy every file of the host's set unchanged. Do not translate, rewrite, reformat or "fix" them:
    the envelope is already the host's, and the body is the role contract.
@@ -69,6 +74,11 @@ MODELS=<...>
    - codex: `.toml` files as they are; `developer_instructions` is the role body, and the read-only
      roles already carry `features.shell_tool = false` (Codex has no per-agent edit switch, so
      read-only for the other roles is an instruction in the body, not a setting).
+   - agy: do not copy agent files onto disk. Register each role per conversation with
+     `define_subagent` using the exact JSON fields in `assets/agy-agents/*.json` (`Name`,
+     `Description`, `SystemPrompt`, `EnableWriteTools`, `EnableSubagentTools`, `EnableMCPTools`).
+     Only `pdca-executor` has `EnableWriteTools: true`; only `pdca-orchestrator` and `pdca-escalate`
+     have `EnableSubagentTools: true`.
    - An existing file with the same content: leave it untouched and report it as unchanged.
    - An existing file with different content: back it up first (the same file name plus
      `.bak-<UTC timestamp>`), then overwrite it. Never edit a role body in place.
@@ -98,6 +108,9 @@ MODELS=<...>
      host-managed and verify it in the smoke run. A custom agent file cannot set `sandbox_mode`,
      `approval_policy`, `model_provider` or `mcp_servers` — Codex ignores them there, so do not write
      them.
+   - agy: nested delegation is enabled per role via `EnableSubagentTools: true` in `define_subagent`
+     (already set in `assets/agy-agents/` for `pdca-orchestrator` and `pdca-escalate`); no
+     separate host depth key is needed.
    - another host: enable nested subagents with the host's own mechanism; if its format is unknown,
      ask.
 4. Bind models by tier: cheap = pdca-scout, pdca-executor, pdca-orchestrator; medium = pdca-planner,
@@ -115,6 +128,8 @@ MODELS=<...>
      the `[agents]` default, and a role without them inherits the parent session. `[agents]
      default_subagent_model` is one model for every spawned agent; use it only when the user wants
      no tier split. Choose an effort the selected model supports; do not invent levels.
+   - agy: pass `Model` directly on `invoke_subagent` (`flash_lite` or `flash` for cheap, `flash` or
+     `inherit` for medium, `pro` for strong). No profile map or agent file edit is needed.
    - If MODELS is empty or says "ask": do not guess and do not copy an id from another host. List
      the roles without a binding, the ids the host already uses, and ask the user — or leave them
      unbound and say so in the report. An unbound role silently inherits the invoking primary's
@@ -136,6 +151,8 @@ MODELS=<...>
      2.1.197 open a wizard), `/tasks` shows the model each running subagent uses, and
      `claude plugin validate <agents-dir>` reports files whose frontmatter does not parse. On an
      older build, check ~/.claude/debug/<session-id>.txt for unrecognized frontmatter fields.
+   - agy: confirm `define_subagent` registers the required roles and `invoke_subagent` dispatches
+     them with the tier's `Model` (`flash_lite` / `flash` / `pro`).
 6. Report a table: file | created / updated / unchanged | backup path, then the bindings actually
    written, then what remains manual (profile, permissions outside this checklist) and the result of
    each check.
@@ -145,7 +162,7 @@ MODELS=<...>
 
 - One shared set: the six roles are canonical in `pdca` and byte-identical mirrors in the overlays,
   so refreshing from `pdca` updates them all. `pdca-security-auditor` is the one coder/.NET
-  specialist and comes from that overlay. `claude-agents/` and `codex-agents/` are generated from
+  specialist and comes from that overlay. `claude-agents/`, `codex-agents/` and `agy-agents/` are generated from
   the same canonical files — in the source checkout, edit the canonical asset, then run
   `python3 tools/pdca/gen_host_agents.py --fix`, never a generated file.
 - **Why a prompt and not a script.** The conversion is mechanical, so it is generated and checked in;

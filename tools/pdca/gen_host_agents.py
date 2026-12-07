@@ -2,7 +2,8 @@
 """Generate the per-harness role agents from the canonical OpenCode role assets.
 
 One role body is authored once, in ``skills/<package>/assets/opencode-agents/<role>.md``.  That
-format is OpenCode's; Claude Code and Codex need the same body under a different envelope:
+format is OpenCode's; Claude Code, Codex and Antigravity (``agy``) need the same body under a
+different envelope:
 
 * ``claude-agents/<role>.md`` — frontmatter ``name``, ``description``, ``tools`` (the permission
   boundary Claude Code does have), then the canonical body unchanged.  No ``model``: the tier
@@ -10,6 +11,9 @@ format is OpenCode's; Claude Code and Codex need the same body under a different
 * ``codex-agents/<role>.toml`` — ``name``, ``description``, ``developer_instructions`` (the
   canonical body as a TOML literal string), and ``features.shell_tool = false`` for the roles that
   must not run commands.  No ``model``: same reason.
+* ``agy-agents/<role>.json`` — ``define_subagent`` tool parameters (``Name``, ``Description``,
+  ``SystemPrompt`` equal to the canonical body, ``EnableWriteTools``, ``EnableSubagentTools``,
+  ``EnableMCPTools``).  No ``model``: ``invoke_subagent`` binds ``Model`` by tier at dispatch time.
 
 The mapping is fixed here, not chosen at install time — a translated copy must be reviewable and
 identical everywhere, and the installer only copies files and binds models.
@@ -45,6 +49,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CANONICAL_DIR = "opencode-agents"
 CLAUDE_DIR = "claude-agents"
 CODEX_DIR = "codex-agents"
+AGY_DIR = "agy-agents"
 
 # Claude Code's only permission lever is the tool allowlist.  The split mirrors each role's
 # OpenCode policy as closely as the host allows; where it cannot (per-command shell scoping), the
@@ -71,6 +76,12 @@ CODEX_SHELL_OFF = frozenset(
         "pdca-security-auditor",
     }
 )
+
+# Antigravity (agy) defines subagents dynamically via ``define_subagent``.  ``EnableWriteTools``
+# grants file creation/editing and ``run_command``; ``EnableSubagentTools`` allows nested
+# ``invoke_subagent`` calls.
+AGY_WRITE_TOOLS = frozenset({"pdca-executor"})
+AGY_SUBAGENT_TOOLS = frozenset({"pdca-escalate", "pdca-orchestrator"})
 
 GENERATED_BY = "tools/pdca/gen_host_agents.py"
 
@@ -155,6 +166,23 @@ def codex_document(role: dict[str, str], source: str) -> str:
     return document
 
 
+def agy_document(role: dict[str, str], source: str) -> str:
+    """Return a JSON spec matching ``agy`` ``define_subagent`` tool parameters."""
+    if role["name"] not in CLAUDE_TOOLS:
+        raise InputError("%s: no agy capability mapping" % role["name"])
+    data = {
+        "_generated_from": source,
+        "_generated_by": GENERATED_BY,
+        "Name": role["name"],
+        "Description": role["description"],
+        "SystemPrompt": role["payload"],
+        "EnableWriteTools": role["name"] in AGY_WRITE_TOOLS,
+        "EnableSubagentTools": role["name"] in AGY_SUBAGENT_TOOLS,
+        "EnableMCPTools": False,
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
 def expected_files(root: Path) -> tuple[dict[Path, str], list[Path]]:
     """Return the expected generated files and the directories they live in."""
     expected: dict[Path, str] = {}
@@ -164,7 +192,7 @@ def expected_files(root: Path) -> tuple[dict[Path, str], list[Path]]:
         raise InputError("no %s packages found" % CANONICAL_DIR)
     for canonical in packages:
         assets = canonical.parent
-        directories += [assets / CLAUDE_DIR, assets / CODEX_DIR]
+        directories += [assets / CLAUDE_DIR, assets / CODEX_DIR, assets / AGY_DIR]
         for path in sorted(canonical.glob("*.md")):
             role = read_role(path)
             # Provenance is this package's own authored file: a package must record where its
@@ -172,6 +200,7 @@ def expected_files(root: Path) -> tuple[dict[Path, str], list[Path]]:
             source = path.relative_to(root).as_posix()
             expected[assets / CLAUDE_DIR / (role["name"] + ".md")] = claude_document(role, source)
             expected[assets / CODEX_DIR / (role["name"] + ".toml")] = codex_document(role, source)
+            expected[assets / AGY_DIR / (role["name"] + ".json")] = agy_document(role, source)
     return expected, directories
 
 

@@ -86,10 +86,11 @@ nested delegation (`experimental.subagent_depth`) and `subagent` permissions. Ev
 is in [`docs/install.md`](docs/install.md) ([`docs/ru/install.md`](docs/ru/install.md)); an agent
 can perform the whole checklist from [`docs/install-prompt.md`](docs/install-prompt.md).
 
-Nothing has to be copied by hand. The role agents ship in three ready-to-copy sets — one envelope
+Nothing has to be copied by hand. The role agents ship in four ready-to-copy sets — one envelope
 per harness, one body: `assets/opencode-agents/` (canonical), `assets/claude-agents/*.md`
-(`name`/`description`/`tools`) and `assets/codex-agents/*.toml`
-(`name`/`description`/`developer_instructions`). The last two are generated from the canonical assets
+(`name`/`description`/`tools`), `assets/codex-agents/*.toml`
+(`name`/`description`/`developer_instructions`) and `assets/agy-agents/*.json`
+(`define_subagent` parameters for Antigravity `agy`). The last three are generated from the canonical assets
 by `tools/pdca/gen_host_agents.py` and checked in CI. `pdca` checks the roles before its
 first dispatch and, when one does not resolve, hands you the install prompt it ships at
 `assets/install-agents-prompt.md`: the agent copies your host's set into the agent directory, binds

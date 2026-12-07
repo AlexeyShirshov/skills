@@ -5,7 +5,7 @@ sets no models — so the cycle only runs after the host provides those agents, 
 dispatch them, and allows nested delegation. This page is the missing install checklist:
 skills → agents → orchestrator → delegation depth → permissions → model bindings →
 verification. It is host-agnostic; the commands shown as the reference adapter are OpenCode V2, with
-the OpenCode V1 mapping and the mapping for Claude Code, Codex and custom hosts (`dsh`, …) given
+the OpenCode V1 mapping and the mapping for Claude Code, Codex, Antigravity (`agy`) and custom hosts (`dsh`, …) given
 inline.
 
 To run PDCA autonomously from an OpenCode V2 chat, see the [Soft Factory setup](../opencode/plugins/soft-factory/README.md).
@@ -53,6 +53,7 @@ Map the skills root to your host:
 | OpenCode | `~/.config/opencode/skills/` (user), `.opencode/skills/` (project) |
 | Claude Code | `~/.claude/skills/` (user), `.claude/skills/` (project) |
 | Codex | `~/.codex/skills/` (or `$CODEX_HOME/skills`), project `.agents/skills/` |
+| Antigravity (`agy`) | `~/.gemini/config/skills/` or `~/.agents/skills/` (user), `.agents/skills/` (project), or declared via `skills.json` |
 | custom (`dsh`, …) | the host's own skills root; same layout `<root>/<id>/SKILL.md` |
 
 Codex builds have read more than one skills root (project `.agents/skills/`, `.codex/skills/`;
@@ -114,6 +115,7 @@ and translates the frontmatter:
 | OpenCode | `~/.config/opencode/agents/`, `.opencode/agents/` | both: V1 `permission:` map and V2 `permissions:` list are shipped and kept equivalent; other hosts translate the body |
 | Claude Code | `~/.claude/agents/`, `.claude/agents/` | `name`, `description`, `tools`; express permissions via the tool allowlist, drop `mode`/`permission` |
 | Codex | `$CODEX_HOME/agents/` (normally `~/.codex/agents/`), `.codex/agents/` | one TOML file per role: `name`, `description`, `developer_instructions` (§3) |
+| Antigravity (`agy`) | none (dynamic per conversation) | JSON spec in `assets/agy-agents/*.json` passed to `define_subagent` (§3) |
 | custom (`dsh`, …) | the host's agent root | keep the body, adapt the frontmatter |
 
 If the host has no subagents, the cycle runs in the flat-primary fallback defined by the skill.
@@ -187,8 +189,31 @@ the file name to it is only a convention.
   (`max_threads` is a legacy alias), and the two defaults above. The published configuration
   reference has no nesting-depth key; some builds accept `agents.max_spawn_depth` (§6).
 
-**Three ready-to-copy sets, one authored source.** `assets/opencode-agents/` is canonical; the
-other two are generated from it by `python3 tools/pdca/gen_host_agents.py` (`--check` runs
+### Antigravity (`agy`): dynamic subagents via `define_subagent`
+
+Antigravity (`agy`) has no static `agents/` directory on disk. Instead, the driver registers the
+PDCA roles per conversation with `define_subagent` and dispatches them with `invoke_subagent` (and
+`send_message` for follow-ups). `assets/agy-agents/*.json` ships one JSON spec per role matching
+`define_subagent`'s exact parameters (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`,
+`EnableSubagentTools`, `EnableMCPTools`), with no model bound:
+
+- **capability** — `EnableWriteTools: true` (file edits + `run_command`) is set only for
+  `pdca-executor`; all other roles keep `EnableWriteTools: false` (read-only codebase tools remain
+  available, without shell or file writes). `EnableSubagentTools: true` is set for
+  `pdca-orchestrator` and `pdca-escalate` so they can dispatch child subagents.
+- **tiers** — pass `Model` on `invoke_subagent`: `flash_lite` (or `flash`) for cheap roles,
+  `flash` (or `inherit`) for medium roles, and `pro` for strong (`pdca-escalate`). When exact
+  model IDs (confirmed via `agy models`) are required instead of tier aliases, run roles as
+  separate `agy -p --model <id> --output-format json` sessions (`references/adapters.md` §Dynamic
+  subagent host).
+- **skills** — `agy` discovers skills in `.agents/skills/` (or `.agents/skills.json`) at project
+  scope and `~/.gemini/config/skills/` (or `~/.agents/skills/`) globally, and reads `AGENTS.md` /
+  `GEMINI.md` hierarchically. At runtime, `pdca` (`references/adapters.md` §Dynamic subagent host)
+  instructs the driver to register `assets/agy-agents/*.json` via `define_subagent` and pass the
+  tier's `Model` on `invoke_subagent`.
+
+**Four ready-to-copy sets, one authored source.** `assets/opencode-agents/` is canonical; the
+other three are generated from it by `python3 tools/pdca/gen_host_agents.py` (`--check` runs
 in CI) and carry the same body byte-for-byte, with only the host envelope around it:
 
 | Folder | Harness | Envelope |
@@ -196,9 +221,10 @@ in CI) and carry the same body byte-for-byte, with only the host envelope around
 | `assets/opencode-agents/*.md` | OpenCode | V1 `permission:` map + V2 `permissions:` list |
 | `assets/claude-agents/*.md` | Claude Code | `name`, `description`, `tools` |
 | `assets/codex-agents/*.toml` | Codex | `name`, `description`, `developer_instructions`, shell feature flag |
+| `assets/agy-agents/*.json` | Antigravity (`agy`) | `define_subagent` parameters (`Name`, `Description`, `SystemPrompt`, capability booleans) |
 
 Every package carries the sets for exactly the roles it already mirrors, so a published package stays
-self-contained. None of the three carries a model (§8).
+self-contained. None of the four carries a model (§8).
 
 **The executable version ships with the skill.** `pdca` carries the agent prompt at
 `assets/install-agents-prompt.md` (once installed: `<skills-root>/pdca/assets/install-agents-prompt.md`),
@@ -224,7 +250,7 @@ agent files are deployed.
 - **one package** — copy `skills/pdca/assets/opencode-agents/*.md` (or the equivalent six-role
   mirror in `pdca-coder`/`pdca-dotnet`); add the form package's orchestrator if you use a form;
 - **generated harness sets** — `python3 tools/pdca/gen_host_agents.py --check` fails on a
-  missing, drifted or stale `claude-agents/` or `codex-agents/` file; `--fix` regenerates them from
+  missing, drifted or stale `claude-agents/`, `codex-agents/` or `agy-agents/` file; `--fix` regenerates them from
   the canonical OpenCode assets. Edit the canonical role, never a generated file;
 - **CI drift guard** — `python3 tools/pdca/sync_role_assets.py --check` fails on any
   missing or drifted mirror; `--fix` writes only the allowlisted mirror paths. The canonical files
@@ -413,6 +439,7 @@ How to refresh and verify agent definitions differs by host:
 | OpenCode V2 | Config reloads automatically; use `/reload` to force a refresh | `opencode debug agents`, `opencode debug config` |
 | Claude Code | edits under an existing agents directory load within seconds; a newly created `agents` directory needs a new session | `/agents` lists the subagents, `/tasks` shows the model each one runs on, `claude plugin validate <agents-dir>` reports frontmatter that does not parse |
 | Codex | a new thread (agent files are loaded again) | delegating to the role opens its agent thread under the expected `name` and shows the model it runs on; the `pdca` skill is listed as available in that session |
+| Antigravity (`agy`) | a new session (skills and `AGENTS.md` are discovered at startup) | `pdca` is listed in available skills; `define_subagent` registers each role from `assets/agy-agents/*.json` and `invoke_subagent` dispatches it with the tier's `Model` |
 | custom (`dsh`, …) | per host | the host's equivalent of the two checks below |
 
 For OpenCode V2, check in this order:
@@ -515,7 +542,7 @@ this status from OPEN; completing a step here, or a green repository run, does n
 ## 14. Let an agent install it
 
 The checklist is packaged as a copy-paste prompt: [`install-prompt.md`](install-prompt.md). Fill its
-`Inputs` block — including `HOST=opencode|claude|codex|dsh|custom` — send it to a cheap primary (e.g.
+`Inputs` block — including `HOST=opencode|claude|codex|agy|dsh|custom` — send it to a cheap primary (e.g.
 `build`), and the agent performs the steps idempotently, with backups and the verification
 of §9.
 

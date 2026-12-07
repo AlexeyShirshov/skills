@@ -5,7 +5,7 @@
 этих агентов, разрешит дешёвому primary их диспетчеризовать и разрешит вложенную делегацию.
 Эта страница — недостающий install-чеклист: скиллы → агенты → оркестратор → глубина делегации →
 права → привязка моделей → проверка. Она host-агностична; команды в качестве
-референсного адаптера — OpenCode V2, а соответствия для Claude Code, Codex и кастомных хостов
+референсного адаптера — OpenCode V2, а соответствия для Claude Code, Codex, Antigravity (`agy`) и кастомных хостов
 (`dsh`, …) даны рядом.
 
 Без этого цикл не падает громко: он либо уходит в плоский primary (с записанной строкой
@@ -51,6 +51,7 @@ Medium/strong primary (например `architect`) автономный цик
 | OpenCode | `~/.config/opencode/skills/` (пользователь), `.opencode/skills/` (проект) |
 | Claude Code | `~/.claude/skills/` (пользователь), `.claude/skills/` (проект) |
 | Codex | `~/.codex/skills/` (или `$CODEX_HOME/skills`), проект `.agents/skills/` |
+| Antigravity (`agy`) | `~/.gemini/config/skills/` или `~/.agents/skills/` (пользователь), `.agents/skills/` (проект), либо через `skills.json` |
 | кастомный (`dsh`, …) | корень скиллов хоста; тот же layout `<root>/<id>/SKILL.md` |
 
 Сборки Codex читали больше одного корня скиллов (проект: `.agents/skills/`, `.codex/skills/`;
@@ -113,6 +114,7 @@ frontmatter:
 | OpenCode | `~/.config/opencode/agents/`, `.opencode/agents/` | как есть |
 | Claude Code | `~/.claude/agents/`, `.claude/agents/` | `name`, `description`, `tools`; права — через allowlist инструментов, `mode`/`permission` убрать |
 | Codex | `$CODEX_HOME/agents/` (обычно `~/.codex/agents/`), `.codex/agents/` | один TOML-файл на роль: `name`, `description`, `developer_instructions` (§3) |
+| Antigravity (`agy`) | нет (динамически на сессию) | JSON-спека в `assets/agy-agents/*.json` для `define_subagent` (§3) |
 | кастомный (`dsh`, …) | корень агентов хоста | тело оставить, frontmatter адаптировать |
 
 Если у хоста нет субагентов, цикл идёт по flat-primary fallback, описанному в скилле.
@@ -142,7 +144,7 @@ cp skills/pdca-coder/assets/opencode-agents/*.md ~/.config/opencode/agents/
 > (`pdca-collection`/`pdca-incremental`) добавляет только оркестратор и ставится вместе с одним из
 > шестиролевых пакетов.
 
-**Три готовых набора, один авторский источник.** `assets/opencode-agents/` — канон; два других
+**Четыре готовых набора, один авторский источник.** `assets/opencode-agents/` — канон; три других
 генерируются из него командой `python3 tools/pdca/gen_host_agents.py` (`--check` в CI) и
 несут то же тело байт-в-байт, отличаясь только обёрткой хоста:
 
@@ -151,9 +153,10 @@ cp skills/pdca-coder/assets/opencode-agents/*.md ~/.config/opencode/agents/
 | `assets/opencode-agents/*.md` | OpenCode | V1-карта `permission:` + V2-список `permissions:` |
 | `assets/claude-agents/*.md` | Claude Code | `name`, `description`, `tools` |
 | `assets/codex-agents/*.toml` | Codex | `name`, `description`, `developer_instructions`, feature-флаг шелла |
+| `assets/agy-agents/*.json` | Antigravity (`agy`) | параметры `define_subagent` (`Name`, `Description`, `SystemPrompt`, булевы флаги прав) |
 
 Каждый пакет несёт наборы ровно для тех ролей, которые уже зеркалирует, поэтому опубликованный
-пакет самодостаточен. Ни в одном из трёх нет модели (§8).
+пакет самодостаточен. Ни в одном из четырёх нет модели (§8).
 
 **Исполняемая версия поставляется вместе со скиллом.** У `pdca` есть промпт установки агентов —
 `assets/install-agents-prompt.md` (после установки:
@@ -215,6 +218,28 @@ Codex принимает кастомных агентов как отдельн
   (легаси-алиас `max_threads`) и два дефолта выше. В опубликованном справочнике конфигурации ключа
   глубины нет; некоторые сборки принимают `agents.max_spawn_depth` (§6).
 
+### Antigravity (`agy`): динамические субагенты через `define_subagent`
+
+У Antigravity (`agy`) нет статического каталога `agents/` на диске. Вместо этого драйвер
+регистрирует роли PDCA на время сессии через `define_subagent` и запускает их через
+`invoke_subagent` (а продолжения шлёт через `send_message`). В `assets/agy-agents/*.json` лежит
+по одному JSON-файлу на роль с точными параметрами `define_subagent` (`Name`, `Description`,
+`SystemPrompt`, `EnableWriteTools`, `EnableSubagentTools`, `EnableMCPTools`), без привязки модели:
+
+- **возможности** — `EnableWriteTools: true` (правка файлов + `run_command`) стоит только у
+  `pdca-executor`; у остальных ролей `EnableWriteTools: false` (read-only инструменты исследования
+  кода остаются доступны без шелла и записи). `EnableSubagentTools: true` стоит у
+  `pdca-orchestrator` и `pdca-escalate` для вложенного вызова субагентов;
+- **тиры** — параметр `Model` в `invoke_subagent`: `flash_lite` (или `flash`) для cheap-ролей,
+  `flash` (или `inherit`) для medium-ролей и `pro` для strong (`pdca-escalate`). Если вместо
+  алиасов тиров нужны конкретные ID моделей (из `agy models`), роли запускаются как отдельные
+  сессии `agy -p --model <id> --output-format json` (`references/adapters.md` §Dynamic subagent host);
+- **скиллы** — `agy` ищет скиллы в `.agents/skills/` (или `.agents/skills.json`) на уровне проекта
+  и в `~/.gemini/config/skills/` (или `~/.agents/skills/`) глобально, а правила читает из
+  `AGENTS.md` / `GEMINI.md` иерархически. В рантайме `pdca` (`references/adapters.md` §Dynamic
+  subagent host) задаёт драйверу регистрацию `assets/agy-agents/*.json` через `define_subagent`
+  и передачу `Model` по тиру в `invoke_subagent`.
+
 ## 4. Один авторитетный источник, хостовые адаптеры отдельно
 
 База `skills/pdca/assets/opencode-agents/` — **единственный источник истины** для общих ролей.
@@ -227,7 +252,7 @@ Codex принимает кастомных агентов как отдельн
   шестиролевое зеркало в `pdca-coder`/`pdca-dotnet`); если используете форму, добавьте её
   оркестратор;
 - **сгенерированные наборы под хосты** — `python3 tools/pdca/gen_host_agents.py --check`
-  падает на отсутствующем, разошедшемся или лишнем файле в `claude-agents/`/`codex-agents/`;
+  падает на отсутствующем, разошедшемся или лишнем файле в `claude-agents/`/`codex-agents/`/`agy-agents/`;
   `--fix` перегенерирует их из канонических OpenCode-ассетов. Правьте канон, никогда — сгенерированный
   файл;
 - **CI-защита от дрейфа** — `python3 tools/pdca/sync_role_assets.py --check` падает на
@@ -375,6 +400,7 @@ Id привязываются в `agent`-блоке профиля (или в п
 | OpenCode V2 | Настройки подхватываются автоматически; для принудительного обновления используйте `/reload` | `opencode debug agents`, `opencode debug config` |
 | Claude Code | правки в существующем каталоге агентов подхватываются за секунды; только что созданный каталог `agents` требует новой сессии | `/agents` перечисляет субагентов, `/tasks` показывает модель каждого, `claude plugin validate <каталог-агентов>` сообщает о frontmatter, который не парсится |
 | Codex | новый тред (файлы агентов загружаются заново) | делегирование роли открывает её тред под ожидаемым `name` и показывает модель, на которой она работает; скилл `pdca` виден в списке доступных в этой сессии |
+| Antigravity (`agy`) | новая сессия (скиллы и `AGENTS.md` подхватываются при старте) | `pdca` виден в доступных скиллах; `define_subagent` регистрирует роли из `assets/agy-agents/*.json`, `invoke_subagent` запускает их с `Model` по тиру |
 | кастомный (`dsh`, …) | по правилам хоста | аналог двух проверок ниже |
 
 Для OpenCode V2 проверьте по порядку:
@@ -477,7 +503,7 @@ Id привязываются в `agent`-блоке профиля (или в п
 ## 14. Пусть агент установит сам
 
 Чек-лист упакован в промпт: [`install-prompt.md`](../install-prompt.md). Заполните блок `Inputs` —
-включая `HOST=opencode|claude|codex|dsh|custom` — отдайте дешёвому primary (например `build`);
+включая `HOST=opencode|claude|codex|agy|dsh|custom` — отдайте дешёвому primary (например `build`);
 агент выполнит шаги идемпотентно, с резервными копиями и проверкой из §9.
 
 Нормативный источник остаётся за файлами скиллов: `skills/<skill>/SKILL.md`, раздел
