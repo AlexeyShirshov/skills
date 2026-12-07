@@ -187,8 +187,8 @@ active context under that exact skill ID. The host loader is not assumed to enfo
 driver must confirm it. An advertised-skill list, picker entry, CLI lock, source checkout, registry
 membership or matching commit hash is not a load result; a hidden auto-selection flag does not make a
 successful exact-ID load unavailable. Reuse an unchanged dependency already loaded. Immediately after
-selection, load each new required ID by exact ID and confirm its contents before dependent preparation,
-DO or work. Recheck only for a new dependency or failed load, not for every unit or CHECK.
+selection, load each new required ID by exact ID (on `agy`, read `../<id>/SKILL.md` per
+`adapters.md`) and confirm its contents before dependent preparation, DO or work. Recheck only for a new dependency or failed load, not for every unit or CHECK.
 
 For a missing, unreadable or otherwise unavailable contract, stop before dependent work and report the
 exact ID, what selected contract requires it, and the actual loader failure. For missing/unreadable

@@ -112,21 +112,26 @@ This route applies when the host registers subagents dynamically per conversatio
 `agy`, using `define_subagent`, `invoke_subagent`, and `send_message`) instead of reading static
 agent files from disk. No status election is needed.
 
-1. **Register roles once per conversation.** Before the first dispatch, read each needed role spec
+1. **Load hidden sibling contracts.** In `agy`, contracts with `disable-model-invocation: true`
+   (`pdca-coder`, `pdca-dotnet`, `pdca-collection`, `pdca-incremental`) are omitted from
+   `Available skills`, and `agy` loads a skill by reading its `SKILL.md` via `read_file`. When PLAN
+   selects one of those IDs, read `../<skill-id>/SKILL.md` (relative to the loaded `pdca/SKILL.md`
+   directory) with `read_file`; only report a missing contract if that file is absent or unreadable.
+2. **Register roles once per conversation.** Before the first dispatch, read each needed role spec
    from the installed skill's `assets/agy-agents/<role>.json` (and `pdca-security-auditor.json` from
    `pdca-coder` or `pdca-dotnet` when that overlay is selected) and call `define_subagent` with its
    exact `Name`, `Description`, `SystemPrompt`, `EnableWriteTools`, `EnableSubagentTools`, and
    `EnableMCPTools`. Do not alter `SystemPrompt` or widen `EnableWriteTools` / `EnableSubagentTools`.
-2. **Dispatch with tier `Model`.** Call `invoke_subagent` with `TypeName` set to the role name, a
+3. **Dispatch with tier `Model`.** Call `invoke_subagent` with `TypeName` set to the role name, a
    short `Role` label, the prepared `Prompt`, `Workspace: "inherit"` (or `"share"`/`"branch"` when
    an isolated lane is authorized), and `Model` mapped by tier:
    - `cheap` (`pdca-scout`, `pdca-executor`, `pdca-orchestrator`) → `flash_lite`
    - `medium` (`pdca-planner`, `pdca-check`, `pdca-security-auditor`) → `flash`
    - `strong` (`pdca-escalate`) → `pro`
    Never leave `Model` unset (`inherit`) when a tier split is required.
-3. **Follow-ups.** Send follow-ups to an existing subagent's `conversationId` via `send_message`
+4. **Follow-ups.** Send follow-ups to an existing subagent's `conversationId` via `send_message`
    rather than launching a duplicate child.
-4. **Separate CLI sessions for exact model IDs (`agy -p --model <id>`).** Because `invoke_subagent`
+5. **Separate CLI sessions for exact model IDs (`agy -p --model <id>`).** Because `invoke_subagent`
    only accepts tier aliases (`flash_lite`, `flash`, `pro`, `inherit`), when the user explicitly binds
    roles to concrete model IDs (confirmed via `agy models`, e.g. `hydrogen` for `pdca-executor`,
    `carbon` for `pdca-planner`, `neon` for `pdca-escalate`), dispatch each role as an isolated
