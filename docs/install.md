@@ -75,10 +75,10 @@ an item is routed as a campaign. PLAN chooses the route before the driver checks
 closure by exact ID. Being listed isn't proof of loading. A missing contract yields an installation
 prompt; a denied load is a permission blocker, not a reason to install another copy.
 
-Only `pdca` is advertised to the model: every other skill
-carries `metadata.opencode/autoinvoke: false`, so it loads only by explicit ID (`@pdca-dotnet`) or
-when the base PLAN selects that overlay or form. This is the deliberate split — the model cannot
-pick a contract by phrase.
+No skill of the family is advertised to the model: all five
+carry `metadata.opencode/autoinvoke: false`, so each loads only by explicit ID (`@pdca`,
+`@pdca-dotnet`) or when the base PLAN selects that overlay or form inside a cycle that is already
+running. This is the deliberate split — the model cannot start a contract by phrase.
 From a checkout (paths are relative to the repository root):
 
 ```sh

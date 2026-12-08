@@ -121,23 +121,22 @@ cp -r skills/pdca* .opencode/skills/
 ```
 
 In OpenCode V2 the directory determines the exact skill ID; the frontmatter `name` is a display
-label. Copying all five does not change which ones the model may pick: only `pdca` is advertised,
-the overlays and the forms keep
-`metadata.opencode/autoinvoke: false`.
+label. Copying all five does not change which ones the model may pick: none is advertised, all five
+keep `metadata.opencode/autoinvoke: false`.
 
 </details>
 
 ## Usage
 
 Ask for `pdca` explicitly; it is the single entry of the
-family. `pdca-coder`, `pdca-dotnet`, `pdca-collection` and `pdca-incremental` set
-`metadata.opencode/autoinvoke: false`: they stay registered but load only when the user names them
-explicitly (`skill pdca-dotnet`, `@pdca-dotnet`) or when the base PLAN selects that overlay or form.
+family. All five skills set `metadata.opencode/autoinvoke: false`: they stay registered but load
+only when the user names them explicitly (`skill pdca`, `@pdca-dotnet`) or when the base PLAN
+selects that overlay or form inside a running cycle.
 
 Invoke a skill by name, e.g. in an opencode session:
 
-- `pdca` — "by the cycle" / "via PDCA" / `pdca`: the entry. One PLAN picks the form and, for code
-  work, the overlay, then the cycle runs.
+- `pdca` (`@pdca`, or naming it) — the entry: one PLAN picks the form and, for code work, the
+  overlay, then the cycle runs.
 - `pdca-coder` — explicitly, as the code overlay for tasks of any stack.
 - `pdca-dotnet` — explicitly, as the .NET/C# overlay (it inherits `pdca-coder`).
 - `pdca-collection` — explicitly, to force the collection form for a list of independent goals / a

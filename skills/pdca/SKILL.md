@@ -1,6 +1,9 @@
 ---
 name: pdca
-description: "PDCA for a task with a verifiable result and the single entry of the PDCA family: one PLAN classifies the goal into an ordinary cycle, an incremental campaign or a collection, picks the applicable specialized skill when the work is code, and drives PLAN → DO → CHECK → ACT with probes, increments and an independent CHECK. Invoke when the user asks to run a task \"by the cycle\", \"via PDCA\", \"run PDCA\", or names pdca; ordinary tasks are done directly."
+description: "PDCA for a task with a verifiable result and the single entry of the PDCA family: one PLAN classifies the goal as an ordinary cycle, an incremental campaign or a collection, picks the applicable specialized skill for code, and drives PLAN → DO → CHECK → ACT with an independent CHECK. Invoke when the user asks to run a task \"by the cycle\", \"via PDCA\", \"run PDCA\", or names pdca; ordinary tasks are done directly."
+metadata:
+  opencode/autoinvoke: false
+disable-model-invocation: true
 ---
 
 # PDCA: entry, the common cycle contract and Bounded Execution
@@ -29,7 +32,7 @@ and, for Bounded Execution, loads the selected specialized skill.
 For **Bounded Execution**, the planner selects no skill for non-coding work, `pdca-coder` for general
 programming (including Go or Rust), or `pdca-dotnet` for .NET; loading it never changes the form.
 Host auto-selection flags keep an overlay out of its own picker; they never forbid the base PLAN from
-selecting one, and a description that mentions explicit invocation is not a routing constraint.
+selecting one.
 
 ### Forms
 

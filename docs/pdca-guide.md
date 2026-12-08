@@ -73,15 +73,16 @@ agent that coordinates the roles when autonomous mode delegates the work.
 
 | Skill | What it is | How it is invoked |
 |---|---|---|
-| `pdca` | The **single entry** and the base cycle: one PLAN chooses the form and, for code, the overlay | "by the cycle", "via PDCA", "run PDCA", `pdca` |
+| `pdca` | The **single entry** and the base cycle: one PLAN chooses the form and, for code, the overlay | Explicit ID (`@pdca`) or naming `pdca` |
 | `pdca-incremental` | The **incremental form**: one goal whose method or volume is unknown, advanced as credited steps on the base common contract | Explicit ID only |
 | `pdca-collection` | The **collection form**: independent goals, each a complete PDCA invocation, coordinated as a batch on the base common contract | Explicit ID only |
 | `pdca-coder` | The programming **overlay**: code-specific criteria, evidence, commands and safety, applied to the chosen form | Explicit ID only |
 | `pdca-dotnet` | The .NET/C# **overlay**, inheriting `pdca-coder` and adding .NET facts | Explicit ID only |
 
-`pdca` is the **only skill advertised to the model**; the other four set
-`metadata.opencode/autoinvoke: false` and load by explicit ID or when the base PLAN selects that
-form or overlay. There is no separate umbrella skill, and no second classifier.
+None of the five is advertised to the model: all set
+`metadata.opencode/autoinvoke: false` and load by explicit ID (`@pdca`, `@pdca-dotnet`) or when the
+base PLAN selects that form or overlay inside a running cycle. There is no separate umbrella skill,
+and no second classifier.
 
 The key separation is: **the form and the specialized skill are chosen once; the execution
 contracts then compose by inheritance.**

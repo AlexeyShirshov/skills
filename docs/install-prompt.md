@@ -91,11 +91,11 @@ PROFILE=<профиль или пусто>
    - Существующие каталоги с теми же именами сначала сохрани в <name>.bak-<UTC timestamp>.
    - Проверь frontmatter каждого установленного SKILL.md:
      * `name` совпадает с именем каталога;
-     * у pdca-coder, pdca-dotnet, pdca-collection, pdca-incremental скрытие из авто-выбора:
-       OpenCode V2 — `disable-model-invocation: true` и `metadata.opencode/autoinvoke: false`;
-       OpenCode V1 — только `metadata.opencode/autoinvoke: false` (V1 не знает
-       `disable-model-invocation`; если ключ есть, он безвреден — не требуй его и не добавляй);
-     * у pdca этих флагов нет — он единственный авто-вызываемый скилл семейства.
+     * у всех пяти (pdca, pdca-coder, pdca-dotnet, pdca-collection, pdca-incremental) скрытие из
+       авто-выбора: OpenCode V2 — `disable-model-invocation: true` и
+       `metadata.opencode/autoinvoke: false`; OpenCode V1 — только
+       `metadata.opencode/autoinvoke: false` (V1 не знает `disable-model-invocation`; если ключ
+       есть, он безвреден — не требуй его и не добавляй).
    - Тело скиллов должно остаться host-агностичным: не добавляй в SKILL.md пути конкретного хоста.
 
 2. Агенты-роли
@@ -161,10 +161,10 @@ PROFILE=<профиль или пусто>
      `assets/agy-agents/*.json` через `define_subagent`, а при вызове `invoke_subagent` всегда
      передаётся `Model` по тиру (`flash_lite` / `flash` / `pro`), как описано в
      `pdca/references/adapters.md` §Dynamic subagent host.
-   - Оставь одну нейтральную строку: «Семейство PDCA: единственный авто-вызываемый скилл —
-     `pdca`; он же единственный вход и весь цикл. `pdca-coder`/`pdca-dotnet` — оверлеи, а
-     `pdca-collection`/`pdca-incremental` — формы; они загружаются только по явному id или когда
-     их выберет PLAN базы.»
+   - Оставь одну нейтральную строку: «Семейство PDCA: ни один скилл не авто-вызывается; `pdca` —
+     единственный вход и весь цикл. `pdca-coder`/`pdca-dotnet` — оверлеи, а
+     `pdca-collection`/`pdca-incremental` — формы; всё загружается только по явному id (`@pdca`)
+     или когда контракт выберет PLAN базы в уже запущенном цикле.»
    - Если в инструкциях сказано, что драйвер сам классифицирует задачу или выбирает вариант,
      замени на «форму и оверлей решает единственный PLAN базы `pdca`; драйвер только загружает
      названный контракт».
