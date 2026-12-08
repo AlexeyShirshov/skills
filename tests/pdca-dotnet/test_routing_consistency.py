@@ -35,7 +35,8 @@ TIERS = {
     # canonical name is accepted (a legacy fallback would hide stale routing).
     "pdca-orchestrator": "cheap",
 }
-SEC_SKILLS = {"dotnet-security-owasp", "dotnet-secrets-management", "dotnet-cryptography"}
+# No host skill is named by the shared contract: the project overlay declares them.
+SEC_SKILLS = set()
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
@@ -132,7 +133,7 @@ class RolePermissionTest(unittest.TestCase):
         self.assertEqual(legacy_effective(perm, "subagent", "*"), "deny")
         self.assertEqual(legacy_allowed(perm, "subagent"), {"pdca-scout"})
 
-    def test_security_auditor_allows_exactly_three_skills(self):
+    def test_security_auditor_allows_no_host_skills(self):
         perm = legacy_permission(ASSET_AGENTS / "pdca-security-auditor.md")
         self.assertEqual(legacy_effective(perm, "skill", "*"), "deny")
         self.assertEqual(legacy_allowed(perm, "skill"), SEC_SKILLS)

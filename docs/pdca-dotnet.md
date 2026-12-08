@@ -88,7 +88,7 @@ is no global canonical .NET command set or exit-code table to invent here.
   snapshot the run actually produced. CHECK interprets that evidence and need not rerun the gather or
   have access to the same tool.
 
-### 3.2. .NET specialists (gather-only)
+### 3.2. Specialists and extra skills (gather-only)
 
 Specialists are advisory gathers, not cycle roles. The phase whose chosen method needs one requests it on
 demand through the driver; the report joins the evidence `pdca-check` judges. A specialist never issues a
@@ -96,21 +96,12 @@ verdict, widens a permission or replaces a base role. Tiers are role labels boun
 host profile, and a capability label never creates an agent. Use one only where the repository actually
 declares it; otherwise the coder overlay's generic path applies.
 
-| Specialist | Useful when |
-|---|---|
-| `dotnet-code-review-agent` | diff review raw candidates, no verdict |
-| `dotnet-testing-specialist` | test strategy, coverage configuration, gaps |
-| `dotnet-docs-generator`, `dotnet-api-docs`, `docfx-specialist` | prose docs, generated API docs, a DocFX site |
-| `dotnet-benchmark-designer`, `dotnet-performance-analyst` | measurement design; the analyst only with ready traces, heap dumps or benchmark comparisons |
-| `dotnet-async-performance-specialist` | async hot paths: `ValueTask` vs `Task`, `ConfigureAwait`, `async void`, sync-over-async, state-machine allocations, `Channel` / `IO.Pipelines`, ThreadPool starvation |
-| `dotnet-csharp-concurrency-specialist` | races, deadlocks, `lock` / `SemaphoreSlim` / `Interlocked`, lock order |
-| `pdca-security-auditor` | the diff touches auth, secrets, external input or crypto |
+This contract names no host specialist or host skill: the project overlay declares them. The one family
+specialist is `pdca-security-auditor` (use it when the diff touches auth, secrets, external input or
+crypto).
 
-Related skills load on demand for the current step, not as a catalogue every run:
-`dotnet-csharp-nullable-reference-types`, `dotnet-csharp-async-patterns`,
-`analyzing-dotnet-performance`, `type-design-performance`, `dotnet-api-surface-validation`,
-`dotnet-editorconfig`, `slopwatch`, `dotnet-testing-strategy`, `dotnet-test-quality`,
-`dotnet-integration-testing`, `testcontainers`, `dotnet-xml-docs`.
+Related skills load on demand for the current step, not as a catalogue every run; the project overlay
+lists the ones a repository provides.
 
 ## 4. .NET plan deltas
 
@@ -274,7 +265,7 @@ boundaries and handoff — apply unchanged.
 | When it applies, including symbol-tool guidance | `skills/pdca-dotnet/SKILL.md §When it applies` |
 | Toolchain facts, builds, `--no-build`, selectors and coverage | `skills/pdca-dotnet/SKILL.md §.NET toolchain and commands` |
 | Semantic tooling and candidate evidence for C# symbols | `skills/pdca-dotnet/SKILL.md §Semantic tooling for C# symbols` |
-| .NET specialists and related skills | `skills/pdca-dotnet/SKILL.md §.NET specialists (gather-only)` |
+| Specialists and related skills | `skills/pdca-dotnet/SKILL.md §Specialists and extra skills (gather-only)` |
 | .NET plan deltas | `skills/pdca-dotnet/SKILL.md §.NET plan deltas` |
 | .NET check deltas and missing evidence | `skills/pdca-dotnet/SKILL.md §.NET check deltas` |
 | .NET DO/ACT deltas, host safety, docs and artifacts | `skills/pdca-dotnet/SKILL.md §.NET do/act deltas` |

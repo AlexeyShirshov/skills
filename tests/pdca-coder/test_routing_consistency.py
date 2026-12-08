@@ -27,11 +27,6 @@ ROLE_TIER = {
     "pdca-security-auditor": "medium",
 }
 
-def _cat(*fragments):
-    """Runtime join (no compile-time folding into a bytecode literal)."""
-    return "".join(fragments)
-
-
 # The stack token that must never be required as a mandatory lens.
 
 
@@ -132,9 +127,6 @@ class RoleAssetTest(unittest.TestCase):
 
 
 RUNNER_ASSET = ASSET_AGENTS / "pdca-orchestrator.md"
-# Assembled at runtime: the stack-token guard must not match this test file.
-DOTNET_LENS = _cat("dot", "net-*")
-DOCS_SPECIALIST = _cat("doc", "fx-specialist")
 
 
 class RunnerAssetTest(unittest.TestCase):
@@ -158,7 +150,7 @@ class RunnerAssetTest(unittest.TestCase):
         allowed = {k for k, v in perm["task"].items() if v == "allow"}
         self.assertEqual(
             {"pdca-planner", "pdca-executor", "pdca-check", "pdca-escalate",
-             "pdca-scout", "pdca-security-auditor", DOCS_SPECIALIST, DOTNET_LENS},
+             "pdca-scout", "pdca-security-auditor"},
             allowed,
         )
 

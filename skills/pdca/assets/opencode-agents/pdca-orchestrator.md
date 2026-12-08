@@ -20,8 +20,6 @@ permission:
     pdca-escalate: allow
     pdca-scout: allow
     pdca-security-auditor: allow
-    docfx-specialist: allow
-    "dotnet-*": allow
   skill:
     "*": allow
     brainstorming: deny
@@ -54,12 +52,6 @@ permissions:
     effect: allow
   - action: subagent
     resource: "pdca-security-auditor"
-    effect: allow
-  - action: subagent
-    resource: "docfx-specialist"
-    effect: allow
-  - action: subagent
-    resource: "dotnet-*"
     effect: allow
   - action: skill
     resource: "*"

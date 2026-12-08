@@ -88,7 +88,7 @@ README. Команда или порог, заданные пользовате�
   фактическому снимку кандидата. CHECK интерпретирует эти доказательства и не обязан повторять сбор или
   иметь доступ к тому же инструменту.
 
-### 3.2. .NET-специалисты (только сбор)
+### 3.2. Специалисты и дополнительные скиллы (только сбор)
 
 Специалисты — совещательные сборщики, не роли цикла. Фаза, чей выбранный метод нуждается в специалисте,
 запрашивает его по требованию через драйвера; отчёт присоединяется к доказательствам, которые судит
@@ -97,21 +97,12 @@ README. Команда или порог, заданные пользовате�
 Используй специалиста только там, где репозиторий его действительно объявляет; иначе применяется общий
 путь инженерного оверлея.
 
-| Специалист | Полезен когда |
-|---|---|
-| `dotnet-code-review-agent` | сырые кандидаты ревью diff, без вердикта |
-| `dotnet-testing-specialist` | стратегия тестов, конфигурация покрытия, пробелы |
-| `dotnet-docs-generator`, `dotnet-api-docs`, `docfx-specialist` | прозаическая документация, сгенерированная API-документация, сайт DocFX |
-| `dotnet-benchmark-designer`, `dotnet-performance-analyst` | дизайн измерения; аналитик — только с готовыми трейсами, дампами кучи или сравнениями бенчмарков |
-| `dotnet-async-performance-specialist` | горячие async-пути: `ValueTask` vs `Task`, `ConfigureAwait`, `async void`, sync-over-async, аллокации state-machine, `Channel` / `IO.Pipelines`, голодание ThreadPool |
-| `dotnet-csharp-concurrency-specialist` | гонки, дедлоки, `lock` / `SemaphoreSlim` / `Interlocked`, порядок блокировок |
-| `pdca-security-auditor` | diff затрагивает auth, секреты, внешний вход или криптографию |
+Этот контракт не называет ни специалистов хоста, ни скиллы хоста: их объявляет проектный оверлей.
+Единственный специалист семейства — `pdca-security-auditor` (когда diff затрагивает auth, секреты,
+внешний вход или криптографию).
 
-Связанные скиллы загружаются по требованию для текущего шага, а не как каталог каждый запуск:
-`dotnet-csharp-nullable-reference-types`, `dotnet-csharp-async-patterns`,
-`analyzing-dotnet-performance`, `type-design-performance`, `dotnet-api-surface-validation`,
-`dotnet-editorconfig`, `slopwatch`, `dotnet-testing-strategy`, `dotnet-test-quality`,
-`dotnet-integration-testing`, `testcontainers`, `dotnet-xml-docs`.
+Связанные скиллы загружаются по требованию для текущего шага, а не как каталог каждый запуск; проектный
+оверлей перечисляет те, которые предоставляет репозиторий.
 
 ## 4. .NET-дельты PLAN
 
@@ -278,7 +269,7 @@ DO владеет реализацией, стратегией тестов и �
 | Когда применяется, включая рекомендации по выбору инструмента для символов | `skills/pdca-dotnet/SKILL.md §When it applies` |
 | Факты инструментария, сборки, `--no-build`, селекторы и покрытие | `skills/pdca-dotnet/SKILL.md §.NET toolchain and commands` |
 | Семантические инструменты и доказательства-кандидаты для C#-символов | `skills/pdca-dotnet/SKILL.md §Semantic tooling for C# symbols` |
-| .NET-специалисты и связанные скиллы | `skills/pdca-dotnet/SKILL.md §.NET specialists (gather-only)` |
+| Специалисты и связанные скиллы | `skills/pdca-dotnet/SKILL.md §Specialists and extra skills (gather-only)` |
 | .NET-дельты PLAN | `skills/pdca-dotnet/SKILL.md §.NET plan deltas` |
 | .NET-дельты CHECK и отсутствующие доказательства | `skills/pdca-dotnet/SKILL.md §.NET check deltas` |
 | .NET-дельты DO/ACT, безопасность хоста, документация и артефакты | `skills/pdca-dotnet/SKILL.md §.NET do/act deltas` |

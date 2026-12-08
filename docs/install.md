@@ -23,7 +23,7 @@ The roles are **subagent names**. Every skill in the family is explicit about it
 |---|---|---|
 | `pdca` | `pdca-scout`, `pdca-planner`, `pdca-executor`, `pdca-check`, `pdca-escalate`; the driver is the primary (normal) or `pdca-orchestrator` (autonomous) | `assets/opencode-agents/*.md` (6 files — the canonical shared set) |
 | `pdca-coder` | `pdca-scout`, `pdca-planner`, `pdca-executor`, `pdca-check`, `pdca-escalate`, `pdca-security-auditor` | `assets/opencode-agents/*.md` (7 files — 6 byte-identical mirrors + specialist) |
-| `pdca-dotnet` | same as `pdca-coder`, plus the optional `dotnet-*` specialists | `assets/opencode-agents/*.md` (7 files — 6 byte-identical mirrors + specialist) |
+| `pdca-dotnet` | same as `pdca-coder`; host specialists come from the project overlay | `assets/opencode-agents/*.md` (7 files — 6 byte-identical mirrors + specialist) |
 | `pdca-collection` | all of the above per item, plus the driver `pdca-orchestrator` | `assets/opencode-agents/pdca-orchestrator.md` (mirror) |
 | `pdca-incremental` | `pdca-planner`, `pdca-executor`, `pdca-scout`, `pdca-check` per step, plus the driver `pdca-orchestrator` (the step's own cycle adds `pdca-escalate`) | `assets/opencode-agents/pdca-orchestrator.md` (mirror) |
 
@@ -285,8 +285,8 @@ What the driver must be (the asset already encodes this — check it after insta
 - `mode: subagent`, `# tier: cheap`, no `model:`;
 - `edit`/`write`/`bash` (V1) or their V2 equivalents: **deny** — it dispatches, it does not work;
 - a `subagent`/`task` allowlist for `pdca-planner`/`pdca-executor`/`pdca-check`/`pdca-escalate`/
-  `pdca-scout`/`pdca-security-auditor` (+ the optional `dotnet-*` specialists and `docfx-specialist`
-  where used), with `*` denied;
+  `pdca-scout`/`pdca-security-auditor` (project specialists are added by the project overlay),
+  with `*` denied;
 - `skill` allowed (it loads the contract of the form and the specialized skill declared by the plan).
 
 A host that already ships its own driver may keep it only if it grants the same allowlist; otherwise the

@@ -177,7 +177,7 @@ class RunnerAssetBoundaryTest(unittest.TestCase):
 
     ALLOWLIST = {
         "pdca-planner", "pdca-executor", "pdca-check", "pdca-escalate",
-        "pdca-scout", "pdca-security-auditor", "docfx-specialist", "dotnet-*",
+        "pdca-scout", "pdca-security-auditor",
     }
 
     def permission(self) -> dict:

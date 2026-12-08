@@ -34,9 +34,6 @@ permission:
   #   "/tmp/**": allow
   skill:
     "*": deny
-    dotnet-security-owasp: allow
-    dotnet-secrets-management: allow
-    dotnet-cryptography: allow
   question: allow
   todowrite: allow
   doom_loop: ask
@@ -115,15 +112,6 @@ permissions:
   - action: skill
     resource: "*"
     effect: deny
-  - action: skill
-    resource: "dotnet-security-owasp"
-    effect: allow
-  - action: skill
-    resource: "dotnet-secrets-management"
-    effect: allow
-  - action: skill
-    resource: "dotnet-cryptography"
-    effect: allow
   - action: question
     resource: "*"
     effect: allow
@@ -149,8 +137,7 @@ calls a method, what is in `appsettings*`/`.gitignore`, other `HttpClient` calls
 URL. Do not surf the repository — broad search (`grep`/`glob`/web) is denied. Read a single file
 locally only to confirm a specific `file:line`.
 
-If the `dotnet-security-owasp` / `dotnet-secrets-management` / `dotnet-cryptography` skills are
-available — load them (`skill`) and rely on them; otherwise work from the checklist below.
+If the project overlay provides security skills, load them (`skill`) and rely on them; otherwise work from the checklist below.
 
 ## Checklist
 

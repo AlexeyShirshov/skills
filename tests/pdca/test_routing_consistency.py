@@ -61,11 +61,11 @@ ASSET_SETS = {
 READ_ONLY_ROLES = ("pdca-planner", "pdca-check", "pdca-escalate", "pdca-scout",
                    "pdca-security-auditor", "pdca-orchestrator")
 
-# The dispatcher's subagent allowlist: the family roles plus the optional domain
-# specialists the overlays select.
+# The dispatcher's subagent allowlist: the family roles only. Host or project
+# specialists are declared by the project overlay, never by the shared contract.
 RUNNER_ALLOWLIST = {
     "pdca-planner", "pdca-executor", "pdca-check", "pdca-escalate",
-    "pdca-scout", "pdca-security-auditor", "docfx-specialist", "dotnet-*",
+    "pdca-scout", "pdca-security-auditor",
 }
 
 # Read-only git subcommands that may appear in an inspection allowlist.

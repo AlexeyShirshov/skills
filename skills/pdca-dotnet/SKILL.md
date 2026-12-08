@@ -107,7 +107,7 @@ requirement. There is no global canonical .NET command set or exit-code table to
   snapshot the run actually produced. CHECK interprets that evidence and need not rerun the gather or
   have access to the same tool.
 
-### .NET specialists (gather-only)
+### Specialists and extra skills (gather-only)
 
 Specialists are advisory gathers, not cycle roles. The phase whose chosen method needs one requests
 it on demand through the driver; the report joins the evidence `pdca-check` judges. A specialist
@@ -116,21 +116,12 @@ models only by the host profile, and a capability label never creates an agent. 
 the repository actually declares it; otherwise the coder's generic path applies (`pdca-scout` for
 facts, `pdca-executor` for mechanics, `pdca-check` for judgment).
 
-| Specialist | Useful when |
-|---|---|
-| `dotnet-code-review-agent` | diff review raw candidates, no verdict |
-| `dotnet-testing-specialist` | test strategy, coverage configuration, gaps |
-| `dotnet-docs-generator`, `dotnet-api-docs`, `docfx-specialist` | prose docs, generated API docs, a DocFX site |
-| `dotnet-benchmark-designer`, `dotnet-performance-analyst` | measurement design; the analyst only with ready traces, heap dumps or benchmark comparisons |
-| `dotnet-async-performance-specialist` | async hot paths: `ValueTask` vs `Task`, `ConfigureAwait`, `async void`, sync-over-async, state-machine allocations, `Channel`/`IO.Pipelines`, ThreadPool starvation |
-| `dotnet-csharp-concurrency-specialist` | races, deadlocks, `lock`/`SemaphoreSlim`/`Interlocked`, lock order |
-| `pdca-security-auditor` | the diff touches auth, secrets, external input or crypto |
+This contract names no host specialist or host skill: the project overlay declares them. The one
+family specialist is `pdca-security-auditor` (use it when the diff touches auth, secrets, external
+input or crypto).
 
-Related skills load on demand for the current step, not as a catalogue every run:
-`dotnet-csharp-nullable-reference-types`, `dotnet-csharp-async-patterns`,
-`analyzing-dotnet-performance`, `type-design-performance`, `dotnet-api-surface-validation`,
-`dotnet-editorconfig`, `slopwatch`, `dotnet-testing-strategy`, `dotnet-test-quality`,
-`dotnet-integration-testing`, `testcontainers`, `dotnet-xml-docs`.
+Related skills load on demand for the current step, not as a catalogue every run; the project
+overlay lists the ones a repository provides.
 
 ## .NET plan deltas
 

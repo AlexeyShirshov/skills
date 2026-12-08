@@ -14,7 +14,7 @@ class OptionalSemanticToolContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.skill = SKILL.read_text(encoding="utf-8")
         start = cls.skill.index("### Semantic tooling for C# symbols")
-        end = cls.skill.index("\n### .NET specialists", start)
+        end = cls.skill.index("\n### Specialists and extra skills", start)
         cls.section = " ".join(cls.skill[start:end].split())
 
     def test_roslyn_is_not_a_dependency_or_sole_resolver(self) -> None:
