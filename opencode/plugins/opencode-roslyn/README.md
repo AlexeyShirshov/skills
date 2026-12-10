@@ -70,7 +70,7 @@ the later registration wins.
 `roslyn` is registered into Code Mode, so agents call it from `execute`:
 
 ```ts
-const refs = await tools.roslyn({ action: "refs", target: "NextORM.Core.SqlBuilder.ToCommand" })
+const refs = await tools.roslyn({ action: "refs", target: "MyApp.Core.QueryBuilder.ToCommand" })
 return refs
 ```
 
@@ -78,7 +78,7 @@ return refs
 | ----------------- | ---------------------------------------------------- | --------------------------------------------------------- |
 | `structure`       | —                                                    | Projects, namespaces and types of the solution            |
 | `types`           | type-name substring                                  | Matching type names                                       |
-| `symbols`         | full name, e.g. `NextORM.Core.SqlBuilder.MakeSelect` | Definition location(s)                                    |
+| `symbols`         | full name, e.g. `MyApp.Core.QueryBuilder.MakeSelect` | Definition location(s)                                    |
 | `workspace-symbols` | type or member name substring (required)           | Source declarations with kind and location                |
 | `members`         | type full name                                       | Members of the type                                       |
 | `refs`            | member/type full name                                | Every reference                                           |
@@ -185,7 +185,7 @@ ctx.tool.transform(editor => editor.add({ name: "roslyn", … }))
 
 ## Performance
 
-Measured on `nextorm.slnx` (20 projects, ~800 types in the largest, `SqlBuilder.cs` ~2100 lines),
+Measured on a 20-project solution (~800 types in the largest project, one ~2100-line source file),
 .NET 10.0.401, one warm daemon:
 
 | Call                              | Wall clock    |

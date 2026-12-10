@@ -45,7 +45,7 @@ export const DESCRIPTION = [
   "Use this INSTEAD of rg/sed when you need types, symbols, members, references, call sites, implementations or a rename.",
   "actions: structure | types | symbols | workspace-symbols | members | refs | callers | implementations | rename.",
   "Use workspace-symbols to find type or member declarations by a case-insensitive name substring.",
-  "For definition lookup and navigation, pass the full name, e.g. NextORM.Core.SqlBuilder.MakeSelect.",
+  "For definition lookup and navigation, pass the full name, e.g. MyApp.Core.QueryBuilder.MakeSelect.",
   "`rename` is a dry-run by default; set apply=true to write files.",
   "Batch several calls into ONE code-mode execute (Promise.all) instead of one call per step: each query takes seconds on a real solution.",
   "The first call loads the solution and starts a background daemon; queries on a large solution take seconds.",

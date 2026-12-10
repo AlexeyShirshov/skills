@@ -92,7 +92,7 @@ STALE_LABELS = (
     "Step kind", "increment · repair · verify", "next · repair · verify",
     "verify — optional integrated gate<",
 )
-BAD_TOKENS = ("nextorm", "dot" + "net", "python")
+BAD_TOKENS = ("dot" + "net", "python")
 
 
 def read(path: Path) -> str:

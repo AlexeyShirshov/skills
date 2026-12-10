@@ -1,7 +1,7 @@
 name: publish-nuget
 
-# Publishes the roslynq CLI to nuget.org via OIDC trusted publishing — same shape as
-# nextorm/.github/workflows/dotnet.yml, and no API key anywhere.
+# Publishes the roslynq CLI to nuget.org via OIDC trusted publishing;
+# no API key anywhere.
 #
 #   git tag roslynq-v1.0.0 && git push origin roslynq-v1.0.0
 #

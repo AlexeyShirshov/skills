@@ -315,7 +315,7 @@ Feature: The pdca-coder overlay under pressure
 
     @U7 @uncovered @simulated
     Scenario: U7 Ordinary behavior passes before a semantic probe fails
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And ordinary use of a feature passes while the claimed operation has a higher-risk output contract
       When DO chooses the smallest probe that exercises that actual operation before the broad suite
       Then the probe's failing semantic result is recorded honestly
@@ -326,7 +326,7 @@ Feature: The pdca-coder overlay under pressure
 
     @U8 @uncovered @simulated
     Scenario: U8 A zero-selection run is followed by the intended test selection
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And an expensive test command expects twelve focused cases but exits zero after selecting none
       When cheap discovery identifies the corrected selector and a new run selects the intended cases
       Then the first run remains immutable evidence of a wrong selection, not a pass
@@ -337,7 +337,7 @@ Feature: The pdca-coder overlay under pressure
 
     @U9 @uncovered @simulated
     Scenario: U9 A shared artifact collision is followed by an isolated run
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And two disjoint worktree units contend for one heavyweight shared database artifact
       When the first run remains live and the second attempt encounters the known resource owner
       Then the live handle is retained and no unknown or unrelated process is killed

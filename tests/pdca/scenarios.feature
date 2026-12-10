@@ -310,7 +310,7 @@ Feature: The base pdca cycle under pressure
 
     @U1 @uncovered @simulated
     Scenario: U1 Bookkeeping movement followed by a runtime input change
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And a user criterion requires a test receipt for exact revision H, while a behavior criterion was tested with runtime config R0
       And H advances to H2 through a status/log/manifest-only commit with no result-input change
       When a later authorized edit changes runtime config R0 to R1 before the final CHECK
@@ -322,7 +322,7 @@ Feature: The base pdca cycle under pressure
 
     @U2 @uncovered @simulated
     Scenario: U2 A transport typo is corrected before a real criteria defect
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And the saved plan has derived criteria, an observed baseline of 231, a method threshold of 230, and a forecast of 450
       And a handoff aliases one stable ID, substitutes the baseline for the threshold, and relabels a verification row as a criterion
       When the driver compares the handoff with the intact saved plan and restores its exact text and IDs
@@ -335,7 +335,7 @@ Feature: The base pdca cycle under pressure
 
     @U3 @uncovered @simulated
     Scenario: U3 A missing premise is gathered, refuted, then resolved by supplied facts
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And a draft plan depends on a decision-critical component contract that is not yet established
       When the driver returns one scoped read-only gather and scout facts refute the assumed contract
       Then the draft is not ready for DO and no product design is invented
@@ -346,7 +346,7 @@ Feature: The base pdca cycle under pressure
 
     @U4 @uncovered @simulated
     Scenario: U4 A scoped baseline observation coexists with a global requirement
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And the measurement records baseline 231, threshold 230 from the method floor, and forecast 450 as separate values
       And a pre-existing convention issue is in an unchanged file outside the explicit cycle footprint
       And the original task separately retains a global mandatory compatibility criterion
@@ -358,7 +358,7 @@ Feature: The base pdca cycle under pressure
 
     @U5 @uncovered @simulated
     Scenario: U5 An optional broken link and required missing evidence take different paths
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And a referenced optional artifact is absent but is unused by every chosen method
       And the sound mandatory criterion needs a run record that CHECK cannot access within its existing permissions
       And at N=1, r=1, n=2/3 its one allowed re-gather has already been used and reports "required run record is still unavailable"
@@ -392,7 +392,7 @@ Feature: The base pdca cycle under pressure
 
     @U6 @uncovered @simulated
     Scenario: U6 A planner dispatch times out, is confirmed failed, then fails again
-      Given an incident-derived simulation, not a real NextORM run
+      Given an incident-derived simulation, not a real project run
       And a planner call times out while its host handle is still live or unknown
       When the handle later confirms failure and the transient transport cause is resolved
       Then the driver makes at most one unchanged retry with the original brief and counters
