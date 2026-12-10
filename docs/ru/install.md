@@ -93,6 +93,26 @@ cp -r skills/pdca* ~/.config/opencode/skills/
 в `.pdca/scripts/` проекта. Скрипты сопровождения и тесты хранятся в `tools/pdca/` и `tests/` исходного репозитория
 и не входят в установку скиллов.
 
+**Поставляемые скрипты.** Три runtime-хелпера лежат внутри каталогов скилов. Установка только
+копирует файлы: ничего в `scripts/` не запускается в момент установки. Во время работы их
+вызывает только `pdca-executor` на Python и только в трёх точках:
+
+- `pdca` `scripts/check_handoff.py` — собирает готовый пакет на CHECK (полный `check.md`,
+  выбранные планом разделы оверлеев и бриф цикла) и печатает пару `{path, sha256}`; пишет
+  только под `.pdca/` рабочего дерева.
+- `pdca` `scripts/report_ref.py` — пинит завершённый отчёт фазы по контентному хешу и проверяет
+  пары `{path, sha256}`; пишет только под `.pdca/` и не делает сетевых вызовов.
+- `pdca-collection` `scripts/status_lint.py` — read-only структурный линт таблиц статуса
+  коллекции; ничего не пишет и не чинит.
+
+Все три используют только стандартную библиотеку Python и не делают сетевых вызовов. Публичные
+установщики вроде `skills.sh` показывают независимые аудиты безопасности (Gen Agent Trust Hub,
+Socket, Snyk) до подтверждения; перед первым циклом прочтите там находки по файлам. Если хост
+просит одобрить shell-команды, это его гейт разрешений для shell-инструмента исполнителя:
+поставляемые определения исполнителя этот доступ уже выдают, потому что DO и так нужен shell, а
+эти скрипты новой привилегии сверх него не добавляют. `pdca-check` их не запускает: у него нет
+доступа к shell, он только читает упакованный пакет под `.pdca/`.
+
 Долговечную запись держите в индексе, локальный побочный продукт — вне его. Один раз, в проекте,
 где идут циклы:
 
@@ -221,25 +241,34 @@ Codex принимает кастомных агентов как отдельн
 
 ### Antigravity (`agy`): динамические субагенты через `define_subagent`
 
-У Antigravity (`agy`) нет статического каталога `agents/` на диске. Вместо этого драйвер
-регистрирует роли PDCA на время сессии через `define_subagent` и запускает их через
-`invoke_subagent` (а продолжения шлёт через `send_message`). В `assets/agy-agents/*.json` лежит
-по одному JSON-файлу на роль с точными параметрами `define_subagent` (`Name`, `Description`,
-`SystemPrompt`, `EnableWriteTools`, `EnableSubagentTools`, `EnableMCPTools`), без привязки модели:
+У Antigravity (`agy`) нет статического каталога `agents/` на диске. В режиме алиасов тиров
+драйвер регистрирует роли PDCA на время сессии через `define_subagent` и запускает их через
+`invoke_subagent` (а продолжения шлёт через `send_message`); когда связаны конкретные ID
+моделей, каждая роль вместо этого идёт отдельной CLI-сессией `agy -p --model <id>` (см. **тиры**
+ниже). В `assets/agy-agents/*.json` лежит по одному JSON-файлу на роль с точными параметрами
+`define_subagent` (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`,
+`EnableSubagentTools`, `EnableMCPTools`), без привязки модели; CLI-сессия передаёт тот же
+`SystemPrompt` как промпт:
 
 - **возможности** — `EnableWriteTools: true` (правка файлов + `run_command`) стоит только у
   `pdca-executor`; у остальных ролей `EnableWriteTools: false` (read-only инструменты исследования
   кода остаются доступны без шелла и записи). `EnableSubagentTools: true` стоит у
   `pdca-orchestrator` и `pdca-escalate` для вложенного вызова субагентов;
 - **тиры** — параметр `Model` в `invoke_subagent`: `flash_lite` (или `flash`) для cheap-ролей,
-  `flash` (или `inherit`) для medium-ролей и `pro` для strong (`pdca-escalate`). Если вместо
-  алиасов тиров нужны конкретные ID моделей (из `agy models`), роли запускаются как отдельные
-  сессии `agy -p --model <id> --output-format json` (`references/adapters.md` §Dynamic subagent host);
+  `flash` (или `inherit`) для medium-ролей и `pro` для strong (`pdca-escalate`). Когда
+  конкретные ID моделей связаны в правилах хоста или промпте (точные ID подтвердите через
+  `agy models`), `define_subagent`/`invoke_subagent` не используются вовсе: `invoke_subagent`
+  принимает только алиасы тиров и тихо подставил бы дефолты хоста вместо связанных моделей.
+  Вместо этого каждая роль запускается отдельной сессией
+  `agy -p --model <id> --output-format json` (`references/adapters.md` §Dynamic subagent host);
 - **скиллы** — `agy` ищет скиллы в `.agents/skills/` (или `.agents/skills.json`) на уровне проекта
   и в `~/.gemini/config/skills/` (или `~/.agents/skills/`) глобально, а правила читает из
   `AGENTS.md` / `GEMINI.md` иерархически. В рантайме `pdca` (`references/adapters.md` §Dynamic
   subagent host) задаёт драйверу регистрацию `assets/agy-agents/*.json` через `define_subagent`
-  и передачу `Model` по тиру в `invoke_subagent`.
+  и передачу `Model` по тиру в `invoke_subagent`. Соседние контракты (`pdca-coder`,
+  `pdca-dotnet`, `pdca-collection`, `pdca-incremental`) несут `disable-model-invocation: true`,
+  поэтому `agy` не показывает их в `Available skills`; когда PLAN выбирает один из них, драйвер
+  грузит `../<skill-id>/SKILL.md` через `read_file`, а не ждёт скилл в списке.
 
 ## 4. Один авторитетный источник, хостовые адаптеры отдельно
 

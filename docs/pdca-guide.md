@@ -418,6 +418,37 @@ CHECK chooses what proves each criterion, runs verification through the executor
 candidate in its checkout, and can reuse evidence when relevant inputs and conditions are equivalent.
 See the [CHECK reference](../skills/pdca/references/check.md).
 
+**Who builds the ready handoff.** `pdca-executor` packages it with the loaded base skill's
+`scripts/check_handoff.py`, run from the workspace root. The executor first writes a compact brief
+under the evidence root (`.pdca/<task>/rv<k>/`): the exact status, task and plan sections,
+criterion IDs, candidate identity, result and log pointers, current counters and defect history by
+status reference, the previous finding if any, and form-specific scope and overrides. Then it runs
+one of:
+
+```bash
+python <pdca>/scripts/check_handoff.py candidate .pdca/<task>/rv<k>/brief.md --section 'pdca-coder:Exact heading'
+python <pdca>/scripts/check_handoff.py retrospective .pdca/<task>/rv<k>/brief.md
+```
+
+Replace `<pdca>` with the loaded `pdca` skill directory. In `candidate` mode the packet is the
+complete `references/check.md` from that same installed copy, plus each PLAN-selected overlay
+section named with `--section SKILL:HEADING` (`pdca-coder` or `pdca-dotnet` only), plus a
+`## Cycle brief` section holding your brief. In `retrospective` mode it is `check.md` plus the
+`Retrospective (mandatory, ACT)` section of `act.md`, with no overlay sections. The script writes
+the packet beside the brief as a content-addressed `check-<sha256>.md` file and prints
+`{"path": "...", "sha256": "..."}`. The executor returns that pair unchanged; the driver forwards
+only the pair; CHECK opens that exact file and reads through `<!-- end CHECK handoff -->`. CHECK
+receives no path to the installed reference, so the contract it judges by is byte-identical to the
+text the executor packaged: the candidate's author cannot restate, trim or substitute it, and the
+digest in the filename detects any later edit.
+
+The script fails closed. The brief must be non-empty and inside the workspace `.pdca/` directory,
+which must not be a symlink, and every `--section` heading must exist exactly once in its overlay
+skill. On any of those errors the script prints no path and writes no partial packet: it publishes
+the pointer only after every section has been resolved. Without an elected packet tool (see
+`adapters.md`), the executor packages the handoff with this script; the optional
+`pdca_handoff_v1` election governs only the PLAN → DO boundary, not the packet.
+
 The cycle has exactly **one progress mirror**: the status file.
 
 - It lives under `.pdca/status/` in the project root. Bounded Execution names it

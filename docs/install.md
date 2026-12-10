@@ -94,6 +94,26 @@ byte-identical copy of `status_lint.py` from the installed `pdca-collection/scri
 the project's `.pdca/scripts/` before first use. The source checkout
 keeps maintainer scripts and tests in `tools/pdca/` and `tests/`, outside the installed skills.
 
+**Bundled scripts.** Three runtime helpers ship inside the skill directories. Installation only
+copies files: nothing under `scripts/` runs at install time. At run time only `pdca-executor`
+invokes them, with Python, at three points:
+
+- `pdca` `scripts/check_handoff.py` — assembles the ready CHECK packet (complete `check.md`, any
+  PLAN-selected overlay sections, and the cycle brief) and prints its `{path, sha256}` pair; it
+  writes only under the workspace `.pdca/` directory.
+- `pdca` `scripts/report_ref.py` — pins a completed phase report by content hash and verifies
+  `{path, sha256}` pairs; it writes only under `.pdca/` and runs no network calls.
+- `pdca-collection` `scripts/status_lint.py` — read-only structural lint of the collection
+  status tables; it never writes or repairs a row.
+
+All three use only the Python standard library and make no network calls. Public installers such
+as `skills.sh` show independent security audits (Gen Agent Trust Hub, Socket, Snyk) before you
+confirm; read the per-file findings there before a first cycle. If your host prompts you to
+approve shell commands, that prompt is the host's permission gate for the executor's shell tool —
+the shipped executor definitions grant it because DO already needs shell access, and these
+scripts add no new privilege beyond it. `pdca-check` never runs them: it has no shell access and
+only reads the packaged handoff under `.pdca/`.
+
 Keep the durable record and drop the local by-product — add once, in the project that runs cycles:
 
 ```gitignore
@@ -191,26 +211,34 @@ the file name to it is only a convention.
 
 ### Antigravity (`agy`): dynamic subagents via `define_subagent`
 
-Antigravity (`agy`) has no static `agents/` directory on disk. Instead, the driver registers the
-PDCA roles per conversation with `define_subagent` and dispatches them with `invoke_subagent` (and
-`send_message` for follow-ups). `assets/agy-agents/*.json` ships one JSON spec per role matching
-`define_subagent`'s exact parameters (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`,
-`EnableSubagentTools`, `EnableMCPTools`), with no model bound:
+Antigravity (`agy`) has no static `agents/` directory on disk. In tier-alias mode the driver
+registers the PDCA roles per conversation with `define_subagent` and dispatches them with
+`invoke_subagent` (and `send_message` for follow-ups); when concrete model IDs are bound, each
+role instead runs as a separate `agy -p --model <id>` CLI session (see **tiers** below).
+`assets/agy-agents/*.json` ships one JSON spec per role matching `define_subagent`'s exact
+parameters (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`, `EnableSubagentTools`,
+`EnableMCPTools`), with no model bound — the CLI-session route passes the same `SystemPrompt`
+as a prompt:
 
 - **capability** — `EnableWriteTools: true` (file edits + `run_command`) is set only for
   `pdca-executor`; all other roles keep `EnableWriteTools: false` (read-only codebase tools remain
   available, without shell or file writes). `EnableSubagentTools: true` is set for
   `pdca-orchestrator` and `pdca-escalate` so they can dispatch child subagents.
 - **tiers** — pass `Model` on `invoke_subagent`: `flash_lite` (or `flash`) for cheap roles,
-  `flash` (or `inherit`) for medium roles, and `pro` for strong (`pdca-escalate`). When exact
-  model IDs (confirmed via `agy models`) are required instead of tier aliases, run roles as
-  separate `agy -p --model <id> --output-format json` sessions (`references/adapters.md` §Dynamic
+  `flash` (or `inherit`) for medium roles, and `pro` for strong (`pdca-escalate`). When concrete
+  model IDs are bound in host rules or the prompt (confirm exact IDs via `agy models`), do not
+  use `define_subagent`/`invoke_subagent` at all: `invoke_subagent` accepts only tier aliases and
+  would silently substitute host tier defaults for the bound models. Run each role as a separate
+  `agy -p --model <id> --output-format json` session instead (`references/adapters.md` §Dynamic
   subagent host).
 - **skills** — `agy` discovers skills in `.agents/skills/` (or `.agents/skills.json`) at project
   scope and `~/.gemini/config/skills/` (or `~/.agents/skills/`) globally, and reads `AGENTS.md` /
   `GEMINI.md` hierarchically. At runtime, `pdca` (`references/adapters.md` §Dynamic subagent host)
   instructs the driver to register `assets/agy-agents/*.json` via `define_subagent` and pass the
-  tier's `Model` on `invoke_subagent`.
+  tier's `Model` on `invoke_subagent`. The sibling contracts (`pdca-coder`, `pdca-dotnet`,
+  `pdca-collection`, `pdca-incremental`) carry `disable-model-invocation: true`, so `agy` omits
+  them from `Available skills`; when PLAN selects one, the driver loads
+  `../<skill-id>/SKILL.md` with `read_file` rather than expecting a listed skill.
 
 **Four ready-to-copy sets, one authored source.** `assets/opencode-agents/` is canonical; the
 other three are generated from it by `python3 tools/pdca/gen_host_agents.py` (`--check` runs
