@@ -8,20 +8,22 @@ predates the edit, a warning count quoted from a configuration that never ran, o
 text search. Each looks like evidence and none of them is.
 
 `pdca-dotnet` is a **domain overlay** for the PDCA family. It inherits `pdca-coder` and adds only
-.NET/C# facts: the `dotnet` toolchain, Roslyn-first symbol work, test and coverage specifics, analyzer
-policy, documentation conventions and .NET specialists. It is still an overlay: no form, no phase state
-machine, no counter, no gate of its own.
+.NET/C# facts: the `dotnet` toolchain, task- and policy-aware symbol-tool guidance, test and coverage
+specifics, analyzer policy, documentation conventions and .NET specialists. It is still an overlay:
+no form, no phase state machine, no counter, no gate of its own.
 
 Pick it for .NET work — C#, F#, or VB on .NET: implementation, refactoring, tests, solution/project and
 build configuration, packages, public API surface, and the docs tied to code. A mixed repository applies
 it only to the .NET component; other stacks stay under `pdca-coder`. Specialized knowledge loads only
 for the current step.
 
-**C# symbol work is Roslyn-first.** Definitions, references, call sites, implementations, overloads,
-members, renames and impact are resolved with the `roslyn` tool, never with text search. `rg`, `grep`,
-`glob` and `sed` are for non-symbol text: string literals, comments, prose docs, configs, non-`.cs`
-files. A symbol inferred from text search is not a resolved symbol. F# and VB symbol questions use their
-own tooling; `roslyn` covers C#.
+**C# symbol work follows the task and governing policy.** When a criterion needs exact symbol identity,
+references or rename impact, use an available, permitted, project- or host-supported semantic method.
+Roslyn is one possible method, not a requirement or the sole resolver imposed by this overlay.
+Higher-priority host/project policies and permissions take precedence; never bypass a denial. This
+guidance does not make a language tool a prerequisite for unrelated .NET work. Where policy allows,
+text inspection can find candidate occurrences, but text matches alone do not establish resolved
+bindings or complete references. State uncertainty.
 
 ## 2. Composition and selection
 
@@ -38,6 +40,8 @@ apply inside them; a local result is not the whole goal. This overlay neither wi
 task, and a user-prescribed command or method stays a requirement.
 
 ## 3. The .NET toolchain
+
+See the [.NET workflow diagram](../skills/pdca-dotnet/assets/diagram/pdca-hand-dark.svg) for the relationship between toolchain evidence and the base cycle.
 
 The toolchain is a property of the existing project environment. Take the build, test, format, pack and
 docs commands from its manifests, CI workflow, `.editorconfig` and analyzer configuration, solution and
@@ -65,26 +69,26 @@ is no global canonical .NET command set or exit-code table to invent here.
   baseline; `dotnet test --collect:"XPlat Code Coverage"` is one form. The project threshold is the lower
   bound; with none configured, record the measured baseline rather than inventing a number.
 
-### 3.1. Roslyn-first in practice
+### 3.1. Semantic tooling for C# symbols
 
-- Actions: `structure` / `types` for discovery; `members` / `refs` / `callers` / `implementations` for
-  the answer; `rename` for changes.
-- In Code Mode the call goes **inside `execute`**:
-  `const r = await tools.roslyn({ action: "refs", target: "Ns.Type.Member" }); return r`. Batch several
-  queries in one `execute` with `Promise.all`; the daemon keeps the solution loaded.
-- Name a solution outside the session directory explicitly: `solution: "/abs/path/App.slnx"`. If the
-  catalog does not show the tool, run `search({ query: "roslyn" })` first — a missing catalog entry is
-  not grounds for text search.
-- Apply a rename with `roslyn rename` (dry run, then `apply`) and re-check with the same tool; never by
-  textual substitution.
-- Text search remains valid for non-symbol text and is reported as such; a symbol-bearing meaning is
-  never inferred from it. When the tool cannot load a solution or there is no `.cs`, a labelled
-  text-search fallback is allowed, but its result is never called a resolved symbol.
-- **Source-side gather resolves; CHECK interprets.** Resolution happens on the candidate snapshot the run
-  actually produced. CHECK reads that evidence and needs neither an inaccessible solution nor a widened
-  tool grant.
+- **Choose by task and policy.** When exact symbol identity, reference completeness or rename impact
+  matters, use an available, permitted, project- or host-supported semantic method where it can
+  establish that fact. Roslyn is one possible method, not an overlay dependency or the sole resolver
+  allowed by this skill.
+- **Honor tool policy.** Higher-priority host/project requirements and permissions govern tool choice.
+  A permission denial is a policy constraint, not an availability signal; do not bypass it or treat it
+  as an automatic install request.
+- **Bound text evidence.** Where policy allows, text inspection can find candidate occurrences. Text
+  matches alone do not establish resolved bindings, complete references or rename impact; label them
+  as candidates and state uncertainty.
+- **Keep the criterion precise.** If an acceptance criterion requires a symbol fact and no permitted,
+  available method establishes it, report that criterion as unverified under the base contract. The
+  missing method does not block unrelated criteria or all .NET work.
+- **Bind evidence to the candidate.** When a tool-based gather is used, it applies to the candidate
+  snapshot the run actually produced. CHECK interprets that evidence and need not rerun the gather or
+  have access to the same tool.
 
-### 3.2. .NET specialists (gather-only)
+### 3.2. Specialists and extra skills (gather-only)
 
 Specialists are advisory gathers, not cycle roles. The phase whose chosen method needs one requests it on
 demand through the driver; the report joins the evidence `pdca-check` judges. A specialist never issues a
@@ -92,21 +96,12 @@ verdict, widens a permission or replaces a base role. Tiers are role labels boun
 host profile, and a capability label never creates an agent. Use one only where the repository actually
 declares it; otherwise the coder overlay's generic path applies.
 
-| Specialist | Useful when |
-|---|---|
-| `dotnet-code-review-agent` | diff review raw candidates, no verdict |
-| `dotnet-testing-specialist` | test strategy, coverage configuration, gaps |
-| `dotnet-docs-generator`, `dotnet-api-docs`, `docfx-specialist` | prose docs, generated API docs, a DocFX site |
-| `dotnet-benchmark-designer`, `dotnet-performance-analyst` | measurement design; the analyst only with ready traces, heap dumps or benchmark comparisons |
-| `dotnet-async-performance-specialist` | async hot paths: `ValueTask` vs `Task`, `ConfigureAwait`, `async void`, sync-over-async, state-machine allocations, `Channel` / `IO.Pipelines`, ThreadPool starvation |
-| `dotnet-csharp-concurrency-specialist` | races, deadlocks, `lock` / `SemaphoreSlim` / `Interlocked`, lock order |
-| `pdca-security-auditor` | the diff touches auth, secrets, external input or crypto |
+This contract names no host specialist or host skill: the project overlay declares them. The one family
+specialist is `pdca-security-auditor` (use it when the diff touches auth, secrets, external input or
+crypto).
 
-Related skills load on demand for the current step, not as a catalogue every run:
-`dotnet-csharp-nullable-reference-types`, `dotnet-csharp-async-patterns`,
-`analyzing-dotnet-performance`, `type-design-performance`, `dotnet-api-surface-validation`,
-`dotnet-editorconfig`, `slopwatch`, `dotnet-testing-strategy`, `dotnet-test-quality`,
-`dotnet-integration-testing`, `testcontainers`, `dotnet-xml-docs`.
+Related skills load on demand for the current step, not as a catalogue every run; the project overlay
+lists the ones a repository provides.
 
 ## 4. .NET plan deltas
 
@@ -133,6 +128,8 @@ overlay adds no extra completeness checklist, mandatory row or pre-DO blocker.
 CHECK keeps the base procedure, its per-criterion method choice, verdict, routing and accounting, and the
 coder overlay's evidence rules. This section adds what a .NET check examines and how its evidence is read.
 CHECK chooses its own methods and commands; nothing here is a pre-DO obligation.
+For test criteria, link the original runner or CI output for the candidate, including the test
+selection, counts and exit status.
 
 - **Applicable work, no fixed tally.** Examine the actual change and the criteria: build and analyzers
   under the project's own `.editorconfig` / warning policy — read the effective `dotnet_diagnostic.*`
@@ -227,48 +224,21 @@ boundaries and handoff — apply unchanged.
   path. The executor remains the sole status writer; the original task, phase reports, dialogue language
   and Git ledger come from the base unchanged; per-unit evidence belongs to the parent cycle record, not a
   per-unit status file.
-- **Artifacts and cleanup.** If CHECK's chosen method needs the full bodies of artifacts, a staged copy
-  may be used, with source identity and staged-vs-source fidelity verified by CHECK; no reviewer pack is
-  mandatory each task. Source identity includes the uncommitted working state when present, so evidence
-  is bound to the actual candidate rather than to `HEAD` alone, and a staged copy is validated against the
-  original. A drift after the snapshot makes CHECK reconsider the impacted conclusion per the base, not a
-  new counter. A missing body or a staged-vs-source mismatch is `unverified` or an evidence blocker,
+- **Artifacts and cleanup.** Run verification against the candidate in its checkout, including
+  relevant uncommitted changes. Store logs and measurements under the evidence root, not copies of
+  changed source or diffs. If a relevant input changes, reconsider only the evidence that depends on
+  it; a `HEAD` change alone doesn't invalidate a run. Missing required evidence is `unverified`,
   never an automatic product fail or pass. Cleanup is not a phase gate and nothing is deleted
   automatically: preserve proof and recovery per the base, limit any cleanup to task-owned artifacts
   within an explicit allowed scope, and never move or lose original source data. A true `DO → ACT`
   terminal outcome needs no phantom successful CHECK to permit cleanup.
 
-## 7. Optional verification helpers
-
-The skill ships two standard-library helpers for projects that want the inner-loop and evidence rules
-checked mechanically. They are **optional**: a task whose criteria do not need them owes neither run, and
-their absence is not a failure. They never execute a supplied command; they validate recorded JSON.
-
-- `scripts/validate_inner_loop.py` — validates a `brief` (the DO test scope before dispatch), a `report`
-  (scope plus executions before CHECK), an append-only `journal` projection, and the shape of an evidence
-  `manifest`. It distinguishes unit from integration runs, rejects zero-target selectors, catches a
-  stale `--no-build` artifact, and treats an unfinished run as unfinished.
-- `scripts/pdca_evidence.py` — generates and lints an immutable, receipt-based evidence tree bound to a
-  frozen synthetic tree, with a scoped manifest and `rv<k>` history.
-
-Both files exist only in this skill's own `scripts/` (`skills/pdca-dotnet/scripts/`, installed as
-`<skills-root>/pdca-dotnet/scripts/`). The base package's `scripts/` carries `pdca_cost.py` and
-`plan_lint.py` only, so checking it says nothing about these two helpers. A project's `.pdca/scripts/`
-is workspace, not installation: absence there is the normal pre-staging state, and the executor fills it
-with byte-identical copies (recording the source path and sha256) before the first run. A missing copy
-there is not a reason for a substitute gate, a waiver or a deviation record.
-
-Neither helper is a gate the base did not ask for: use them where the project already has such evidence
-or where a cycle chooses that method. The scripts' module docstrings are the CLI reference
-(`brief`, `report`, `project`, `manifest`; `generate`, `lint`), and their exit codes are `0` success,
-`2` validation violation, `1` usage or operational error.
-
-## 8. Limitations and false expectations
+## 7. Limitations and false expectations
 
 - **“The overlay is the whole .NET contract.”** No. It adds .NET facts to the base and the coder overlay;
   the base owns every phase, criterion, counter and status rule.
-- **“Roslyn is optional when the symbol is obvious.”** No. A C# symbol question is resolved with
-  `roslyn`, not with text search. The fallback is labelled and is not called a resolved symbol.
+- **“Every .NET task requires Roslyn.”** No. Choose tooling for the task under host/project policy.
+  Roslyn is one option for relevant symbol facts, not a universal prerequisite.
 - **“A solution build is the inner loop.”** No. The affected project and its dependencies run alone; a
   whole-solution build belongs outside the inner loop and only when scope and capacity justify it.
 - **“Green tests prove the change.”** Only if the selector selected the intended cases, the artifact
@@ -278,7 +248,7 @@ or where a cycle chooses that method. The scripts' module docstrings are the CLI
   makes them relevant, with a configured baseline; a score never replaces a mandatory criterion.
 - **“The overlay may commit or push.”** No. Commits and pushes remain explicit authorisations.
 
-## 9. Where to go next
+## 8. Where to go next
 
 - The base cycle: [`pdca.md`](pdca.md), [`pdca-guide.md`](pdca-guide.md),
   [`skills/pdca/SKILL.md`](../skills/pdca/SKILL.md).
@@ -292,11 +262,10 @@ or where a cycle chooses that method. The scripts' module docstrings are the CLI
 | Claim | Source |
 |---|---|
 | The overlay is not a cycle and composes with the base and the coder overlay | `skills/pdca-dotnet/SKILL.md:11-31`; §Composition |
-| When it applies, including Roslyn-first | `skills/pdca-dotnet/SKILL.md §When it applies` |
+| When it applies, including symbol-tool guidance | `skills/pdca-dotnet/SKILL.md §When it applies` |
 | Toolchain facts, builds, `--no-build`, selectors and coverage | `skills/pdca-dotnet/SKILL.md §.NET toolchain and commands` |
-| Roslyn-first details and the source-side gather | `skills/pdca-dotnet/SKILL.md §Roslyn-first for C# symbols` |
-| .NET specialists and related skills | `skills/pdca-dotnet/SKILL.md §.NET specialists (gather-only)` |
+| Semantic tooling and candidate evidence for C# symbols | `skills/pdca-dotnet/SKILL.md §Semantic tooling for C# symbols` |
+| Specialists and related skills | `skills/pdca-dotnet/SKILL.md §Specialists and extra skills (gather-only)` |
 | .NET plan deltas | `skills/pdca-dotnet/SKILL.md §.NET plan deltas` |
 | .NET check deltas and missing evidence | `skills/pdca-dotnet/SKILL.md §.NET check deltas` |
 | .NET DO/ACT deltas, host safety, docs and artifacts | `skills/pdca-dotnet/SKILL.md §.NET do/act deltas` |
-| Optional helper scripts | `skills/pdca-dotnet/scripts/validate_inner_loop.py`; `skills/pdca-dotnet/scripts/pdca_evidence.py` |

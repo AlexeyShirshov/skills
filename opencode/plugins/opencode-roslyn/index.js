@@ -32,6 +32,7 @@ export const ACTIONS = [
   "structure",
   "types",
   "symbols",
+  "workspace-symbols",
   "members",
   "refs",
   "callers",
@@ -42,8 +43,9 @@ export const ACTIONS = [
 export const DESCRIPTION = [
   "Roslyn semantic analysis of a C# solution via the `roslynq` tool.",
   "Use this INSTEAD of rg/sed when you need types, symbols, members, references, call sites, implementations or a rename.",
-  "actions: structure | types | symbols | members | refs | callers | implementations | rename.",
-  "Pass symbols by full name, e.g. NextORM.Core.SqlBuilder.MakeSelect.",
+  "actions: structure | types | symbols | workspace-symbols | members | refs | callers | implementations | rename.",
+  "Use workspace-symbols to find type or member declarations by a case-insensitive name substring.",
+  "For definition lookup and navigation, pass the full name, e.g. MyApp.Core.QueryBuilder.MakeSelect.",
   "`rename` is a dry-run by default; set apply=true to write files.",
   "Batch several calls into ONE code-mode execute (Promise.all) instead of one call per step: each query takes seconds on a real solution.",
   "The first call loads the solution and starts a background daemon; queries on a large solution take seconds.",
@@ -59,7 +61,7 @@ export const INPUT = {
     },
     target: {
       type: "string",
-      description: "Type/member full name, or a type-name substring for `types`",
+      description: "Full symbol name, type-name substring for `types`, or type/member-name substring (required) for `workspace-symbols`",
     },
     newName: {
       type: "string",
@@ -117,6 +119,11 @@ export function findSolution(directory, requested) {
 /** Map tool input onto `roslynq` argv, or report the input it cannot honour. */
 export function buildArgs(input, solution) {
   const args = [solution, input.action]
+  if (input.action === "workspace-symbols") {
+    const pattern = input.target?.trim()
+    if (!pattern) return { error: "action=workspace-symbols requires a non-empty `target`." }
+    return { args: [...args, pattern] }
+  }
   if (input.target) args.push(input.target)
   if (input.action !== "rename") return { args }
   const newName = input.newName
@@ -196,6 +203,11 @@ export default {
             }
           }
           if (result.code !== 0) {
+            if (input.action === "workspace-symbols" && result.text === "error: unknown action 'workspace-symbols'") {
+              return {
+                content: "The running roslynq daemon doesn't support `workspace-symbols`. Use a roslynq build that supports it, then run `roslynq <solution> stop` to restart that solution's daemon on the next call.",
+              }
+            }
             const detail = result.text ? `${result.text}\n` : ""
             return { content: `${detail}${BINARY} exited with code ${result.code}` }
           }

@@ -12,6 +12,9 @@ ACT closes every cycle and is its only closing path. It records the outcome the 
 determined: it issues no new verdict, no expert waiver and no approval, and it never implements,
 tests or changes a product, test or checked artifact.
 
+For an unfinished campaign step wholly withdrawn by the user, apply `pdca-incremental` §Scope
+withdrawal instead of the retrospective dispatch below. This exception does not close the campaign.
+
 1. **Retrospective (mandatory)** — a short evidence-grounded retrospective via `pdca-check` in
    `retrospective` mode, recorded by `pdca-executor` in `## Lessons learned`: what worked, what did
    not, what to do differently next time, 0–3 transferable lessons, categories, evidence pointers,
@@ -67,9 +70,29 @@ required approval, or CHECK attempts exhausted under the no-4th rule — and onl
 its own transitions, decides it; a consultation alone needs no new plan (`../SKILL.md` §Phase
 contracts → ACT).
 
+### User decision on compatibility
+
+When a PLAN or DO report says compatibility needs a user decision, record the outcome as usual.
+Return a separate question with the affected task or item and an evidence pointer to the driver.
+Child drivers relay it to their caller; the primary asks the user directly in the dialogue
+language, in either control mode. Retain the recorded outcome and wait for explicit user
+instruction before dispatching the affected work again.
+
+Lead with the choice, not with `STOP`, `blocked` or a phase name. Say what must change and why, or
+what the acceptance criteria fail to cover if the need for a change isn't established. Ask which
+way to proceed:
+
+- Keep the existing contract, behavior and tests, and revise or clarify the task requirements.
+- Approve the specific change needed for the requested result. Name the public API or behavior
+  and any existing tests whose edits need consent; ask only for authorization still missing.
+
+For example: “To deliver [result], we need to change [behavior] because [reason]. Would you rather
+keep the current behavior and revise the task, or approve [specific change] and continue? That
+change also requires updating [existing test]; please confirm whether to update it.”
+
 ## Retrospective (mandatory, ACT)
 
-Every closure runs a short evidence-grounded retrospective through `pdca-check` in `retrospective`
+Except for the scope withdrawal in §Closing order, every closure runs a short evidence-grounded retrospective through `pdca-check` in `retrospective`
 mode — successful `CHECK → ACT`, terminal `CHECK → ACT` (`STOP`), `PLAN → ACT` and `DO → ACT`.
 Intermediate `CHECK → DO` and `CHECK → PLAN` do not trigger it. The retrospective is analysis, not
 a new CHECK: it returns no verdict, no criteria matrix and no transition authority, and it never
@@ -88,8 +111,8 @@ after actual analysis. Partial evidence and limits are transparent, especially f
 verification, proving or research: use existing reports and evidence. Do not reopen accepted work,
 add DO work, auto-edit AGENTS/skills/config, create an audit gate or alter the frozen result.
 
-**Dispatch.** The driver reads the complete retrospective contract (this section, or all of
-`act.md`) and inlines it in the `pdca-check` dispatch together with the complete `check.md`; a
+**Dispatch.** The executor includes the complete retrospective contract (this section of
+`act.md`) inline in the ready handoff together with the complete `check.md`; a
 driver that cannot load them whole raises an explicit blocker before dispatch. The same role and
 effective tier as normal CHECK (medium). The driver routes the raw report; only `pdca-executor`
 persists it into `## Lessons learned` and the completion signal, and ACT is not completed until that
@@ -97,6 +120,43 @@ report is recorded.
 
 
 ## Status file
+
+### Optional handoff
+
+Choose mechanics per operation at the first status write. Without `pdca_handoff_v1`, keep
+PLAN → DO manual. With it, elect `Mechanics: pdca-handoff-v1` inside
+Current state (cycle) or Checkpoint (campaign). The executor remains the writer: its adapter performs
+supported transitions; other writes keep their usual route.
+Elect other advertised tools separately per `adapters.md`; installing a newer plugin does not
+transfer any active operation to a second writer.
+
+Arm in an existing executor turn only when the driver has authorized the conditional autonomous DO:
+pass `status`, `planner` (existing sibling session), `evidence` (existing revision directory),
+`brief` (original task, criteria, scope, loaded overlay and constraints by reference) and `boundary`
+(`plan` for a pending PLAN). Use `pdca-incremental` §Executor handover for new campaign steps. Return the
+ticket to the driver. Do not start a separate model turn just to arm. First classification, changed
+dependencies, normal-mode approvals, terminal decisions and collection barriers use the ordinary
+route. Do not replan to obtain a ticket. If an existing status doesn't have the canonical shape,
+do not arm it. Use the ordinary route.
+
+On recovery inspect the ticket: `armed` waits for the named decision; `held` has a pinned report for
+the driver; `pending` has committed the status update but delivery is unconfirmed; `delivered` means
+the host admitted DO, not that DO finished. `recover` reuses the same inbox ID. On new instructions
+or interruption, reconcile instead of sending another DO. `release` disarms an armed/held ticket.
+If the plugin disappears, quiesce the writer, decode its base64 JSON checkpoint and reconcile the
+planner report and executor inbox before transferring to `Mechanics: manual`. With unknown admission,
+keep the handle and recovery blocker. Neither transfer nor restart resets counters.
+
+For the optional `pdca_handoff_v1` capability, keep the writer election in the existing status.
+Use the cycle skeleton's exact autonomous mode, current phase and counter lines. When arming an
+open PLAN use `pending` under its empty `### r<r>`; never replace an accepted or frozen PLAN.
+To reconcile a legacy `next-step` ticket, the outgoing campaign state uses `Status: running`, `Mode: autonomous` and
+`Current step: <integer>   Phase: ACT   Cycle: <N>   Plan revision: r<r>   Attempt: <n>/3`
+in Campaign state, `Baseline: accepted` in Baseline record, `Record: completed; outcome: accepted`
+in the outgoing step's ACT record, and `Disposition: open` and one `Resume: …` line in Checkpoint.
+Read these markers from the actual completed records. Preserve the adapter's checkpoint comment
+and shared log. A pending handoff owns its transition exclusively until delivery or reconciliation;
+other status updates resume afterward. Manual records need no new fields.
 
 Default path `.pdca/status/<task>-<N>.md`: `<task>` a kebab slug, `<N>` the task's cycle number
 (`../SKILL.md` §State machine and counters). Written only by `pdca-executor`, in the same turn as the
@@ -139,7 +199,7 @@ the user-supplied criteria if any. Never a summary, translation or reconstructio
 ### r1
 
 `not reached: no PLAN yet` — or the planner's **complete** returned report, verbatim, in its original
-language: the whole plan, not a digest. A revision appends `### r<new>` with its complete report and
+language: record the whole plan by its pinned `{path, sha256}`, not a digest alone. A revision appends `### r<new>` with its own reference and
 keeps every earlier `### r<k>` block byte-identical; a later block never replaces an earlier one.
 
 ## Approval record
@@ -157,7 +217,7 @@ stop-at-estimate choice. Never fabricated.
 
 `not run: <reason>` (for example `PLAN → ACT`, `DO → ACT`) — or the independent report as returned:
 verdict, per-criterion matrix `met | unmet | unverified`, findings, evidence pointers, plus its
-source reference. Recorded as returned; the driver does not rewrite it.
+source reference. Record the verified `{path, sha256}` rather than transcribing the matrix. Recorded as returned; the driver does not rewrite it.
 
 ## ACT record
 
@@ -289,6 +349,13 @@ the baseline the cycle supplied at creation (and the same-cycle touched-file led
 handoff), refreshed only for paths the cycle knows it touched; with no baseline, inspect once and
 record unknown attribution honestly instead of claiming untracked names. Work outside the task's own
 delta stays untouched and unclaimed.
+
+**Autocommit.** Treat `autocommit`, `автокомит`, or `автокоммит` in the original user request as
+explicit authorization to commit the accepted task's own changes in its authorized scope.
+Follow the selected form's commit policy, if any. For an ordinary cycle, do this in accepted ACT
+after independent CHECK; keep ACT with the executor if a commit is still due. Record the commit
+hash or the blocker in `## Git state`, and reuse a verified existing commit on recovery. A commit
+request does not authorize a push or add PDCA records to the commit scope.
 
 **Approval slots (normal mode only).** The slots exist only when a ready plan exists and an approval
 was actually requested; a `PLAN → ACT` outcome has no pending ref, since there is no DO to authorize.

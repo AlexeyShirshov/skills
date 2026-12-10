@@ -81,6 +81,10 @@ binding.
 
 - **A change of the goal, recipe, threshold or floor is not a refinement.** It is a new campaign with
   a new baseline. Old revisions and accepted results are kept; backfill is forbidden.
+- **Removing one unit.** If you exclude a provider, the campaign keeps comparable results for the
+  remaining providers. It records an unfinished step devoted solely to the excluded provider once,
+  without credit or a retrospective, provided it has no candidate or verdict. If the previous
+  measurement cannot separate the providers, the planner requests a new baseline.
 - **Threshold provenance.** A numeric threshold without a measured baseline is **provisional**.
   Revising it on measurement is a `supersede` record with reason and evidence, not a goal change. A
   threshold backed by a measured baseline or set by the user changes only as a goal change. "Red and
@@ -443,7 +447,8 @@ mandatory requirement or criterion is `unmet`/`unverified`, and no score, margin
 A metric or rubric that is part of the original requirement is a **criterion** with its evidence, not a
 parallel taxonomy. A local step acceptance never clears a global requirement. Independently refuting
 evidence is CHECK's ordinary judging under the base CHECK contract (`../pdca/references/check.md`,
-which the driver inlines in full in every CHECK dispatch), and `limited` exists only under the Stop
+which the executor inlines in the ready handoff; the driver forwards the handoff's path and SHA-256),
+and `limited` exists only under the Stop
 rule below.
 
 ## 11. Stop

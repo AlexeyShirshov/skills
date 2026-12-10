@@ -46,7 +46,8 @@ disk, not in the model's head.
 What that gives in practice:
 
 - **A criterion before the work.** PLAN states the expected result and the acceptance criteria.
-  Where the user supplied criteria, they are preserved verbatim; where not, PLAN derives them.
+  PLAN keeps criteria you supply verbatim. It may add criteria for uncovered mandatory requirements
+  or reference them directly if they are already checkable.
 - **Independent verification.** The verdict does not belong to whoever did the work. CHECK chooses a
   method per criterion and judges against actual evidence, with `met | unmet | unverified`.
 - **Evidence instead of assertion.** The cycle closes on fresh data — an exit code, numbers, a log
@@ -72,15 +73,16 @@ agent that coordinates the roles when autonomous mode delegates the work.
 
 | Skill | What it is | How it is invoked |
 |---|---|---|
-| `pdca` | The **single entry** and the base cycle: one PLAN chooses the form and, for code, the overlay | "by the cycle", "via PDCA", "run PDCA", `pdca` |
+| `pdca` | The **single entry** and the base cycle: one PLAN chooses the form and, for code, the overlay | Explicit ID (`@pdca`) or naming `pdca` |
 | `pdca-incremental` | The **incremental form**: one goal whose method or volume is unknown, advanced as credited steps on the base common contract | Explicit ID only |
 | `pdca-collection` | The **collection form**: independent goals, each a complete PDCA invocation, coordinated as a batch on the base common contract | Explicit ID only |
 | `pdca-coder` | The programming **overlay**: code-specific criteria, evidence, commands and safety, applied to the chosen form | Explicit ID only |
 | `pdca-dotnet` | The .NET/C# **overlay**, inheriting `pdca-coder` and adding .NET facts | Explicit ID only |
 
-`pdca` is the **only skill advertised to the model**; the other four set
-`metadata.opencode/autoinvoke: false` and load by explicit ID or when the base PLAN selects that
-form or overlay. There is no separate umbrella skill, and no second classifier.
+None of the five is advertised to the model: all set
+`metadata.opencode/autoinvoke: false` and load by explicit ID (`@pdca`, `@pdca-dotnet`) or when the
+base PLAN selects that form or overlay inside a running cycle. There is no separate umbrella skill,
+and no second classifier.
 
 The key separation is: **the form and the specialized skill are chosen once; the execution
 contracts then compose by inheritance.**
@@ -233,15 +235,19 @@ normal mode — the user's recorded approval. The plan carries the original task
 constraints, prohibitions and scope; it does not carry a frozen verification procedure. Choosing and
 running the verification is CHECK's work at CHECK time.
 
-**PLAN → ACT** has two terminal outcomes, and neither requires a full feasibility proof:
+**PLAN → ACT** has four terminal outcomes:
 
 - `acceptance criteria cannot be determined` — the supplied information and the authorized read-only
   gather cannot make the criteria determinate; it carries the missing information and the reason.
 - `original task is infeasible under the stated constraints` — the supplied facts, the authorized
   gather or a planned bounded probe prove that the **original task** cannot be achieved; it carries
   the cause and evidence. One failed candidate and uncertainty after a probe are not proof.
+- `goal cannot be measured under the available means` — the required value lacks a usable metric,
+  instrument, or comparable basis.
+- `requested result already established` — the supplied facts establish the result; ACT records
+  the derivation and evidence without claiming an independent CHECK.
 
-Both go directly to ACT: no DO, no CHECK, no mandatory escalation detour, no invented criterion and
+All four go directly to ACT: no DO, no CHECK, no mandatory escalation detour, no invented criterion and
 no substitute deliverable.
 
 ### DO's exits
@@ -343,10 +349,11 @@ When CHECK routes a contract defect, the planner re-examines it with the facts. 
 
 - **a genuine revision** — the result contract or criteria actually change while the original task
   and user-supplied criteria are preserved; `r` grows, `n` resets, the outgoing attempt is recorded;
+  PLAN can add criteria for uncovered mandatory requirements;
 - **a PLAN-terminal outcome** — a user-supplied criterion is defective: a proven contradiction makes
   the original task infeasible; ambiguity or unverifiability that the gather cannot settle without
-  changing the user's input is `acceptance criteria cannot be determined`. A user-supplied criteria
-  set is never repaired, supplemented, weakened or widened;
+  changing the user's input is `acceptance criteria cannot be determined` unless PLAN can ask for
+  clarification in normal mode;
 - **a STOP** — no permitted continuation remains.
 
 A **state-dependent criterion** is stated so it is measurable where it matters: condition,
@@ -394,7 +401,53 @@ questions, not approvals, and never widens a permission. An unavailable approval
 silent pass. Auto-commit, where a project policy or the user allows it, is likewise explicit; `push`
 is never part of the cycle.
 
+### Run PDCA in OpenCode
+
+In OpenCode V2, use [Soft Factory](../opencode/plugins/soft-factory/README.md) to run the installed PDCA roles
+autonomously from a chat. Use `@pdca` when you want to review and approve the plan before DO.
+
+For a run with an adapter already recorded in its status, follow the
+[adapter contract](../skills/pdca/references/adapters.md) for manual takeover if the adapter is unavailable.
+
 ## 9. The cycle's memory and evidence
+
+Phase reports are stored once. The executor records their path and SHA-256, and the driver forwards
+that pair unchanged. The ready handoff contains the complete CHECK procedure inline; passing only
+the path to the installed reference isn't enough. The hash identifies the report, not the product.
+CHECK chooses what proves each criterion, runs verification through the executor against the
+candidate in its checkout, and can reuse evidence when relevant inputs and conditions are equivalent.
+See the [CHECK reference](../skills/pdca/references/check.md).
+
+**Who builds the ready handoff.** `pdca-executor` packages it with the loaded base skill's
+`scripts/check_handoff.py`, run from the workspace root. The executor first writes a compact brief
+under the evidence root (`.pdca/<task>/rv<k>/`): the exact status, task and plan sections,
+criterion IDs, candidate identity, result and log pointers, current counters and defect history by
+status reference, the previous finding if any, and form-specific scope and overrides. Then it runs
+one of:
+
+```bash
+python <pdca>/scripts/check_handoff.py candidate .pdca/<task>/rv<k>/brief.md --section 'pdca-coder:Exact heading'
+python <pdca>/scripts/check_handoff.py retrospective .pdca/<task>/rv<k>/brief.md
+```
+
+Replace `<pdca>` with the loaded `pdca` skill directory. In `candidate` mode the packet is the
+complete `references/check.md` from that same installed copy, plus each PLAN-selected overlay
+section named with `--section SKILL:HEADING` (`pdca-coder` or `pdca-dotnet` only), plus a
+`## Cycle brief` section holding your brief. In `retrospective` mode it is `check.md` plus the
+`Retrospective (mandatory, ACT)` section of `act.md`, with no overlay sections. The script writes
+the packet beside the brief as a content-addressed `check-<sha256>.md` file and prints
+`{"path": "...", "sha256": "..."}`. The executor returns that pair unchanged; the driver forwards
+only the pair; CHECK opens that exact file and reads through `<!-- end CHECK handoff -->`. CHECK
+receives no path to the installed reference, so the contract it judges by is byte-identical to the
+text the executor packaged: the candidate's author cannot restate, trim or substitute it, and the
+digest in the filename detects any later edit.
+
+The script fails closed. The brief must be non-empty and inside the workspace `.pdca/` directory,
+which must not be a symlink, and every `--section` heading must exist exactly once in its overlay
+skill. On any of those errors the script prints no path and writes no partial packet: it publishes
+the pointer only after every section has been resolved. Without an elected packet tool (see
+`adapters.md`), the executor packages the handoff with this script; the optional
+`pdca_handoff_v1` election governs only the PLAN → DO boundary, not the packet.
 
 The cycle has exactly **one progress mirror**: the status file.
 
@@ -416,8 +469,8 @@ The cycle has exactly **one progress mirror**: the status file.
 them. The contract revision `rv` names the criteria/contract version; it is visible only in the
 evidence path. **One evidence location binding:** the root and every path resolve in the same
 checkout the checks run in. A secondary checkout is the binding root, and evidence appears there at
-the identical repository-relative path. A manifest whose tree cannot be recomputed from its own
-`base_ref` is invalid, not an exception.
+the identical repository-relative path. For each criterion, link the primary result to the candidate
+and the inputs the check actually covered.
 
 **Closing only on fresh evidence.** The driver does not inspect evidence itself. CHECK decides the
 method and sufficiency per criterion; the executor runs or produces the evidence and returns the exit
@@ -491,10 +544,12 @@ configuration. It adds only code-specific facts.
 `pdca-dotnet` inherits `pdca-coder` and adds .NET/C# specifics. It is still an overlay: no form, no
 state machine, no counter, no gate of its own.
 
-- **Roslyn-first for C# symbols.** Definitions, references, call sites, implementations, overloads,
-  members, renames and impact are resolved with the `roslyn` tool, never with text search. `rg` is for
-  non-symbol text — string literals, comments, prose, configs — and its result is never called a
-  resolved symbol. In Code Mode the call runs inside `execute`.
+- **C# symbol work is task- and policy-scoped.** Use an available, permitted, project- or
+  host-supported semantic method when exact identity, reference completeness or rename impact matters;
+  Roslyn is one option, not a universal requirement or sole resolver. Higher-priority policy and
+  permissions take precedence; do not bypass denials. Where allowed, text inspection yields candidate
+  occurrences, not resolved bindings or complete references. This creates no tool requirement for
+  unrelated .NET work.
 - **Toolchain facts.** Build the affected projects and their dependencies sequentially; a
   whole-solution build belongs outside the inner loop. `--no-build` needs an artifact that matches
   the actual source including uncommitted changes. Selectors must match the configured runner; zero
@@ -788,9 +843,8 @@ approval needs explicit authorization; if it cannot be obtained, STOP.
   changes `r`; a rejected candidate, a clarification, a method change or a session reset does not.
 - **"CHECK can be skipped for a blocked result."** No CHECK runs for a candidate DO already reports
   as blocked or incomplete; it goes straight to ACT. The skip is not an acceptance.
-- **"The planner may repair the user's criteria."** No. User-supplied criteria are verbatim and are
-  never repaired, supplemented, weakened or widened. A defective set resolves only through a
-  PLAN-terminal outcome, never through a new set.
+- **"A partial acceptance list limits the task."** All mandatory requirements remain in scope, even
+  when the list doesn't cover them.
 - **"Autonomous means anything goes."** No. It removes questions, not permissions, evidence rules,
   approvals required by the environment, or the stop conditions.
 - **"The status file should be committed because it is durable."** No. Durable on disk is not
@@ -851,7 +905,7 @@ names a section.
 | Escalation grounds and limits | `skills/pdca/SKILL.md §Escalation — expert review (pdca-escalate)` |
 | Bounded Execution covers the whole task | `skills/pdca/SKILL.md §Bounded Execution` |
 | The coding overlay | `skills/pdca-coder/SKILL.md §Toolchain and lenses`; §Code-specific check deltas; §Code-specific do/act deltas |
-| Roslyn-first and .NET specifics | `skills/pdca-dotnet/SKILL.md §Roslyn-first for C# symbols`; §.NET check deltas; §.NET do/act deltas |
+| C# semantic-tool guidance and .NET specifics | `skills/pdca-dotnet/SKILL.md §Semantic tooling for C# symbols`; §.NET check deltas; §.NET do/act deltas |
 | Collection coordination | `skills/pdca-collection/SKILL.md §Collection (P / D / C / A)`; §Collection status record |
 | Incremental campaign | `skills/pdca-incremental/SKILL.md §Campaign cycle`; §Step boundary; §Stop |
 

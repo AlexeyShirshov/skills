@@ -3,12 +3,15 @@
 Installing a skill copies instructions only. A PDCA skill **names roles** — it creates no agents and
 sets no models — so the cycle only runs after the host provides those agents, lets the cheap primary
 dispatch them, and allows nested delegation. This page is the missing install checklist:
-skills → agents → orchestrator → delegation depth → permissions → model bindings → restart →
+skills → agents → orchestrator → delegation depth → permissions → model bindings →
 verification. It is host-agnostic; the commands shown as the reference adapter are OpenCode V2, with
-the OpenCode V1 mapping and the mapping for Claude Code, Codex and custom hosts (`dsh`, …) given
+the OpenCode V1 mapping and the mapping for Claude Code, Codex, Antigravity (`agy`) and custom hosts (`dsh`, …) given
 inline.
 
-Without it the cycle does not fail loudly. It either degrades to the flat primary (a recorded
+To run PDCA autonomously from an OpenCode V2 chat, see the [Soft Factory setup](../opencode/plugins/soft-factory/README.md).
+Soft Factory uses the installed PDCA roles; set up their agents and permissions as described in this guide.
+
+Without the required host setup, the cycle either degrades to the flat primary (a recorded
 `Notice:`), or hits a resource blocker on the first dispatch.
 
 ## 1. What the skill expects from the host
@@ -20,7 +23,7 @@ The roles are **subagent names**. Every skill in the family is explicit about it
 |---|---|---|
 | `pdca` | `pdca-scout`, `pdca-planner`, `pdca-executor`, `pdca-check`, `pdca-escalate`; the driver is the primary (normal) or `pdca-orchestrator` (autonomous) | `assets/opencode-agents/*.md` (6 files — the canonical shared set) |
 | `pdca-coder` | `pdca-scout`, `pdca-planner`, `pdca-executor`, `pdca-check`, `pdca-escalate`, `pdca-security-auditor` | `assets/opencode-agents/*.md` (7 files — 6 byte-identical mirrors + specialist) |
-| `pdca-dotnet` | same as `pdca-coder`, plus the optional `dotnet-*` specialists | `assets/opencode-agents/*.md` (7 files — 6 byte-identical mirrors + specialist) |
+| `pdca-dotnet` | same as `pdca-coder`; host specialists come from the project overlay | `assets/opencode-agents/*.md` (7 files — 6 byte-identical mirrors + specialist) |
 | `pdca-collection` | all of the above per item, plus the driver `pdca-orchestrator` | `assets/opencode-agents/pdca-orchestrator.md` (mirror) |
 | `pdca-incremental` | `pdca-planner`, `pdca-executor`, `pdca-scout`, `pdca-check` per step, plus the driver `pdca-orchestrator` (the step's own cycle adds `pdca-escalate`) | `assets/opencode-agents/pdca-orchestrator.md` (mirror) |
 
@@ -42,7 +45,7 @@ the primary to control a cycle, that is a reported blocker, never a reason to wi
 
 ## 2. Install the skills
 
-Install the whole skill directory: `SKILL.md`, `assets/`, and `scripts/` where the skill ships it.
+Install the whole skill directory: `SKILL.md`, `references/`, `assets/`, and `scripts/` where present.
 Map the skills root to your host:
 
 | Host | Skills root |
@@ -50,6 +53,7 @@ Map the skills root to your host:
 | OpenCode | `~/.config/opencode/skills/` (user), `.opencode/skills/` (project) |
 | Claude Code | `~/.claude/skills/` (user), `.claude/skills/` (project) |
 | Codex | `~/.codex/skills/` (or `$CODEX_HOME/skills`), project `.agents/skills/` |
+| Antigravity (`agy`) | `~/.gemini/config/skills/` or `~/.agents/skills/` (user), `.agents/skills/` (project), or declared via `skills.json` |
 | custom (`dsh`, …) | the host's own skills root; same layout `<root>/<id>/SKILL.md` |
 
 Codex builds have read more than one skills root (project `.agents/skills/`, `.codex/skills/`;
@@ -65,11 +69,16 @@ npx skills add AlexeyShirshov/skills@pdca-dotnet -g -y
 
 One command per skill (`pdca`, `pdca-coder`, `pdca-dotnet`, `pdca-collection`,
 `pdca-incremental`); `-g` installs for all projects, without it the CLI targets the current one.
-`pdca` is the single entry and the whole cycle; the two overlays and the two forms stay installable
-on their own for an explicit invocation. Only `pdca` is advertised to the model: every other skill
-carries `metadata.opencode/autoinvoke: false`, so it loads only by explicit ID (`@pdca-dotnet`) or
-when the base PLAN selects that overlay or form. This is the deliberate split — the model cannot
-pick a contract by phrase.
+`pdca` is the single entry. Install the whole family if you want all routes available. A selected
+form needs `pdca`; `pdca-dotnet` also needs `pdca-coder`. A collection needs `pdca-incremental` when
+an item is routed as a campaign. PLAN chooses the route before the driver checks its required skill
+closure by exact ID. Being listed isn't proof of loading. A missing contract yields an installation
+prompt; a denied load is a permission blocker, not a reason to install another copy.
+
+No skill of the family is advertised to the model: all five
+carry `metadata.opencode/autoinvoke: false`, so each loads only by explicit ID (`@pdca`,
+`@pdca-dotnet`) or when the base PLAN selects that overlay or form inside a cycle that is already
+running. This is the deliberate split — the model cannot start a contract by phrase.
 From a checkout (paths are relative to the repository root):
 
 ```sh
@@ -80,17 +89,30 @@ For the PDCA family the global skills root is enough — OpenCode discovers
 `~/.config/opencode/skills`. The `skills-keep.txt` + `curate-skills.mjs` pack is only for skills kept
 in a custom `skills` source; if the family lives there, add the five ids to that list and rebuild it.
 
-The helpers under the installed skill's `scripts/` are the **source** of the runtime copies — the
-package you installed determines which ones exist (`pdca` and `pdca-coder` ship `pdca_cost.py` and
-`plan_lint.py`; `pdca-dotnet` also ships `validate_inner_loop.py` and `pdca_evidence.py`, but only in its
-own `pdca-dotnet/scripts/` — the base `pdca/scripts/` does not carry them, so listing the base directory
-proves nothing about their availability). Before the first helper run,
-`pdca-executor` stages them into the project's `.pdca/scripts/` as byte-identical copies, and every
-command runs from the project root (`python3 .pdca/scripts/<helper>.py …`); a helper is never
-executed from the installed skill directory. The `.pdca/` workspace itself is created by the cycle in
-the project it runs in; an empty `.pdca/scripts/` is the normal pre-staging state, not a sign of an
-unavailable helper and not a reason to record a substitution or a waiver. `tests/` and the diagram
-generators under `assets/diagram/` are development-only and not needed at runtime.
+For collection runs, `pdca-executor` stages a
+byte-identical copy of `status_lint.py` from the installed `pdca-collection/scripts/` into
+the project's `.pdca/scripts/` before first use. The source checkout
+keeps maintainer scripts and tests in `tools/pdca/` and `tests/`, outside the installed skills.
+
+**Bundled scripts.** Three runtime helpers ship inside the skill directories. Installation only
+copies files: nothing under `scripts/` runs at install time. At run time only `pdca-executor`
+invokes them, with Python, at three points:
+
+- `pdca` `scripts/check_handoff.py` — assembles the ready CHECK packet (complete `check.md`, any
+  PLAN-selected overlay sections, and the cycle brief) and prints its `{path, sha256}` pair; it
+  writes only under the workspace `.pdca/` directory.
+- `pdca` `scripts/report_ref.py` — pins a completed phase report by content hash and verifies
+  `{path, sha256}` pairs; it writes only under `.pdca/` and runs no network calls.
+- `pdca-collection` `scripts/status_lint.py` — read-only structural lint of the collection
+  status tables; it never writes or repairs a row.
+
+All three use only the Python standard library and make no network calls. Public installers such
+as `skills.sh` show independent security audits (Gen Agent Trust Hub, Socket, Snyk) before you
+confirm; read the per-file findings there before a first cycle. If your host prompts you to
+approve shell commands, that prompt is the host's permission gate for the executor's shell tool —
+the shipped executor definitions grant it because DO already needs shell access, and these
+scripts add no new privilege beyond it. `pdca-check` never runs them: it has no shell access and
+only reads the packaged handoff under `.pdca/`.
 
 Keep the durable record and drop the local by-product — add once, in the project that runs cycles:
 
@@ -113,6 +135,7 @@ and translates the frontmatter:
 | OpenCode | `~/.config/opencode/agents/`, `.opencode/agents/` | both: V1 `permission:` map and V2 `permissions:` list are shipped and kept equivalent; other hosts translate the body |
 | Claude Code | `~/.claude/agents/`, `.claude/agents/` | `name`, `description`, `tools`; express permissions via the tool allowlist, drop `mode`/`permission` |
 | Codex | `$CODEX_HOME/agents/` (normally `~/.codex/agents/`), `.codex/agents/` | one TOML file per role: `name`, `description`, `developer_instructions` (§3) |
+| Antigravity (`agy`) | none (dynamic per conversation) | JSON spec in `assets/agy-agents/*.json` passed to `define_subagent` (§3) |
 | custom (`dsh`, …) | the host's agent root | keep the body, adapt the frontmatter |
 
 If the host has no subagents, the cycle runs in the flat-primary fallback defined by the skill.
@@ -133,8 +156,9 @@ cp skills/pdca-coder/assets/opencode-agents/*.md ~/.config/opencode/agents/
 > `pdca-check`, `pdca-escalate`, `pdca-scout`, `pdca-orchestrator`) have **one authoritative source**:
 > `skills/pdca/assets/opencode-agents/`. `pdca-coder` and `pdca-dotnet` ship byte-identical real-file
 > copies of those six (frontmatter, body and permissions), and `pdca-collection`/`pdca-incremental`
-> carry only the same `pdca-orchestrator` copy. Regenerate or verify the mirrors with
-> `python3 skills/pdca/scripts/sync_role_assets.py --check` (or `--fix`); the explicit allowlist
+> carry only the same `pdca-orchestrator` copy. From the source checkout, regenerate or verify
+> the mirrors with
+> `python3 tools/pdca/sync_role_assets.py --check` (or `--fix`); the explicit allowlist
 > never touches `pdca-security-auditor` or hand-written files. `pdca-security-auditor` is the only
 > coder/.NET role that differs by design — it is a specialist gather role, not one of the shared six.
 > Copying `pdca`/`pdca-coder`/`pdca-dotnet` assets therefore yields the same six roles; a form package
@@ -185,8 +209,39 @@ the file name to it is only a convention.
   (`max_threads` is a legacy alias), and the two defaults above. The published configuration
   reference has no nesting-depth key; some builds accept `agents.max_spawn_depth` (§6).
 
-**Three ready-to-copy sets, one authored source.** `assets/opencode-agents/` is canonical; the
-other two are generated from it by `python3 skills/pdca/scripts/gen_host_agents.py` (`--check` runs
+### Antigravity (`agy`): dynamic subagents via `define_subagent`
+
+Antigravity (`agy`) has no static `agents/` directory on disk. In tier-alias mode the driver
+registers the PDCA roles per conversation with `define_subagent` and dispatches them with
+`invoke_subagent` (and `send_message` for follow-ups); when concrete model IDs are bound, each
+role instead runs as a separate `agy -p --model <id>` CLI session (see **tiers** below).
+`assets/agy-agents/*.json` ships one JSON spec per role matching `define_subagent`'s exact
+parameters (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`, `EnableSubagentTools`,
+`EnableMCPTools`), with no model bound — the CLI-session route passes the same `SystemPrompt`
+as a prompt:
+
+- **capability** — `EnableWriteTools: true` (file edits + `run_command`) is set only for
+  `pdca-executor`; all other roles keep `EnableWriteTools: false` (read-only codebase tools remain
+  available, without shell or file writes). `EnableSubagentTools: true` is set for
+  `pdca-orchestrator` and `pdca-escalate` so they can dispatch child subagents.
+- **tiers** — pass `Model` on `invoke_subagent`: `flash_lite` (or `flash`) for cheap roles,
+  `flash` (or `inherit`) for medium roles, and `pro` for strong (`pdca-escalate`). When concrete
+  model IDs are bound in host rules or the prompt (confirm exact IDs via `agy models`), do not
+  use `define_subagent`/`invoke_subagent` at all: `invoke_subagent` accepts only tier aliases and
+  would silently substitute host tier defaults for the bound models. Run each role as a separate
+  `agy -p --model <id> --output-format json` session instead (`references/adapters.md` §Dynamic
+  subagent host).
+- **skills** — `agy` discovers skills in `.agents/skills/` (or `.agents/skills.json`) at project
+  scope and `~/.gemini/config/skills/` (or `~/.agents/skills/`) globally, and reads `AGENTS.md` /
+  `GEMINI.md` hierarchically. At runtime, `pdca` (`references/adapters.md` §Dynamic subagent host)
+  instructs the driver to register `assets/agy-agents/*.json` via `define_subagent` and pass the
+  tier's `Model` on `invoke_subagent`. The sibling contracts (`pdca-coder`, `pdca-dotnet`,
+  `pdca-collection`, `pdca-incremental`) carry `disable-model-invocation: true`, so `agy` omits
+  them from `Available skills`; when PLAN selects one, the driver loads
+  `../<skill-id>/SKILL.md` with `read_file` rather than expecting a listed skill.
+
+**Four ready-to-copy sets, one authored source.** `assets/opencode-agents/` is canonical; the
+other three are generated from it by `python3 tools/pdca/gen_host_agents.py` (`--check` runs
 in CI) and carry the same body byte-for-byte, with only the host envelope around it:
 
 | Folder | Harness | Envelope |
@@ -194,9 +249,10 @@ in CI) and carry the same body byte-for-byte, with only the host envelope around
 | `assets/opencode-agents/*.md` | OpenCode | V1 `permission:` map + V2 `permissions:` list |
 | `assets/claude-agents/*.md` | Claude Code | `name`, `description`, `tools` |
 | `assets/codex-agents/*.toml` | Codex | `name`, `description`, `developer_instructions`, shell feature flag |
+| `assets/agy-agents/*.json` | Antigravity (`agy`) | `define_subagent` parameters (`Name`, `Description`, `SystemPrompt`, capability booleans) |
 
 Every package carries the sets for exactly the roles it already mirrors, so a published package stays
-self-contained. None of the three carries a model (§8).
+self-contained. None of the four carries a model (§8).
 
 **The executable version ships with the skill.** `pdca` carries the agent prompt at
 `assets/install-agents-prompt.md` (once installed: `<skills-root>/pdca/assets/install-agents-prompt.md`),
@@ -221,10 +277,10 @@ agent files are deployed.
 
 - **one package** — copy `skills/pdca/assets/opencode-agents/*.md` (or the equivalent six-role
   mirror in `pdca-coder`/`pdca-dotnet`); add the form package's orchestrator if you use a form;
-- **generated harness sets** — `python3 skills/pdca/scripts/gen_host_agents.py --check` fails on a
-  missing, drifted or stale `claude-agents/` or `codex-agents/` file; `--fix` regenerates them from
+- **generated harness sets** — `python3 tools/pdca/gen_host_agents.py --check` fails on a
+  missing, drifted or stale `claude-agents/`, `codex-agents/` or `agy-agents/` file; `--fix` regenerates them from
   the canonical OpenCode assets. Edit the canonical role, never a generated file;
-- **CI drift guard** — `python3 skills/pdca/scripts/sync_role_assets.py --check` fails on any
+- **CI drift guard** — `python3 tools/pdca/sync_role_assets.py --check` fails on any
   missing or drifted mirror; `--fix` writes only the allowlisted mirror paths. The canonical files
   are never written by the generator.
 
@@ -250,15 +306,15 @@ the rest — do not write your own, and do not keep an older host copy under the
 The shared role assets are written in the **V1 `permission:` map**, which V2 translates, and every one
 also carries the equivalent **V2 `permissions:` list**. Both representations must express the same
 policy; the tests check their equivalence. Keep both in sync when editing an asset, or regenerate the
-mirrors with `python3 skills/pdca/scripts/sync_role_assets.py --fix`.
+mirrors with `python3 tools/pdca/sync_role_assets.py --fix`.
 
 What the driver must be (the asset already encodes this — check it after installation):
 
 - `mode: subagent`, `# tier: cheap`, no `model:`;
 - `edit`/`write`/`bash` (V1) or their V2 equivalents: **deny** — it dispatches, it does not work;
 - a `subagent`/`task` allowlist for `pdca-planner`/`pdca-executor`/`pdca-check`/`pdca-escalate`/
-  `pdca-scout`/`pdca-security-auditor` (+ the optional `dotnet-*` specialists and `docfx-specialist`
-  where used), with `*` denied;
+  `pdca-scout`/`pdca-security-auditor` (project specialists are added by the project overlay),
+  with `*` denied;
 - `skill` allowed (it loads the contract of the form and the specialized skill declared by the plan).
 
 A host that already ships its own driver may keep it only if it grants the same allowlist; otherwise the
@@ -313,7 +369,7 @@ run is the only proof.
 The forms are not interchangeable: V2 accepts a top-level `subagent_depth` but **ignores** it
 (warning `omitted unsupported legacy setting`), and V1 ignores `experimental.subagent_depth`. In both
 cases the depth falls back to a single level — the driver can no longer delegate and every autonomous
-cycle degrades to the flat primary. Requires a restart.
+cycle degrades to the flat primary.
 
 ## 7. Permissions: let the cheap primary dispatch
 
@@ -372,7 +428,7 @@ If the host forbids `general`/`explore`, do not bypass it: a missing role is a *
 | skill auto-selection | `metadata.opencode/autoinvoke: "false"` | same, plus optional `disable-model-invocation` |
 | agent frontmatter | `mode: subagent`, `permission:` map | `mode: subagent`, `permissions:` list; the shipped V1 map is translated, and both blocks are kept equivalent |
 | `skills` config | `{ paths, urls }` | one array |
-| restart / verify | restart the TUI; `opencode agent list` | `opencode service restart`; `opencode debug agents` / `debug config` |
+| refresh / verify | restart the TUI; `opencode agent list` | config reloads automatically; `opencode debug agents` / `debug config` |
 
 Both versions share the config locations and are not installed side by side by default; identify the
 major with `opencode --version`. The install prompt (`docs/install-prompt.md`) takes
@@ -402,24 +458,19 @@ A subagent with no binding inherits the invoking primary's model — it works ou
 whole cycle then runs on one (usually expensive) model. Prefer a CHECK model from a **different
 family** than PLAN: an independent verdict is the point of the role.
 
-## 9. Restart and verify
+## 9. Verify the setup
 
-Agents load at startup; the check differs per host:
+How to refresh and verify agent definitions differs by host:
 
-| Host | Restart | Verify |
+| Host | Refresh | Verify |
 |---|---|---|
-| OpenCode | `opencode service restart` | `opencode debug agents`, `opencode debug config` |
+| OpenCode V2 | Config reloads automatically; use `/reload` to force a refresh | `opencode debug agents`, `opencode debug config` |
 | Claude Code | edits under an existing agents directory load within seconds; a newly created `agents` directory needs a new session | `/agents` lists the subagents, `/tasks` shows the model each one runs on, `claude plugin validate <agents-dir>` reports frontmatter that does not parse |
 | Codex | a new thread (agent files are loaded again) | delegating to the role opens its agent thread under the expected `name` and shows the model it runs on; the `pdca` skill is listed as available in that session |
+| Antigravity (`agy`) | a new session (skills and `AGENTS.md` are discovered at startup) | `pdca` is listed in available skills; `define_subagent` registers each role from `assets/agy-agents/*.json` and `invoke_subagent` dispatches it with the tier's `Model` |
 | custom (`dsh`, …) | per host | the host's equivalent of the two checks below |
 
-OpenCode reference:
-
-```sh
-opencode service restart
-```
-
-Then check, in this order:
+For OpenCode V2, check in this order:
 
 1. **Agents are visible.** `opencode debug agents` must list every role the skill dispatches, plus
    `pdca-orchestrator`.
@@ -498,7 +549,7 @@ this status from OPEN; completing a step here, or a green repository run, does n
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| A role is "not found" on dispatch | agent file missing, or installed into a directory the host does not discover | put it in `~/.config/opencode/agents/` (or `.opencode/agents/`), restart, re-check with `debug agents` |
+| A role is "not found" on dispatch | agent file missing, or installed into a directory the host does not discover | put it in `~/.config/opencode/agents/` (or `.opencode/agents/`), then re-check with `debug agents` |
 | Cycle falls back to the flat primary | no `pdca-orchestrator`, no usable nested delegation (legacy key ignored, limit too low), or the host forbids delegation | §5 and §6 |
 | `Notice:` about a missing role | the skill's role name differs from the installed agent name (e.g. `pdca-planner` vs `pdca-planner`) | install the matching family, or alias the agent |
 | A role behaves like its V1 twin | the asset carries both the `permission:` map and the `permissions:` list, and one of them is stale | keep both blocks semantically equivalent (and regenerate mirrors with `sync_role_assets.py --fix`); V2 translates `permission` → `permissions`, `task` → `subagent`, `bash` → `shell`, `write`/`patch` → `edit`; the merged rules are visible in `debug agents` |
@@ -519,8 +570,8 @@ this status from OPEN; completing a step here, or a green repository run, does n
 ## 14. Let an agent install it
 
 The checklist is packaged as a copy-paste prompt: [`install-prompt.md`](install-prompt.md). Fill its
-`Inputs` block — including `HOST=opencode|claude|codex|dsh|custom` — send it to a cheap primary (e.g.
-`build`), and the agent performs the steps idempotently, with backups, a restart and the verification
+`Inputs` block — including `HOST=opencode|claude|codex|agy|dsh|custom` — send it to a cheap primary (e.g.
+`build`), and the agent performs the steps idempotently, with backups and the verification
 of §9.
 
 The skill files remain the normative source: `skills/<skill>/SKILL.md`, section

@@ -8,9 +8,8 @@ disable-model-invocation: true
 
 # pdca-incremental: the incremental campaign
 
-An incremental campaign takes one clear goal to completion as a sequence of verifiable steps. Each
-step is **one full cycle** of the base contract — PLAN → DO → CHECK → ACT — with its own result and
-acceptance.
+An incremental campaign pursues one verifiable goal. Each step is **one full base cycle**
+(PLAN → DO → CHECK → ACT) with its own result and acceptance.
 
 ## Inheritance: the base contract is the single source of the shared rules
 
@@ -21,21 +20,24 @@ whole-goal CHECK; escalation, evidence, the counters `N`, `r`, `n/3` and the evi
 revision `rv` (§State machine and counters), the same-defect threshold and the defect history; safety,
 effort, recovery, workspace and status bookkeeping.
 
-This file **adds the campaign layer only** and never restates those rules: a local paraphrase is not
-an alternative, and on a shared rule the base governs. Read it whenever a shared rule is in question.
+This file adds only the campaign layer. Consult the base for shared rules; it governs.
 
 **Loading.** The base entry PLAN selects the form and the driver continues here. A direct load — the
 user named `pdca-incremental` — loads the base common rules and **skips the entry classification**:
-the form is a given constraint, not re-decided, and no new PLAN runs to choose it. Collection
-likewise inherits the base common rules for its item cycles and CHECK, while adding its own
-batch coordination. A campaign that is a collection item still runs this campaign contract
-for its steps, with the collection coordinating the batch.
+the form is fixed. A collection inherits the base for its item cycles and CHECK; if an item
+is a campaign, this contract runs its steps and the collection coordinates the batch.
 
-**Overlay.** When a step's work is code, the overlay its PLAN declares (`../pdca-coder/SKILL.md`, or
-`../pdca-dotnet/SKILL.md` inheriting it) applies **for that step only**: domain facts, tools and
-required evidence — not a form, not a second cycle or state machine, and never a cancellation of the
-base goals, exits or safety. Auxiliary verification code makes that component coding work; it does
-not reclassify a non-coding campaign.
+Before applying work on direct invocation, explicitly load base `pdca` by exact skill ID and follow
+its §Preflight — required skill contracts. Inheritance alone does not prove the base is loaded. If
+`pdca` cannot be loaded, its preflight owner is unavailable: stop and report the exact ID and host
+loader's failure; do not wait for that rule, reconstruct it or start work. Each step's PLAN-selected
+overlay closure is loaded before that step's dependent preparation or work; a missing dependency
+preserves the selected pending step for resume, without entry reclassification.
+
+**Overlay.** For code work only, apply the step's PLAN-selected overlay (`../pdca-coder/SKILL.md`
+or its extension `../pdca-dotnet/SKILL.md`) for that step's domain facts, tools and evidence.
+It adds no form, cycle or state machine and preserves base goals, exits and safety. Auxiliary
+verification code is coding work only for that component; it doesn't reclassify the campaign.
 
 **The original task is immutable here too.** Every step's dispatch carries the unchanged original
 task, its global requirements and that step's scope and criteria (§Original task, cycle scope and
@@ -44,64 +46,45 @@ campaign's final whole-goal CHECK against all original mandatory requirements.
 
 ## When to use
 
-Use incremental when the goal is clear but the method or the volume cannot be fully determined in
-advance; the method may already be known. Work proceeds in steps: make an improvement, verify it,
-assess progress toward the goal and determine the next step.
+Use incremental for a clear goal with an uncertain method or volume; the method may already be known.
+Verify each improvement, assess progress and choose the next step. Start by measuring current state
+using PLAN's method (§Campaign goal and measurement).
 
-The goal's **measurement method is chosen at PLAN**, and the campaign opens by computing the current
-state with it. A goal no available method can measure is rejected at PLAN; it never becomes a
-campaign that improvises a metric.
-
-- A prepared list of steps is a list of **candidates**; each step is planned and verified as it comes
-  up. Ready candidate tasks may already exist — discovery reuses them rather than rediscovering the
-  whole surface.
-- The user's explicit choice of this contract is a constraint: work inside it, do not silently
-  re-route. A step that turns out to be an ordinary bounded task does not leave the campaign or change
-  the form: it is a step whose PLAN is small, and the campaign continues from its accepted result. A
-  genuine strategy change follows §Strategic revision and recovery, not a per-step reclassification.
+- Reuse ready candidates in discovery; plan and verify each only when its turn comes.
+- Honor the user's explicit form choice. An ordinary bounded task remains a step with a small PLAN.
+  For a genuine strategy change use §Strategic revision and recovery, not reclassification.
 
 ## Probe, increment and step
 
-- **Probe** — a bounded computation, measurement or action inside a step; it starts no new PLAN and
-  owes no per-probe CHECK. It is bounded by the decision it investigates and its observable outcomes,
-  not by a minute cap, and waives no approval.
-- **Increment** — a completed opening of the chosen part or question: a justified change to the
-  result **or** decision-relevant knowledge. Several cheap related probes may produce one increment;
-  the whole project is never one step.
-- **Step** — a bounded unit with an observable result and a stop condition; its credit is a result
-  change or knowledge that affects the next decision.
-- **Credit is attributed; noise is not.** One credited unit is a result change attributed by
-  coordinate against the pinned baseline, or decision-relevant knowledge. The gate metric's
-  run-to-run wobble on one frozen package is neither: it never adds credit and never subtracts it.
-  A verdict counts a **net** delta — attributed positive flips minus itemized negative ones.
-- **A positive increment is never refused for its size.** An increment's credit is the attributed
-  result change or the knowledge; its magnitude is not a criterion. A step whose attributed net delta
-  is at or above the recipe's floor is accepted — and, under an `auto` commit policy, committed —
-  however small it is against the campaign target. This never licenses designing minimal steps (step
-  scope is sized by the goal); it only forbids refusing a result because it is small.
+- **Probe** — in-step computation, measurement or action bounded by a decision and observable
+  outcomes, not minutes. No new PLAN or per-probe CHECK; approvals still apply.
+- **Increment** — resolution of the chosen part or question: a justified result change or
+  decision-relevant knowledge. Several cheap related probes can yield one increment.
+- **Step** — bounded unit with an observable result and a stop condition, never the whole project.
+- **Credit is attributed; noise is not.** Attribute changes by coordinate against the pinned
+  baseline; run-to-run metric wobble on a frozen package neither adds nor subtracts credit.
+  Count the **net** delta: attributed positive flips minus itemized negative flips.
+- **A positive increment is never refused for its size.** Apply the credit and `auto` commit
+  rules in §Campaign invariants. Size the scope by the goal, not the minimum credit.
 
 ## Campaign goal and measurement
 
-The goal and its **measurement method** are fixed by `pdca-planner` at entry and returned in the
-plan, then written verbatim into the status: the **goal predicate**, the **unit of measurement**, the
-**denominator**, the exclusion filters, the thresholds, the increment unit, the floor and the target,
-and the known limitations of that method. The goal must be computable by that method, not by a
-narrative. A goal that requires a value but has no available method — no metric, no instrument or
-data source, or no comparable basis — is rejected at PLAN
+`pdca-planner` fixes the computable goal and **measurement method** at entry. Record these PLAN fields
+verbatim in status: goal predicate, measurement unit, denominator, exclusion filters, thresholds,
+increment unit, floor, target and known limitations. A goal requiring a value without an available metric,
+instrument/data source or comparable basis is rejected at PLAN
 (`goal cannot be measured under the available means`) and never enters the campaign.
 
-**The recipe is a measurement specification, not a frozen procedure.** It defines what the result
-means and on what basis two values are comparable: metric and unit, denominator, inclusion/exclusion
-filters, threshold and floor, the accepted baseline, and the comparability conditions under which a
-delta is credited. Its metric and basis are PLAN's; the capture instrument is DO's and its
-comparability is CHECK's. It is **not** a PLAN-side execution or verification method: CHECK chooses
-how to collect and test the evidence, and where its method differs it establishes comparability with
-the accepted baseline **before** credit — otherwise no delta is credited until a valid baseline exists.
-PLAN may clarify the metric's meaning or the criteria and never binds its own procedure; a method the
-user prescribed stays binding.
+**The recipe is a measurement specification, not a frozen procedure.** PLAN sets the metric,
+basis (unit, denominator, inclusion/exclusion filters, threshold, floor, accepted baseline) and
+comparability conditions; DO chooses the capture instrument. CHECK chooses how to collect and
+test evidence and proves a different method comparable to the accepted baseline **before** credit.
+Without a valid baseline, credit no delta. PLAN may clarify metric or criteria, not prescribe
+execution or verification; a user-prescribed method remains binding.
 
 - **A change of the goal, recipe, threshold or floor is not a refinement**: it is a **new campaign
-  with a new baseline**. Old revisions and accepted results are kept; backfill is forbidden.
+  with a new baseline**. Removing independent units under the same method follows §Scope withdrawal.
+  Old revisions and accepted results are kept; backfill is forbidden.
 - **Threshold provenance.** A numeric threshold without a measured baseline is **provisional**;
   revising it on measurement is a `supersede` record with reason and evidence, not a goal change. A
   threshold backed by a measured baseline or set by the user changes only as a goal change; "red and
@@ -111,16 +94,10 @@ user prescribed stays binding.
   deliver a batch far above it — size the work by the goal. An expensive measurement buys more
   steps, never a higher floor. The target is `baseline + floor`, or the next decision for a
   knowledge increment; neither adds an automatic cutoff.
-- **Baseline.** The campaign's opening step computes the current state **on a basis comparable under
-  the method that will accept steps**: exact value, composition (included and filtered out), the
-  capture actually used (command or instrumentation), exit status, clock timestamp, evidence path and
-  the frozen identity of the measured surface. Its DO changes no product; its CHECK verifies the
-  measurement; its ACT writes the baseline and finalizes the status before any change-producing step.
-  When the plan's supplied facts already establish a comparable current value, that value is the
-  baseline and the first step is the change. When the supplied facts already prove the goal is met,
-  the plan is the terminal outcome `requested result already established` and the task goes straight
-  to ACT; a measured current state that satisfies the goal goes to the whole-goal CHECK and closes
-  `met` — no dummy implementation step.
+- **Baseline.** Establish comparable current state before changing the product (§Baseline record,
+  §Campaign cycle). If supplied facts already prove the goal is met, PLAN returns the terminal
+  outcome `requested result already established` and goes straight to ACT. A measured current state
+  that satisfies the goal goes to the whole-goal CHECK and closes `met` — no dummy implementation step.
 - **Accepted basis.** The next step starts from the **accepted** state of the previous one — the
   accepted measurement or knowledge, never a forecast, an intermediate value or "about the same". No
   accepted step, no next step.
@@ -139,29 +116,21 @@ user prescribed stays binding.
 
 ## Step and counters
 
-**Step** is a campaign field of its own. Each step's cycle has its **actual base counters** — `N`, `r`,
-`n/3` — recorded inside that step's cycle record; `rv` is read from the evidence path, as in the base. A
-step may consume more than one cycle, and a loop-back keeps the same step identity. Step IDs and base
-`N` need not coincide.
-
-`N` remains the base **cycle number** and is never redefined as a step number: it grows only in ACT,
-and after ACT a further PLAN is the next authorized cycle, never a reopening of the closed one. `Step`
-is a campaign field of its own, never a counter. A rename, a session restart, a method change or a step
-change **alone** never resets a budget or the history; a genuine criteria revision updates the counters
-solely per the base definitions, and the outgoing values and history are retained.
+`Step` is a campaign field, not a counter. Record actual base `N`, `r`, `n/3` in each cycle record;
+read `rv` from the evidence path. A step may span cycles; loop-backs keep its identity. Step IDs
+need not match `N`, which grows only in ACT; a later PLAN opens the next authorized cycle, never
+the closed one. Renames, session restarts, method or step changes alone reset no budget or history.
+Genuine criteria revisions update counters only per the base; keep outgoing values and history.
 
 ## Campaign invariants
 
-1. **The chain advances on accepted state** and never on an unverified candidate or an "about the
-   same" basis.
-2. **One step at a time, one lane, no nesting.** Parallel increments start from one gap map, duplicate
-   goals and break "step N+1 from step N". A campaign is never nested in a campaign, a collection never
-   in a campaign, and a campaign step is a family cycle — not a collection or another campaign.
-3. **Discovery feeds, the planner decides.** A fresh gap map and a ranked seed precede each step; the
-   next-step decision stays with `pdca-planner` at the boundary.
-4. **State carries over.** Deferred rows with triggers, blocked arms, open tickets, accepted knowledge,
-   protected/foreign changes and effort accounting live in the campaign status and pass to every next
-   step. "We forgot" is not a status.
+1. **Advance only on accepted state**, never a candidate or an approximate basis.
+2. **One step at a time, one lane, no nesting.** Each step is a family cycle, not a campaign or
+   collection. Parallel increments duplicate goals and break the chain.
+3. **Discovery feeds, the planner decides.** A fresh gap map and ranked seed precede each step;
+   `pdca-planner` decides the next step at the boundary.
+4. **Carry state in status:** deferred rows with triggers, blocked arms, open tickets, accepted
+   knowledge, protected/foreign changes and effort accounting.
 5. **A pause is not an outcome and not a terminal status.** `blocked`/`stopped`/`unreachable` with an
    allowed next target inside an unchanged goal and bounds is a checkpoint: the campaign stays open —
    `Status: running` with `disposition: paused` recorded in `## Checkpoint` — and resumes in the same
@@ -190,15 +159,12 @@ solely per the base definitions, and the outgoing values and history are retaine
 
 ## Campaign status
 
-One file is the campaign's source of truth under the base `.pdca/` root:
-`.pdca/status/<campaign>.md`; a subdirectory or suffix under `.pdca/status/` is allowed, never a
-location outside the workspace root. That one file contains the campaign record **and every step's
-cycle records**: no per-step status files, no parallel todo and no second event log. `pdca-executor`
-is its only writer, as in the base. Without permitted persistent storage it is a handoff limitation:
-never durable, never verified.
+`.pdca/status/<campaign>.md` holds the campaign and every step's cycle records. Subdirectories or
+suffixes under `.pdca/status/` are allowed; locations outside the workspace are not. Only
+`pdca-executor` writes it. No per-step status files, parallel todo or second event log. No permitted
+persistent storage means a handoff limitation, never durable or verified status.
 
-**Campaign container.** The file has one fixed section order of its own. The base cycle skeleton is not
-reproduced at container level: it is used **only** inside a step's cycle record, demoted.
+**Campaign container.** Use this fixed order; demote the base skeleton only inside step records.
 
 ```text
 ## Campaign state        # the block below — campaign index, global metrics, actual counters
@@ -212,15 +178,12 @@ reproduced at container level: it is used **only** inside a step's cycle record,
 ## Progress log          # last: the one shared event log of the whole file
 ```
 
-A step's record is `### Step <id>`; the base skeleton is demoted under it — its `##` headings become
-`####` and a `###` inside them becomes `#####`. The base immutable blocks apply inside that record: the
-planner's returned text unchanged (or by accessible reference) in `#### PLAN record`, and the original
-task by reference to `## Original task` — that block is the one canonical copy, written verbatim, and a
-step's reference preserves the task entire: no summary, no paraphrase, no body translation. The
-reference stays valid against the immutable raw source.
+A step's `### Step <id>` demotes `##` to `####` and nested `###` to `#####`. Keep the planner's
+returned text unchanged (or by accessible reference) in `#### PLAN record`. Reference the sole
+verbatim `## Original task` from each step: the reference must stay valid against the immutable
+raw source and preserve it entire, without summary, paraphrase or translation.
 
-**Campaign state** — the container's first section; the fields below are campaign fields, while
-counters, acceptance and defect history follow the base:
+**Campaign state** comes first; counters, acceptance and defect history follow the base:
 
 ```text
 # <campaign>
@@ -262,6 +225,7 @@ Per-step ACT, including a terminal `STOP`, runs the same configured `pdca-check`
 base contract (`retrospective` mode); the demoted `#### Lessons learned` is `pending` at step creation
 and finished in ACT. It is persisted in the same campaign file, creates no new role, log, phase or
 counter, and leaves the shared `## Progress log` as the single chronology.
+For a user-withdrawn step with no result, use the §Scope withdrawal checkpoint instead.
 
 ### Campaign-level Lessons learned
 
@@ -323,12 +287,6 @@ counter. An absent or failed dispatch keeps the section `pending` with an explic
 blocker**, preserves the originating outcome, and permits no fallback analysis by the driver or the
 executor.
 
-`limited` is never a widened or weakened `met`: it exists only under an explicit, new user instruction
-that revised the task or the criterion (§Stop), and it reports that revised scope while the remainder
-on the original task stays recorded. `Status: running` with `disposition: paused` in `## Checkpoint` is
-a paused campaign, not a terminal value: the same file and counters continue, and only an explicit
-resume lifts it.
-
 **Progress log.** The file has exactly **one** event log: `## Progress log` as its last section, one
 line per event carrying the campaign, step and cycle identity — `N`, `Step`, `r`, `n`. Each step's
 demoted `#### Progress log` holds only a pointer to that shared log plus its own cycle and step IDs,
@@ -342,8 +300,7 @@ never a second chronology; duplicated events are forbidden. `## Campaign state` 
 - **`basis`** is the accepted state of the previous step; **`credited`** names what earned the
   increment (a rejected candidate is not credited, the knowledge it produced is); **`verdict`** is the
   independent `pdca-check` verdict, not self-assessment and not the campaign's route.
-- **`Checkpoint` is written at every step boundary** in the same turn; a pause resets no counter and is
-  lifted only by an explicit resume.
+- **`Checkpoint` is written at every step boundary** in the same turn.
 - **The status never overrules the evidence**: a divergence is recorded and no number is repaired from
   memory. The knowledge register is an append-only fact history — conclusions may be superseded with a
   reason, nothing is backfilled, and a working result may be revised (result and fact history differ).
@@ -355,28 +312,26 @@ content of the corresponding container sections; they are not additional top-lev
 
 ### Preparation record
 
-Holds the immutable **preparation document**: a revision the status points at, written once per
-revision by `pdca-executor` on explicit dispatch. It records: the goal predicate and the **measurement
-method returned by PLAN** (metric and unit, denominator, filters, thresholds, comparability conditions,
-a baseline-less threshold marked provisional, known limitations) — never a method invented at
-preparation; the increment unit and, for a measurable goal, floor and `target = baseline + floor`; the
-allowed surface and protected/foreign areas; the **criteria** of the campaign's result and its
-definition of done (which whole-goal CHECK closes it) — **not** DO's implementation, commands or a plan
-of the whole volume; the first step (the current-state measurement, or the change when the plan's
-facts already establish the baseline); the effort accounting and commit policy with who granted it;
-`preparation_state` and `preparation_ref`; and, for a genuinely completed preparation-only dispatch
+Status references the immutable **preparation document** revision; `pdca-executor` writes it once
+per revision on explicit dispatch. Record the goal predicate and PLAN's measurement method
+(metric/unit, denominator, filters, thresholds, comparability, limitations; mark a baseline-less
+threshold provisional); increment unit, and for a measurable goal floor and `target = baseline + floor`;
+allowed surface, protected/foreign areas; result criteria and definition of done (the closing
+whole-goal CHECK), not DO implementation, commands or a plan for the whole volume; first step
+(measure current state, or change if PLAN facts establish the baseline); effort accounting, commit
+policy and who granted it; `preparation_state` and `preparation_ref`; and, for a genuinely completed preparation-only dispatch
 only, the final `## Lessons learned` metadata (§Campaign-level Lessons learned) carried in the
 immutable revision published under the same authorized `preparation_ref` path as the preparation
 result — never a new standalone path, log, baseline or runtime status, and never an in-place edit of
-an already published revision. A change to any of it is a **new revision**, never an edit
-in place: the status references the revision it worked from, previous revisions stay, and it is never
-copied into the status. The goal is not measured at this point.
+an already published revision. Any change creates a **new revision**; keep previous revisions and
+reference the one used, never copy it into status. Do not measure the goal here.
 
 ### Baseline record
 
 Written by the current-state step's ACT, after its CHECK and before the first change-producing step's
 DO, on a basis comparable under the method that will accept steps: the exact current value and the
-composition of the measurement; the capture actually used, its exit status and clock timestamp; the
+measurement composition (included and filtered out); the capture actually used (command or
+instrumentation), its exit status and clock timestamp; the
 evidence path of the captured value and the frozen identity of its surface; the `preparation_ref@r<k>`
 the runtime status is opened against. When the plan's supplied facts already establish a comparable
 current value, the record cites that value and its evidence and no measurement step runs; when the
@@ -384,12 +339,14 @@ value already satisfies the goal, the same ACT finalizes `met`.
 
 ### Checkpoint
 
-At every step boundary the driver composes, before the next step is dispatched: the accepted basis (or
-the unchanged basis after a rejected candidate); the current step identity and state; the counters as
-the base defines them — a genuine criteria revision updates them only there, and the outgoing values
-and history are retained — together with the remaining accounting; the next-step seed and what the
-planner decided it opens; the knowledge added since the previous checkpoint with evidence pointers;
-the `disposition` (open or paused); and the one-line resume point a new session must act on first.
+Before dispatching the next step, the driver composes the boundary checkpoint: accepted basis
+(unchanged after rejection), current step identity/state, base counters with outgoing values and
+history intact, remaining accounting, next-step seed and planner decision, new knowledge with
+evidence pointers, `disposition` (open or paused), and the one-line first action on resume.
+
+Use §Executor handover to open a different step. Elect packet, event and wait capabilities
+independently in Checkpoint per base `references/adapters.md`; use the active step's coordinates
+and shared log.
 
 ## Campaign cycle
 
@@ -431,6 +388,16 @@ campaign target, the boundary has the material for a proven `unreachable` STOP i
 batch; a static pool size alone is never a yield. Discovery is not the step's PLAN and does not
 repeat what an existing candidate list already settles.
 
+Route related read-only lookups as one question to `pdca-scout`, in discovery or when the active
+executor asks the driver for facts during the step. Give scout the question and the relevant
+paths or refs: for example, inspect the current status section, compare Git state, or extract
+failures from a saved log. Scout returns concise findings with `file:line` or artifact pointers;
+the driver forwards that report through the base report transport, not the raw command output.
+Use scout's existing permissions. Keep builds, tests and state-changing commands with the executor
+under the phase contract. For verbose runs, save the full log as evidence and return the exit code,
+a short result or unique errors, and the log path. Keep small reads needed for the immediate edit
+with the executor.
+
 ### 2. Step brief
 
 The first step's brief comes from the initial PLAN; every later one from the boundary call that
@@ -457,13 +424,21 @@ campaign.
 
 ### 3. Step execution
 
-The step runs the base cycle — PLAN → DO → CHECK → ACT — inline, with the base phase contracts,
-counters, evidence rules and approval. The campaign accepts no result in place of CHECK and
-does not interfere with the step's exits. The step's cycle is the base `pdca` form; the declared
-overlay applies when the step's work is code, and a step touching no code runs without one. The form is
-never re-decided per step, and no overlay opens a second PLAN or status. Every step CHECK dispatch —
-first verdict and loop-back — carries the complete inline base CHECK contract; the campaign never
-shortens or replaces it.
+Run the base cycle inline, including its phase contracts, counters, evidence, approval and exits.
+Use the declared overlay only for code; no reclassification, second PLAN or second status.
+Every step CHECK dispatch, first verdict or loop-back, carries the full inline base CHECK contract.
+
+At the first CHECK or retrospective for a step, start a **fresh `pdca-check` child** of the
+driver. Reuse that checker for the step's rechecks and ACT retrospective, including after a
+plan revision. Record its session handle with the step's CHECK handoff or checkpoint so recovery
+can reconcile pending work. For the first dispatch use the ready packet via the ordinary
+new-child route; an adapter that sends to an existing checker may target only this step's
+checker. Reconcile an unknown delivery by its original handle before any retry.
+
+Use one `pdca-executor` session for the step through ACT, including its loop-backs and recovery.
+If context grows within the step, compact that session at a safe point after persisting the current
+state and evidence; keep its ownership, dispatch handles and counters. Compaction does not close
+the step or replace a handover.
 
 If the step falls short, the route follows the base phase contracts: an implementation defect is
 `CHECK → DO` in the same step identity; a wrong or unachievable contract is `CHECK → PLAN` for a
@@ -481,20 +456,14 @@ brief or a STOP; the driver routes and books, it does not run a second PLAN. The
 and the planner-call accounting are the planner's, in `../pdca/references/plan.md` §Step boundary —
 the campaign layer does not restate them.
 
-Campaign consequences of that decision:
-
-- **An accepted increment** advances the accepted basis and the index entry (§Acceptance and
-  carry-over). A rejected candidate is not credited, but the knowledge it produced is.
-- **The current-state step** credits the baseline as decision-relevant knowledge — step 1 in the
-  index — and the accepted basis after it is the measured (or supplied) value, not progress toward the
-  goal. When its CHECK already proves the goal predicate, the boundary issues the whole-goal STOP and
-  no implementation step is opened.
-- **A revised or rejected step** keeps its step identity: the step number does not grow without
-  acceptance, `r`/`n` follow the base loop-back rules, the independent CHECK is never rewritten to
-  `met`, and no increment is credited for bypassing a failed CHECK. A failed step never closes the
-  rest of the campaign by itself: the blast radius is one step and the route stays the planner's.
-- **A new step** preserves history, counters and accounting; every actual cost and attempt counts,
-  and an unaccepted red step never becomes accepted progress.
+- **Accepted increment:** advance basis and index (§Acceptance and carry-over). Credit knowledge
+  from a rejected candidate, not the candidate.
+- **Current-state step:** credit the baseline as knowledge (index step 1), not goal progress. Its
+  measured or supplied value becomes the basis. If its CHECK proves the whole goal, issue STOP
+  without opening an implementation step.
+- **Revised or rejected step:** keep its ID; `r`/`n` follow base loop-back rules. Never rewrite CHECK
+  to `met` or credit a bypass. Failure alone does not settle the campaign; the planner routes.
+- **New step:** preserve history, counters and accounting; count every actual cost and attempt.
 
 **Whole-goal verification.** A STOP with `met` needs a whole-goal CHECK against **every** original
 mandatory requirement — combined with the increment's CHECK when that CHECK already covers them,
@@ -506,24 +475,43 @@ result loops back. On PASS the driver routes the pre-approved STOP to **ACT** fo
 finalize — no new planner call, no independent verdict. A separate final CHECK is not a step and adds
 no planner call; `unreachable` still requires the proven remainder.
 
-One campaign-side count stays explicit: a campaign whose current-state step already meets the goal
-costs **two calls** — initial PLAN → CHECK → boundary → STOP — the measurement's CHECK serving as the
-whole-goal CHECK.
+For a separate whole-goal CHECK, start a **fresh `pdca-check` child** instead of resuming the
+step's checker. Its ready packet includes the original criteria, the accepted basis and exact
+evidence refs. Recover an interrupted dispatch in that whole-goal session. When the step's
+CHECK already covers the whole goal, its checker and verdict serve both scopes.
+
+If the current-state step meets the goal, count **two planner calls**: initial PLAN → CHECK →
+boundary → STOP. The measurement CHECK serves as the whole-goal CHECK.
+
+### Executor handover
+
+For a planner-authorized **new step**, after all applicable approvals:
+
+1. Have the outgoing executor complete ACT, pin the reports and persist the checkpoint in the
+   shared status. Confirm the outgoing writer is idle and its writes, shell jobs and managed
+   deliveries are reconciled. On unknown admission or outcome, recover the original operation first.
+2. Dispatch a **fresh `pdca-executor` child** by the ordinary new-child route. Pass the assigned
+   status and checkpoint, the authorized next step's exact PLAN reference, evidence root, and
+   applicable constraints. Prior reports stay accessible by exact reference.
+3. Before writing, the new executor verifies the persisted checkpoint and expected predecessor
+   coordinates. Its first status write opens the authorized step as sole writer; if packet, event
+   or wait adapters are elected, bind `Adapter owner` and `Adapter evidence` to the new session
+   and actual evidence root in that same write. Preserve elections, receipts, history and accounting.
+   A mismatch is a recovery blocker. Keep the step ID and cycle number distinct.
+
+Do not arm `pdca_handoff_v1` with `boundary: next-step`: it delivers DO to the outgoing executor.
+Reconcile any existing ticket with the base recovery rules before changing the route. If a legacy
+ticket already opened the step, finish that step with its current executor and rotate at the next
+boundary. A revised plan, retry or separate whole-goal CHECK is not a new step.
 
 ## Acceptance and carry-over
 
-The verdict is `pdca-check`'s; the route is `pdca-planner`'s at the boundary; the write is
-`pdca-executor`'s. ACCEPT and the route do not merge: the reviewer does not choose the next step, and
-"not accepted" must not blur into "accepted but the campaign stops". The accepted basis is fixed
-between them and the next step is counted from it.
-
-After the boundary accepts, append the index entry and advance the basis: the next step starts from
-the last accepted basis plus the credited change — knowledge advances it with knowledge, not an
-invented number. The current-state step's credit is the baseline itself: knowledge, not a result
-change, and the basis it fixes is where the first change starts. Under `Commit policy: auto` commit
-only the accepted step's paths and record the tip; if the commit is not allowed or fails, record
-`no commit` and the reason — the accepted result lives in the measurement and the evidence, not the
-commit. Carry the registers and knowledge into the status and write the next-step seed.
+`pdca-check` gives the verdict, `pdca-planner` routes, `pdca-executor` writes. A rejected step is
+not an accepted step followed by STOP. After acceptance, append the index entry and fix the next
+basis at the accepted state plus credited change; knowledge advances knowledge, not a number.
+Follow §Campaign invariants for `auto` and the tip; if committing is prohibited or fails, record
+`no commit` and why. Acceptance rests on evidence, not the commit. Persist registers, knowledge
+and the next-step seed.
 
 ## Claims and veto
 
@@ -583,6 +571,26 @@ the only campaign-specific permission, and `push` is never part of it.
 
 ## Strategic revision and recovery
 
+### Scope withdrawal
+
+When the user explicitly removes a named unit, stop work on that unit. Record the instruction
+verbatim, the excluded unit and any outstanding work handle at the checkpoint. If the entire active
+step was withdrawn before it produced a candidate or verdict, close it in ACT in **that same executor
+write**: mark the step
+`not accepted`, `CHECK: not run`, zero credit and `Lessons learned: not applicable — user withdrawal`.
+No separate retrospective, evidence packaging or commit. Ignore late results for the removed unit.
+Keep the original task, accepted results, counters and defect history. If a step also covers retained
+units, keep it open for those units; preserve any existing candidate or verdict under its actual scope.
+
+At the next boundary, the planner selects the remaining work. If retained units have the same criteria,
+method and independently attributable evidence, continue the same campaign from the last accepted
+state. Record the revised denominator separately; reuse comparable rows and measure only missing or
+affected ones. An inseparable aggregate or a changed metric, threshold or floor still needs a new
+baseline under §Campaign goal and measurement. On verified completion of the reduced scope, report
+`limited` against the original task (§Stop); normal-mode approval and the final CHECK still apply.
+
+### Strategy changes
+
 New facts may require revising the strategy at an explicit safe checkpoint while preserving the goal,
 history, result, knowledge, constraints and unfinished work. Silent in-flight switching and resetting
 counters or history to bypass limits are forbidden; `pdca-planner` decides, not the cheap driver. A
@@ -604,8 +612,7 @@ the recipe, never restored from memory.
 - A step has a fixed price — plan, measurement, evidence, review, status write — and an increment
   cheaper than that does not pay off (the floor formalises this for measurable goals). An oversized
   step is blind-written and a failure costs the whole cycle, so aim for one or two plan revisions.
-- The number of steps follows from the remainder and the actual deltas; "ten steps" is a consequence,
-  never a goal, and estimates are discounted, never accepted results.
+- Derive step count from remainder and actual deltas, never a quota. Discount estimates; don't credit them.
 - **The last step takes the whole remainder.** When the remainder is comparable to the floor
   (≲ 2×floor), plan for the remainder, not another floor; falling short is one revision or one more
   step with the same target — never "the floor, because it is easier".
@@ -646,5 +653,5 @@ The base self-check applies. On any of these — **stop, name the deviation, ret
 - `../pdca/references/plan.md` — the planner-only procedure and output contract
   (classification, plan fields, step boundary); the driver passes its exact absolute path and never
   reads or inlines it.
-- `../pdca/references/check.md` — the CHECK contract; the driver reads it in full and inlines it in
+- `../pdca/references/check.md` — the executor includes the full CHECK contract inline in
   every step `pdca-check` dispatch (CHECK cannot read the installed file).

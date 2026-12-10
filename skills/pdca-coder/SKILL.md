@@ -23,6 +23,12 @@ contract already in force — `../pdca/SKILL.md` for a bounded cycle,
 `../pdca-collection/SKILL.md` with its local common contract for a collection — and preserve that
 form. If no form is in force, the base entry decides it; this overlay does not.
 
+Before applying work on direct invocation, load base `pdca` by exact skill ID and follow its
+§Preflight — required skill contracts for the current form and overlay closure. Inheritance is a
+dependency declaration, not proof that the contract is loaded. If `pdca` cannot be loaded, its
+preflight owner is unavailable: stop and report the exact ID and host loader's failure; do not wait
+for that rule, reconstruct the base contract or start work.
+
 **Apply code discipline inside the unchanged task.** The original task, its global requirements and
 acceptance stay as supplied, with user criteria verbatim, and the current cycle or step keeps its own
 scope; the code-specific discipline below applies within them, and a local result is not the whole
@@ -74,6 +80,10 @@ For code work under the base common cycle, PLAN defines the cycle's observable c
 forms below; every other plan field, the original task, the cycle/step scope and criteria ownership
 stay as the governing contract sets them.
 
+Use §Existing-test compatibility to carry the user's compatibility choice, task-start test baseline
+and any explicit permission through PLAN, DO and CHECK; PLAN records the user's choice and does not
+select a mode.
+
 - **Correctness** — the requested behaviour including its error path and exit status, empty /
   single / many input, malformed or missing input, and a negative condition where the task makes one
   relevant.
@@ -89,6 +99,55 @@ Criteria state required outcomes; implementation and developer verification belo
 independent verification to CHECK, as the governing contract assigns. DO may propose a worktree
 split, performed only within the cycle's authorised workspace operations.
 
+## Existing-test compatibility
+
+**Default and baseline.** Compatibility mode is independent of normal/autonomous control mode. Unless
+the user explicitly selects `non-backward-compatible`, use `backward-compatible`; an absent or unclear
+choice, autonomy, and general plan approval do not authorize changes to existing tests. The baseline
+is the unit and integration tests present when the user task starts. Preserve that same baseline
+through retries, replans and step cycles of the same task.
+
+**Authorization.** In `backward-compatible` mode, preserve every baseline test and its checks: do not
+change, delete, skip, disable or weaken them, directly or indirectly through fixtures, shared helpers,
+snapshots or configuration when that changes an existing test. Adding tests is allowed, including in
+an existing file, while leaving its baseline tests unchanged. Explicit user consent authorizes only
+the named tests and agreed change scope; it does not switch modes or permit further changes. Only the
+user's explicit `non-backward-compatible` choice selects that mode. The choice authorizes changes to
+the existing public contract and baseline tests within the task scope without separate confirmation;
+it does not relax acceptance or quality criteria or override an explicit preservation requirement.
+
+**Public contract.** In `backward-compatible` mode, a required change to an existing public
+signature, format or guaranteed observable behavior needs explicit user authorization. A clear
+instruction in the task itself can authorize that change; autonomy and general plan approval
+cannot. In this mode, permission to change the public contract does not cover existing-test edits,
+and test authorization does not cover public-contract changes. Additive work that preserves
+existing guarantees does not need this extra decision.
+
+**Handoffs and CHECK.** PLAN records the mode, a reference to the task-start baseline, and the source
+and exact scope of any explicit permission, then passes them unchanged to DO. DO preserves them and
+passes them with the candidate identity and evidence to CHECK. CHECK evaluates a baseline comparison
+produced in place by DO or observed by `pdca-scout`, not the test files or a copied diff. The comparison
+must cover each existing-test change against the selected mode and explicit permission; a missing
+baseline or authorization is not proof of permission or a pass. CHECK also verifies any change to
+an existing public contract against the recorded mode and any applicable scoped permission.
+
+**STOP.** If the requested result cannot be achieved in `backward-compatible` mode without an
+existing-test change outside explicit consent, stop DO before making that change. Return `cannot
+finish` through the base DO→ACT route with the cause, evidence, affected tests and exact user decision
+needed; ACT records STOP under its contract. No autonomous workaround or escalation can waive this
+boundary.
+
+Use the same stop as soon as a required, unauthorized public-contract change is established, before
+changing the contract. State the current and proposed behavior or signature, the affected callers
+and tests where known, and which authorization is still needed. For either stop, ACT follows
+[`act.md` §User decision on compatibility](../pdca/references/act.md#user-decision-on-compatibility).
+
+**Status.** In the existing base status record, reference the baseline and record the mode and its
+authorization basis; in `backward-compatible` mode also record any explicit user consent and its
+scope. In `non-backward-compatible` mode, name each changed existing test, the nature of its change
+and the reason. Preserve these records across retries, replans and step cycles of the same task. Use
+the base status shape: no new schema, section or status file.
+
 ## Code-specific check deltas
 
 CHECK keeps the base procedure, its per-criterion method choice, verdict, routing and accounting;
@@ -96,12 +155,13 @@ this section adds what a code check examines and how code evidence is read. The 
 rules below hold wherever code evidence is produced or judged — DO follows them when it runs, CHECK
 when it judges or requests a run.
 
-- **Applicable work, no fixed tally.** Examine the actual change and the criteria, not a checklist
-  of streams: an audit of the diff (build/lint clean under the project's own policy,
-  suppressions/slop, smells, public surface when the task touches it), the tests against the cycle's
-  criteria, docs against the implementation where required, a security gather when triggered, numbers
-  when a criterion is quantitative. A lens with nothing applicable is recorded as not applicable with
-  its reason; an "all streams green" tally is not required, and an inapplicable lens never blocks.
+- **Applicable work, no fixed tally.** Judge behavior on tests or direct program/API runs against the
+  cycle's criteria. For other requirements, use evidence such as build and lint results, API
+  compatibility reports, documentation observations, a security gather when triggered, or
+  measurements for quantitative criteria. An inapplicable check never blocks acceptance.
+- **Existing-test integrity.** Apply §Existing-test compatibility: CHECK independently verifies the
+  candidate against the task-start baseline and checks every direct or indirect existing-test change
+  against the selected mode and explicit permission.
 - **Coverage of the criteria's own variants.** An execution variant the change actually exposes —
   input kind, `null`/default/uninitialized, value vs reference form, constructor/mapping, projection
   vs whole object, provider/backend, on/off flag — is verified as part of the existing criteria, not
@@ -180,15 +240,21 @@ nullability specifics belong to the .NET overlay.
 
 ### Code evidence requirements
 
-- **Every run returns** its exit status, the key numbers (passed/failed/skipped, warnings, coverage
-  when measured) and the log path — never the log in the message. A run that did not start is not
-  reported as a run.
+- **Every started run has its own record** — a unique run ID and evidence directory/log for its
+  worktree, unit, attempt and run. Report its phase, exact arguments, exit status when complete, key
+  numbers (passed/failed/skipped, warnings, coverage when measured), and expected/selected cases where
+  test or benchmark selection applies (`N/A` for builds, lint and other non-selection runs). Report
+  completion and the full-log path — never the log in the message. Preserve completed evidence
+  immutably; a retry gets a new record. A run that did not start is not reported as a run, and an
+  unfinished run has no invented exit status or selected count.
 - **Diff facts come from the change, not the author's restatement** — changed files,
   `git diff --stat` and `file:line`; when the chosen method needs an outside observation,
   `pdca-scout` reports it.
-- **A report is not a result.** "Should pass", "looks green", "passed last time" order the run; only
-  an actual execution counts, and a run whose selector matches zero targets is a failed run whatever
-  its exit status (a vacuous run proves nothing).
+- **A report is not a result.** "Should pass", "looks green", "passed last time" order the run. A
+  test run needs a completed result report and the expected cases actually selected; exit 0 alone is
+  insufficient when the result is absent or selection is zero/wrong. A failed or canceled run is never a pass; an
+  infrastructure failure is not a product defect without causal evidence. Record both the expected
+  and reported selection.
 - **A regression fix is red↔green.** When the task is a bug fix, the executor authors an executable
   test that fails without the fix and passes with it, and returns both exit codes. "Passed once"
   proves nothing; independent interpretation of what that evidence means is CHECK's.
@@ -209,6 +275,31 @@ nullability specifics belong to the .NET overlay.
 - **Output is harness-safe.** The argv/selector must reach the tool intact (quoted arguments, an
   argument array rather than a shell-reassembled string) and select the intended scope; a selector
   that resolves to nothing or to the wrong scope is a failed command, not evidence.
+- **Run identity and reuse.** Reuse completed passing evidence when its relevant inputs and conditions
+  remain equivalent; repeat only checks affected by changed inputs, a changed method or a material
+  confidence gap, under the base CHECK identity rule.
+
+### Coverage evidence lifecycle
+
+For local code work, the ordinary DO inner loop is the minimum affected tests without coverage
+collection. Run the complete instrumented scope that an applicable mandatory criterion or mandatory
+project policy actually requires — unit, integration or solution — once on a coherent candidate at the
+authorized stream / DO→CHECK boundary. An early targeted instrumented probe is appropriate when
+coverage or a branch is the task, or instrumentation is the smallest way to resolve a real uncertainty.
+Focused live integration tests retain only the existing integration-only / authorized-scope
+exceptions. Coverage campaigns, global metrics and user-prescribed methods keep their prescribed
+scope and method.
+
+Reuse completed coverage artifacts and full logs while their relevant product/tests, build and
+coverage settings, runtime, provider, tool and environment conditions remain equivalent. Invalidate
+only evidence that depends on a changed input; retain a partition only when its input independence is
+established, since a project split alone does not prove independence from shared production code. CHECK
+independently judges adequate existing evidence and need not rerun it.
+Do not repeat an adequate run solely for a microedit, role/session change, checkpoint, `r`/`n` change
+or CHECK continuation; a relevant input change or a justified validity gap can require the affected
+evidence again. Existing run IDs, commands and pointers provide provenance; no universal manifest or
+hash is required. Failed, incomplete or zero-selection runs are never reusable successes. These
+identity-based rules create no run-count cap and do not change paired benchmark requirements.
 
 ### Build and test command forms
 
@@ -227,13 +318,18 @@ legal in the phase, fit the host, and declare its expected outcome. Forms:
   needs a scope amendment validated before the run, with the reason recorded. Integration inside DO
   outside that allowance is a recorded policy deviation, never renamed away.
 - **Never the whole solution in the inner loop**; the affected project runs alone.
+- Before an expensive test run, use the cheapest available discovery/selection check to confirm its
+  intended scope; a costly full-suite preflight is not required. If the host returns a live run handle,
+  preserve and resume that handle and consume host completion; do not duplicate a run that is live or
+  of unknown status, and do not poll.
 - **Logs are streamed, not buffered**: `… 2>&1 | tee <log>`, keeping `rc=${PIPESTATUS[0]}`; `| tail`
   buffers to EOF and looks hung.
 - **Every started run is recorded** — including failed, interrupted, retried and over-budget runs —
   with its phase, exact arguments and exit code. A run that did not start is not an execution, an
   unfinished one carries no invented exit status or selected count, and a later retry never erases
-  the earlier failure. Recording a policy deviation does not authorise the run. DO's implementation
-  commands are its own; acceptance evidence is CHECK's.
+  the earlier failure. Use the unique run record above; classify an infrastructure failure from its
+  evidence and do not call it a product defect without a causal link. Recording a policy deviation
+  does not authorise the run. DO's implementation commands are its own; acceptance evidence is CHECK's.
 
 ### Test run safety (every phase — DO and CHECK)
 
@@ -241,11 +337,23 @@ Put these in the `pdca-executor` / `pdca-check` brief; a violating report is not
 
 - **Cap the test host** so a runaway recursion/allocation fails fast instead of OOM-killing the
   machine: the toolchain's memory limit and a wall-clock `timeout 600 …` (raise only when justified).
-  Exit **137** / "Out of memory" means the test is unbounded: stop, record the test name and command,
-  and do not re-run without the cap. It is evidence about the run, not by itself proof that the
-  original task is infeasible.
-- **Serialize heavyweight suites:** never two heavy test suites in parallel, and never beside the
-  editor/agent stack (agents, editors, language servers); the affected project runs alone.
+  Exit **137** / "Out of memory" is a possible resource failure, not proof that a test is unbounded.
+  Preserve the failed run; inspect its cap, known resource owner and host headroom before deciding
+  whether an authorized retry is safe. Never erase the failure or infer a product conclusion without
+  causal evidence.
+- **Infrastructure retries require causal support.** Classify a collect or test failure as
+  infrastructure only when its diagnostic supports that cause; retain the failure and its full log.
+  Retry infrastructure-failed evidence only after its relevant resource/configuration is shown
+  changed or recovered, and only while that evidence is still needed; do not repeat it merely until
+  it turns green. A product fix or corrected selector follows the ordinary defect/fix path and can
+  justify a new affected test run; a completed assertion failure remains result evidence, not
+  infrastructure. Existing finite resource and retry policy governs, with no new retry count here.
+- **Scope shared scarce resources.** CPU, memory and I/O capacity on the same constrained host are
+  shared scarce resources too, alongside databases, services and integration resources; concurrent
+  workloads can also interfere with measurement validity. Coordinate or limit concurrency only where
+  work competes for that shared capacity or interferes with the measurement. Independent work may
+  continue; this is not a global serialization gate. If a resource-lock wait times out, diagnose its
+  known owner when available; do not kill an unknown or unrelated process.
 - **Stream the log, never `| tail`**, and return the log path with the exit code.
 
 ### Security boundaries
@@ -286,6 +394,15 @@ keeps its measurable artifacts — counts, `file:line`, rule IDs — rather than
 
 ## Code-specific do/act deltas
 
+### Semantic probes
+
+When the highest-risk behavior has unresolved semantic uncertainty that could affect acceptance, DO's
+test strategy starts with the smallest discriminating probe of that behavior before broad
+implementation or an expensive full suite. A passing adjacent path, test name or green count does not
+establish the claim. This is an implementation-strategy choice, not a separate phase or role and not a
+test owed by every task; record a failing probe honestly and keep the affected-project inner loop and
+planned integration boundary.
+
 ### Parallel DO streams
 
 **Code, tests and prose docs are worked independently and may run in parallel** in DO, each derived
@@ -304,17 +421,17 @@ only red→green requirement is the regression test of a fix.
   them; when required, they match the public behaviour the change actually produced.
   Generated/API docs follow the finished code and reflect its actual signatures and behaviour, never
   an intended one.
-- **Tests.** The developer test strategy is DO's: it closes the executable variants that matter to the
-  actual criteria — empty / single / many, malformed or missing, negative, plus the axes the change
-  really exposes: input kind, `null`/default/uninitialized, value vs reference form,
-  constructor/mapping, projection vs whole object, provider/backend, on/off flag — as a test, a guard
-  or a deferral with a trigger, and it never binds CHECK's independent choice. A test name states the
-  asserted behaviour; integration is used where a unit cannot observe it, E2E only when the task or
-  project demands it. A test that would survive a deliberately wrong implementation, that asserts a
-  mock instead of behaviour, covers only the happy path, checks the implementation instead of
-  behaviour, or exists "for the future" without a criterion is not evidence. A logic-free DTO or
-  proxy may go untested with an explicit reason and trigger; that is a coverage choice, never a
-  waiver of a mandatory criterion.
+- **Tests.** Before editing tests, apply §Existing-test compatibility. The developer test strategy is
+  DO's: it closes the executable variants that matter to the actual criteria — empty / single / many,
+  malformed or missing, negative, plus the axes the change really exposes: input kind,
+  `null`/default/uninitialized, value vs reference form, constructor/mapping, projection vs whole
+  object, provider/backend, on/off flag — as a test, a guard or a deferral with a trigger, and it never
+  binds CHECK's independent choice. A test name states the asserted behaviour; integration is used
+  where a unit cannot observe it, E2E only when the task or project demands it. A test that would
+  survive a deliberately wrong implementation, that asserts a mock instead of behaviour, covers only
+  the happy path, checks the implementation instead of behaviour, or exists "for the future" without
+  a criterion is not evidence. A logic-free DTO or proxy may go untested with an explicit reason and
+  trigger; that is a coverage choice, never a waiver of a mandatory criterion.
 - **Fixes.** A fix starts from a reproducible failure: reproduce it, read the error in full, trace the
   value or state to its source, test one hypothesis, then add the failing regression test and the
   minimal fix. A fix verifies the original symptom and the regression criterion, not "should work".
@@ -364,6 +481,8 @@ integrated candidate; leave the task branches in place so the work remains recov
   additional top-level section, log or per-unit status file.
 - **Record rules follow `act.md`.** Original task, phase reports, dialogue language, sole writer,
   fixed template and Git state are as the base `act.md` states; no restated schema.
+- **Existing-test policy.** Apply §Existing-test compatibility when recording its mode, baseline,
+  authorization and any existing-test changes, using only the base status record.
 - **Unit and stream metadata.** Keep the code-specific unit fields — state, criteria covered,
   footprint/owner, evidence pointers — under `## DO result`, the base section that owns them, never
   in a new status path.
@@ -409,7 +528,7 @@ no role API. These are the base contract's own reference paths, not this overlay
 
 - `../pdca/references/plan.md` — `pdca-planner` only; the dispatch carries its exact absolute path
   from the canonical base directory, including a criteria-revision dispatch as the base prescribes.
-- `../pdca/references/check.md` — the CHECK contract; the driver reads it in full and inlines it in
+- `../pdca/references/check.md` — the executor includes the full CHECK contract inline in
   every `pdca-check` dispatch (CHECK cannot read the installed file).
 - `../pdca/references/act.md` — read by `pdca-executor` at status-file creation and at every status
   write.

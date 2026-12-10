@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,6 +37,20 @@ return await ClientAsync(slnPath, verb, rest);
 
 static async Task<int> ClientAsync(string slnPath, string verb, string[] rest)
 {
+    var request = Request.From(verb, rest);
+    if (verb is "definition-at" or "refs-at")
+    {
+        if (rest.Length != 3 || string.IsNullOrWhiteSpace(rest[0])
+            || !int.TryParse(rest[1], NumberStyles.None, CultureInfo.InvariantCulture, out var lineNumber)
+            || !int.TryParse(rest[2], NumberStyles.None, CultureInfo.InvariantCulture, out var column)
+            || lineNumber < 1 || column < 1)
+        {
+            Console.Error.WriteLine($"error: {verb} requires a file, one-based line, and one-based column");
+            return 1;
+        }
+        request = new Request { Action = verb, File = Path.GetFullPath(rest[0]), Line = lineNumber, Column = column };
+    }
+
     using var conn = await ConnectAsync(slnPath);
     if (conn is null) return 1;
 
@@ -43,7 +58,6 @@ static async Task<int> ClientAsync(string slnPath, string verb, string[] rest)
     using var reader = new StreamReader(ns, Encoding.UTF8);
     using var writer = new StreamWriter(ns, new UTF8Encoding(false)) { AutoFlush = true };
 
-    var request = Request.From(verb, rest);
     await writer.WriteLineAsync(JsonSerializer.Serialize(request, Json.Options));
 
     var line = await reader.ReadLineAsync();
@@ -379,8 +393,12 @@ static void PrintUsage()
           structure                     projects and top namespaces
           types <pattern>               find types by simple-name substring
           symbols <name>                definition of a type or member
+          workspace-symbols <pattern>   find type and member declarations by simple-name substring
           members <type>                members of a type
           refs <name>                   all references to a symbol
+          definition-at <file> <line> <column>
+                                        source definitions at a cursor position (JSON)
+          refs-at <file> <line> <column> references at a cursor position (JSON)
           callers <name>                call sites of a method/property
           implementations <name>        implementations of an interface/abstract member
           rename <name> <newName> [--apply]
@@ -391,6 +409,7 @@ static void PrintUsage()
         The first action auto-starts a background daemon that keeps the solution
         loaded; subsequent calls reuse it. Set ROSLYNQ_IDLE_MS to change the idle
         timeout (default 600000).
+        Cursor positions use one-based lines and grapheme columns in saved files.
         """);
 }
 
@@ -418,6 +437,10 @@ sealed record Request
 
     public bool Apply { get; init; }
 
+    public string? File { get; init; }
+    public int? Line { get; init; }
+    public int? Column { get; init; }
+
     public static Request From(string verb, string[] rest) => new()
     {
         Action = verb,
@@ -434,6 +457,8 @@ sealed record Response
     public string Output { get; init; } = "";
 }
 
+sealed record NavigationLocation(string Path, int Line, int Column);
+
 sealed class QueryEngine : IDisposable
 {
     readonly string _slnPath;
@@ -442,8 +467,9 @@ sealed class QueryEngine : IDisposable
 
     MSBuildWorkspace _workspace;
     Solution _solution;
-    Dictionary<string, (long Ticks, int Length)>? _snapshot;
-    Dictionary<string, (long Ticks, int Length)>? _projects;
+    Dictionary<string, (long Ticks, int Length)> _snapshot;
+    Dictionary<string, (long Ticks, int Length)> _projects;
+    HashSet<string> _filesOnDisk;
 
     QueryEngine(string slnPath, MSBuildWorkspace workspace, Solution solution)
     {
@@ -451,6 +477,9 @@ sealed class QueryEngine : IDisposable
         _slnDir = Path.GetDirectoryName(slnPath)!;
         _workspace = workspace;
         _solution = solution;
+        _snapshot = KnownDocuments().ToDictionary(path => path, Stat, StringComparer.Ordinal);
+        _projects = ProjectStamps();
+        _filesOnDisk = SourceFilesOnDisk();
     }
 
     public static async Task<QueryEngine> OpenAsync(string slnPath)
@@ -494,35 +523,35 @@ sealed class QueryEngine : IDisposable
     {
         var known = KnownDocuments().ToDictionary(path => path, Stat, StringComparer.Ordinal);
         var projects = ProjectStamps();
-        if (_snapshot is null || _projects is null)
-        {
-            _snapshot = known;
-            _projects = projects;
-            return;
-        }
+        var filesOnDisk = SourceFilesOnDisk();
 
         var structural = known.Count != _snapshot.Count
             || known.Keys.Any(key => !_snapshot.ContainsKey(key))
             || _snapshot.Keys.Any(key => !known.ContainsKey(key))
             || known.Keys.Any(path => !File.Exists(path))
-            || AnyNewFileOnDisk(known)
+            // Compare disk paths to disk paths: Compile Remove can leave a .cs file
+            // on disk that will never appear in the workspace, even after a reload.
+            || !filesOnDisk.IsSubsetOf(_filesOnDisk)
             || projects.Count != _projects.Count
             || projects.Any(entry => !_projects.TryGetValue(entry.Key, out var stamp) || stamp != entry.Value);
 
         if (structural)
         {
             await ReloadAsync();
-            return;
         }
-
-        foreach (var (path, stamp) in known)
+        else
         {
-            if (_snapshot[path] == stamp) continue;
-            ApplyText(path);
+            foreach (var (path, stamp) in known)
+            {
+                if (_snapshot[path] == stamp) continue;
+                ApplyText(path);
+            }
+
+            _snapshot = known;
+            _projects = projects;
         }
 
-        _snapshot = known;
-        _projects = projects;
+        _filesOnDisk = filesOnDisk;
     }
 
     async Task ReloadAsync()
@@ -574,18 +603,16 @@ sealed class QueryEngine : IDisposable
         return set;
     }
 
-    bool AnyNewFileOnDisk(Dictionary<string, (long Ticks, int Length)> known)
+    HashSet<string> SourceFilesOnDisk()
     {
+        var files = new HashSet<string>(StringComparer.Ordinal);
         foreach (var project in _solution.Projects)
         {
             var dir = project.FilePath is { } projectFile ? Path.GetDirectoryName(projectFile) : null;
             if (dir is null || !Directory.Exists(dir)) continue;
-            foreach (var file in EnumerateSourceFiles(dir))
-            {
-                if (!known.ContainsKey(file)) return true;
-            }
+            files.UnionWith(EnumerateSourceFiles(dir));
         }
-        return false;
+        return files;
     }
 
     static IEnumerable<string> EnumerateSourceFiles(string dir)
@@ -630,8 +657,13 @@ sealed class QueryEngine : IDisposable
             case "structure": await Structure(w); break;
             case "types": await Types(w, request.Target ?? ""); break;
             case "symbols": await Symbols(w, request.Target ?? ""); break;
+            case "workspace-symbols": await WorkspaceSymbols(w, request.Target); break;
             case "members": await Members(w, request.Target ?? ""); break;
             case "refs": await Refs(w, request.Target ?? ""); break;
+            case "definition-at":
+            case "refs-at":
+                await NavigateAt(w, request);
+                break;
             case "callers": await Callers(w, request.Target ?? ""); break;
             case "implementations": await Implementations(w, request.Target ?? ""); break;
             case "rename": await Rename(w, request.Target ?? "", request.NewName ?? "", request.Apply); break;
@@ -779,6 +811,42 @@ sealed class QueryEngine : IDisposable
         if (found == 0) w.WriteLine($"(no types matching '{pattern}')");
     }
 
+    async Task WorkspaceSymbols(TextWriter w, string? target)
+    {
+        var pattern = target?.Trim();
+        if (string.IsNullOrEmpty(pattern))
+            throw new ArgumentException("workspace-symbols requires a non-empty pattern");
+
+        const int limit = 200;
+        var matches = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var project in _solution.Projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var compilation = await project.GetCompilationAsync();
+            if (compilation is null) continue;
+
+            foreach (var symbol in compilation.GetSymbolsWithName(
+                         name => name.Contains(pattern, StringComparison.OrdinalIgnoreCase),
+                         SymbolFilter.TypeAndMember))
+            {
+                if (symbol.IsImplicitlyDeclared || symbol is IMethodSymbol { AssociatedSymbol: not null })
+                    continue;
+
+                foreach (var location in symbol.Locations.Where(location => location.IsInSource))
+                {
+                    var match = $"{symbol.ToDisplayString()}  [{Kind(symbol)}]  {Loc(location)}";
+                    if (!matches.Add(match)) continue;
+                    if (matches.Count > limit)
+                    {
+                        w.WriteLine($"... (truncated at {limit})");
+                        return;
+                    }
+                    w.WriteLine(match);
+                }
+            }
+        }
+        if (matches.Count == 0) w.WriteLine($"(no workspace symbols matching '{pattern}')");
+    }
+
     async Task Symbols(TextWriter w, string name)
     {
         var symbol = await Resolve(name);
@@ -827,6 +895,73 @@ sealed class QueryEngine : IDisposable
             }
         }
         w.WriteLine($"{total} reference(s)");
+    }
+
+    async Task NavigateAt(TextWriter w, Request request)
+    {
+        if (request.File is not { } path || request.Line is not > 0 || request.Column is not > 0)
+            throw new ArgumentException("expected a file and positive line and column");
+
+        var documents = _solution.GetDocumentIdsWithFilePath(path);
+        if (documents.IsEmpty)
+            throw new ArgumentException($"file is not in the solution: {path}");
+
+        var results = new HashSet<NavigationLocation>();
+        var visited = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var id in documents)
+        {
+            var document = _solution.GetDocument(id)!;
+            var text = await document.GetTextAsync();
+            if (request.Line.Value > text.Lines.Count)
+                throw new ArgumentException("line is outside the file");
+            var line = text.Lines[request.Line.Value - 1];
+            var columns = StringInfo.ParseCombiningCharacters(line.ToString());
+            if (request.Column.Value > columns.Length + 1)
+                throw new ArgumentException("column is outside the line");
+
+            var position = request.Column.Value <= columns.Length
+                ? line.Start + columns[request.Column.Value - 1]
+                : line.End;
+            var symbol = await SymbolFinder.FindSymbolAtPositionAsync(document, position);
+            if (symbol is null) continue;
+            if (symbol is IMethodSymbol { ReducedFrom: { } extensionMethod }) symbol = extensionMethod;
+            symbol = symbol.OriginalDefinition;
+            symbol = await SymbolFinder.FindSourceDefinitionAsync(symbol, _solution) ?? symbol;
+            if (!visited.Add(symbol)) continue;
+
+            if (request.Action == "definition-at")
+            {
+                AddNavigationLocations(results, symbol.Locations);
+            }
+            else
+            {
+                var references = await SymbolFinder.FindReferencesAsync(symbol, _solution);
+                AddNavigationLocations(results, references.SelectMany(group => group.Locations)
+                    .Where(reference => !reference.IsImplicit && !reference.IsCandidateLocation)
+                    .Select(reference => reference.Location));
+            }
+        }
+
+        var ordered = results.OrderBy(result => result.Path, StringComparer.Ordinal)
+            .ThenBy(result => result.Line)
+            .ThenBy(result => result.Column);
+        w.WriteLine(JsonSerializer.Serialize(ordered, Json.Options));
+    }
+
+    void AddNavigationLocations(HashSet<NavigationLocation> results, IEnumerable<Location> locations)
+    {
+        foreach (var location in locations)
+        {
+            if (location.SourceTree is not { } tree || _solution.GetDocument(tree)?.FilePath is not { } path)
+                continue;
+
+            var text = tree.GetText();
+            var position = location.SourceSpan.Start;
+            var line = text.Lines.GetLineFromPosition(position);
+            var prefix = text.ToString(TextSpan.FromBounds(line.Start, position));
+            var column = StringInfo.ParseCombiningCharacters(prefix).Length + 1;
+            results.Add(new NavigationLocation(Path.GetFullPath(path), line.LineNumber + 1, column));
+        }
     }
 
     async Task Callers(TextWriter w, string name)

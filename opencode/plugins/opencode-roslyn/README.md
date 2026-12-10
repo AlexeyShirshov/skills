@@ -34,12 +34,16 @@ dotnet tool install --global opencode-roslyn
 dotnet tool update  --global opencode-roslyn
 ```
 
+The NuGet CLI release `1.0.1` avoids repeated workspace reloads when an unchanged
+`.cs` file is excluded from compilation. It detects newly added compile inputs on the next query.
+Update the CLI from NuGet to get this fix; the npm plugin doesn't need an update.
+
 Working on an unreleased version of the CLI? Build it from source — it lives next to this plugin, in
 [`roslynq/`](roslynq/) — and install it from the local package:
 
 ```sh
 cd opencode/plugins/opencode-roslyn/roslynq
-dotnet pack -c Release                     # → nupkg/opencode-roslyn.1.0.0.nupkg
+dotnet pack -c Release                     # writes the package to nupkg/
 dotnet tool install --global --add-source ./nupkg opencode-roslyn
 ```
 
@@ -66,7 +70,7 @@ the later registration wins.
 `roslyn` is registered into Code Mode, so agents call it from `execute`:
 
 ```ts
-const refs = await tools.roslyn({ action: "refs", target: "NextORM.Core.SqlBuilder.ToCommand" })
+const refs = await tools.roslyn({ action: "refs", target: "MyApp.Core.QueryBuilder.ToCommand" })
 return refs
 ```
 
@@ -74,7 +78,8 @@ return refs
 | ----------------- | ---------------------------------------------------- | --------------------------------------------------------- |
 | `structure`       | —                                                    | Projects, namespaces and types of the solution            |
 | `types`           | type-name substring                                  | Matching type names                                       |
-| `symbols`         | full name, e.g. `NextORM.Core.SqlBuilder.MakeSelect` | Definition location(s)                                    |
+| `symbols`         | full name, e.g. `MyApp.Core.QueryBuilder.MakeSelect` | Definition location(s)                                    |
+| `workspace-symbols` | type or member name substring (required)           | Source declarations with kind and location                |
 | `members`         | type full name                                       | Members of the type                                       |
 | `refs`            | member/type full name                                | Every reference                                           |
 | `callers`         | member full name                                     | Incoming call sites                                       |
@@ -83,6 +88,41 @@ return refs
 
 Inputs: `action` (required), `target`, `newName` (required for `rename`), `apply` (rename only),
 `solution` (path, absolute or relative to the project directory).
+
+Use `workspace-symbols` to find declarations when you know only part of a type or member name.
+For example, to find C# methods and properties whose names contain `select`, call:
+
+```ts
+return await tools.roslyn({ action: "workspace-symbols", target: "select" })
+```
+
+The search ignores case, matches simple names, and returns up to 200 declarations with
+solution-relative file paths and one-based line and column numbers. To run the same search from a
+terminal, use `roslynq App.slnx workspace-symbols select`, replacing `App.slnx` with your solution
+path. Both calls use the same daemon for that solution.
+
+This action requires a `roslynq` build that supports `workspace-symbols`; version `1.0.1` doesn't
+include it. If an older daemon is still running after you switch builds, run `roslynq App.slnx stop`
+before searching again.
+
+### Navigate by cursor position
+
+With `roslynq` 1.2.0 or later, use `definition-at` or `refs-at` from an editor
+integration to resolve the symbol under the cursor. Both commands use the same
+daemon as `workspace-symbols`.
+For example, to look up the definition at line 24, column 12 of `src/Program.cs`,
+run from the directory that contains `App.slnx`:
+
+```sh
+roslynq App.slnx definition-at src/Program.cs 24 12
+roslynq App.slnx refs-at src/Program.cs 24 12
+```
+
+File paths in the input are relative to the working directory or absolute. Lines
+and grapheme columns start at 1, matching Helix's cursor coordinates. Save the
+file before querying. Each command returns a JSON array of objects with absolute
+`path`, `line`, and `column` fields. An empty array means there are no matching
+source locations in the solution.
 
 ## Options
 
@@ -145,7 +185,7 @@ ctx.tool.transform(editor => editor.add({ name: "roslyn", … }))
 
 ## Performance
 
-Measured on `nextorm.slnx` (20 projects, ~800 types in the largest, `SqlBuilder.cs` ~2100 lines),
+Measured on a 20-project solution (~800 types in the largest project, one ~2100-line source file),
 .NET 10.0.401, one warm daemon:
 
 | Call                              | Wall clock    |
@@ -181,7 +221,7 @@ binary resolution precedence.
 [`opencode-sharp`](https://github.com/adamhathcock/opencode-sharp) is the closest neighbour: it starts
 the `roslyn-language-server` sidecar and exposes diagnostics, code actions, organize-imports and
 workspace symbols. This plugin runs no language server and pulls no diagnostics — it covers the
-navigation and rename surface (`structure`/`types`/`symbols`/`members`/`refs`/`callers`/
+navigation and rename surface (`structure`/`types`/`symbols`/`workspace-symbols`/`members`/`refs`/`callers`/
 `implementations`/`rename`) through `roslynq`. The two can be installed side by side.
 
 ## Releasing
@@ -241,5 +281,3 @@ Not done yet:
 - The `~/.config/opencode/tools/roslyn-cli/` copy and the one in
   [`AlexeyShirshov/opencode-config`](https://github.com/AlexeyShirshov/opencode-config) are now legacy;
   the global tool is installed from the NuGet package, not from them.
-
-

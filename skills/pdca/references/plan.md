@@ -26,9 +26,13 @@ here; the driver routes them and `pdca-executor` records them.
 - constraints; assumptions;
 - acceptance criteria — each with a stable ID, stated as the accepted outcome, observable and
   checkable against the original task, with a negative condition and a numeric threshold where the
-  task makes them relevant. If the user supplied criteria, reproduce them **verbatim** as the
-  acceptance set and add none; only when the user supplied none do you define them from the
-  unchanged task;
+  task makes them relevant. Keep supplied criteria verbatim; see §Criteria for coverage;
+- **Criteria keep one verbatim source.** User-supplied criteria remain sourced from the original task;
+  the returned, persisted plan is the canonical source for PLAN-derived criteria. PLAN
+  assigns stable IDs; later handoffs refer to that source and those IDs rather than creating a second
+  wording. Correcting a transport typo or alias against an intact source is not a PLAN revision. A
+  substantive defect in the saved result/criteria contract follows the existing CHECK → PLAN and
+  revision rules. User-supplied criteria change only on explicit user instruction.
 - risks and stop conditions;
 - **known resource and access constraints affecting whether the requested result is achievable** —
   what the available means and access actually allow, not a choice of tools, implementation or
@@ -41,15 +45,20 @@ computable. DO chooses the implementation and the decomposition itself; CHECK ch
 method, the evidence sources and the commands at CHECK time. So no field and no instruction in this
 file names a verification procedure, an evidence source, a command or a run as a plan requirement.
 
-The criteria must cover all mandatory task requirements and the cycle scope, and account for the
-conditions under which they apply.
+Acceptance must cover all mandatory task requirements in the cycle scope under the conditions in
+which they apply.
 
 ### Criteria
 
-- The user's task is the authoritative, immutable input: criteria are about that task, never a
-  reformulation, correction, narrowing or substitute. User-supplied criteria are kept verbatim — no addition, correction, weakening or
-  replacement; a new criterion is allowed only where the user supplied none. Decomposition,
-  implementation approach and verification detail are not acceptance requirements.
+- Preserve every supplied criterion verbatim. If none were supplied, derive the set from the
+  unchanged task. If the list leaves a mandatory requirement uncovered, you may add a checkable
+  criterion that identifies its source and preserves its applicability conditions. If the requirement
+  is already checkable, you can reference it directly without adding a criterion. Keep supplied and
+  derived criteria distinguishable. An incomplete acceptance list is not a blocker when the task
+  already determines the missing outcome. Add no implementation choice or verification detail.
+- For software behavior, express derived criteria as observable outcomes under relevant
+  conditions, not as properties of the source text or an internal implementation choice.
+  CHECK decides how to exercise the behavior; PLAN does not prescribe a test or command.
 - A criterion is about the requested result, not provenance metadata: `committed == tested` is not a
   criterion unless the user's own requirement makes it part of the result.
 - **No invented audit gates.** For an ordinary task never add a required acceptance item on arbitrary
@@ -67,9 +76,39 @@ conditions under which they apply.
   the probe: a contract-defined bounded evidence probe is authorized through the driver and executed
   by its own role — evidence gathering, not product DO.
 - A criterion that cannot be made determinate is the `acceptance criteria cannot be determined`
-  outcome (§Terminal PLAN outcomes), never a `ready` placeholder.
+  outcome (§Terminal PLAN outcomes) unless §User clarification applies, never a `ready` placeholder.
 - A measurable goal whose value no available method computes is its own rejection — `goal cannot be
   measured under the available means` — never a campaign that measures by improvisation.
+
+### Key assumptions and early probes
+
+Use available facts to check only premises whose refutation could change the PLAN decision or make
+the requested result infeasible. PLAN does not research or run commands: request missing facts through
+the driver as a scoped, read-only `pdca-scout` gather, consolidated where practical. Do not repeat an
+established gather unless its inputs changed or its evidence is no longer usable. A fact lookup is not
+an executable semantic probe; where a decision-critical behavior needs a probe, authorize the smallest
+bounded probe through the driver and have its assigned role execute and observe it under existing
+permissions. This is not a new phase or a requirement to prove every assumption. Record other material
+uncertainty as an assumption or risk.
+
+A refuted decision-critical premise means the draft is not ready: revise the feasible choice within the
+approved scope, or use an existing terminal PLAN outcome when its conditions are proven. Do not begin
+DO from the refuted choice or invent an unapproved API/design. Existing scope, permission, user-criteria
+and phase-transition rules remain unchanged.
+
+## User clarification
+
+After any authorized fact gathering, in **normal mode** return `pending user clarification` if a
+specific user decision about the requested scope or acceptance would resolve the ambiguity. State
+the exact question in the dialogue language, the conflicting or missing input, and its evidence
+pointers. Return that question to the driver in place of a ready or terminal plan. When the driver
+returns the user's answer, continue the same pending PLAN. Keep the original task and supplied
+criteria verbatim; record the answer separately. If the answer replaces the task or supplied
+criteria, it is new explicit input, not a clarification of the old one.
+
+In **autonomous mode**, use the applicable terminal outcome for the same unresolved ambiguity.
+This clarification does not apply to a proven impossibility or a gap PLAN can fill from the
+unchanged task.
 
 ## Terminal PLAN outcomes
 
@@ -103,15 +142,20 @@ does not turn a request for a value into a request for an explanation. An explan
 note or a smaller goal is another object, and a plan that would deliver one is a plan for a different
 task — the route is the terminal outcome above.
 
-A **defective user-supplied criteria set** is never repaired, supplemented, widened or narrowed.
 A proven contradiction that makes the original task with its supplied criteria unachievable is
-`original task is infeasible under the stated constraints`; an ambiguous or unverifiable criterion
-that the authorized read-only gather cannot settle without changing the user input is `acceptance
-criteria cannot be determined`, carrying the supplied set verbatim and the concrete defect (not "no
-criteria"). Missing mandatory coverage is an explicit blocker, not permission to add a criterion: the
-supplied set stays verbatim, no criterion is invented, and the cycle takes the `acceptance criteria
-cannot be determined` outcome (§Terminal PLAN outcomes) instead of a ready plan or DO; only a new
-explicit user instruction changes the input, and plan approval is not one.
+`original task is infeasible under the stated constraints`. Where an ambiguity or an unverifiable
+criterion remains after authorized gathering and derivation under §Criteria, apply §User clarification
+or return `acceptance criteria cannot be determined` with the supplied criteria verbatim and the
+concrete unresolved defect. Adding coverage cannot cancel a supplied criterion or settle a
+contradiction in the input.
+
+**Compatibility decision.** If available evidence proves that the result requires an unauthorized
+change to an existing public contract or test, return the applicable terminal outcome rather than a
+ready plan. An explicit `non-backward-compatible` choice already authorizes in-scope contract and
+test changes. For a terminal compatibility outcome, report the affected API, behavior or test,
+the evidence, and the exact user decision needed. Distinguish an uncovered preservation requirement
+from a proven need to change behavior or a test. Return the decision needed to the driver; PLAN
+does not solicit it.
 
 ## Entry and first step
 
@@ -197,6 +241,10 @@ measurement is a `supersede` record with reason and evidence, not a change of go
 backed by a baseline or set by the user changes only as a change of goal. A metric or floor is a
 specialisation for measurable goals, not a universal gate.
 
+Keep the **observed baseline**, the **threshold and its provenance**, and any **forecast** distinct: a
+measured value is not silently substituted for the criterion, and a forecast never supplies its
+threshold.
+
 ## Plan hygiene (checked before you return)
 
 - **No verification procedure.** PLAN states the result contract, the criteria and, for a measurable
@@ -211,8 +259,10 @@ specialisation for measurable goals, not a universal gate.
   and write the acceptance contract after it. In the incremental form the first step resolves the
   leading unknown and later work stays conditional, not a full speculative backlog; one increment
   may finish the goal. Do not change to incremental merely to excuse a larger plan.
-- **Re-anchor.** Name the snapshot the plan is anchored to. On DO entry cosmetic drift is a
-  `Notice`; semantic drift is a genuine revision.
+- **Re-anchor.** Name the snapshot the plan is anchored to. Bookkeeping or cosmetic drift on DO entry
+  is a `Notice`; only a substantive change to the result/criteria contract is a PLAN revision.
+  Product-input drift affects the evidence for the changed inputs, not the plan revision by itself
+  (`check.md` §Candidate identity).
 - **Evidence location.** One binding: the checkout the checks run in. A secondary checkout is the
   binding root and the evidence is mirrored there at the identical relative path.
 
@@ -269,12 +319,14 @@ step and adds no call.
 - **Form and specialized skill** with a one-line reason naming the justified method and volume bound,
   or the missing knowledge that decides the next result; the **entry scope** (at cycle start).
 - **Goal and acceptance criteria** — the user's task verbatim, the **requested result** and the
-  **delivered result** named (the same object), and any user-supplied criteria reproduced verbatim;
-  otherwise criteria derived from the unchanged task, each judgeable and with a negative condition
+  **delivered result** named (the same object), any user-supplied criteria reproduced verbatim, and
+  any separately derived criteria, each judgeable and with a negative condition
   where relevant.
 - **Measurement method** (for a measurable goal): metric and unit, denominator, filters, comparability
   conditions, threshold and its provenance — the specification that makes the goal computable and two
   values comparable.
+- **Pending user clarification** (normal mode only, in place of a plan): exact question, missing or
+  conflicting input and evidence pointers (§User clarification).
 - **Terminal outcome** (in place of a plan when it applies): `acceptance criteria cannot be
   determined` with the missing information and reason; `goal cannot be measured under the available
   means` with the missing metric/instrument/basis and the evidence; `original task is infeasible
