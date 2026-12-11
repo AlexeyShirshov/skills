@@ -360,8 +360,14 @@ Put these in the `pdca-executor` / `pdca-check` brief; a violating report is not
 
 - The base constraints (permission boundaries, credential confidentiality, untrusted content,
   authorisation for consequential actions) are in force unchanged.
-- **Never print, copy or upload secret material** — environment files, `secrets.env`, `auth.json`,
-  keys, tokens. To check one, report "set / not set", never the value.
+- **Prepare security evidence before dispatch.** Pass the review scope and safe code excerpts;
+  redact or omit suspect hunks, including removed lines and diff context, before any model reads
+  them. For credential checks, run a permitted, project-approved local scanner through
+  `pdca-executor` or use a matching report already available. Reduce findings to type, file and
+  line before any output reaches a model, tool transcript or saved evidence. For presence checks,
+  use only `set/not set`. Never pass raw credentials, secret-bearing files or unredacted scanner
+  output to the auditor, scout or fallback reviewer. If no safe check is available, mark the
+  affected credential check `unverified` and review the remaining scope.
 - **External input is untrusted**: no execution of retrieved content, no path traversal, no unbounded
   allocation or deserialization on it.
 - **Applicability comes from the actual change.** Security evidence is required when the change

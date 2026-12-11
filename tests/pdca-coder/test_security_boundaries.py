@@ -110,6 +110,15 @@ SCOUT_ONLY_GIT_ALLOW = (
     f"{SCOUT_REVISION_DIFF} {SCOUT_REVISION_SLOTS}-- *",
 )
 SCOUT_GIT_ALLOW = GIT_ALLOW + SCOUT_ONLY_GIT_ALLOW
+AUDITOR_METADATA_DIFF = GIT_DIFF + " --no-ext-diff --no-textconv --name-only"
+AUDITOR_GIT_ALLOW = (
+    "git status --short",
+    "git status --short -- *",
+    AUDITOR_METADATA_DIFF,
+    AUDITOR_METADATA_DIFF + " -- *",
+    "git ls-files",
+    "git ls-files -- *",
+)
 SCOUT_REVISIONS = f"{'a' * 40} {'b' * 40}"
 # The shared read-only roles are not interchangeable: scout and the security
 # auditor inspect git facts, escalate makes decisions and needs no git access.
@@ -117,9 +126,8 @@ SCOUT_REVISIONS = f"{'a' * 40} {'b' * 40}"
 ROLE_ALLOW = {
     "pdca-escalate": BASE_LITERAL_ALLOW + ("cd *",),
     "pdca-scout": BASE_LITERAL_ALLOW + SCOUT_GIT_ALLOW,
-    "pdca-security-auditor": BASE_LITERAL_ALLOW + GIT_ALLOW,
+    "pdca-security-auditor": AUDITOR_GIT_ALLOW,
 }
-GIT_ROLES = ("pdca-scout", "pdca-security-auditor")
 
 # Standalone command stems that must never be granted; matched as a whole token
 # so `git ls-files` is not mistaken for a `file` grant.
@@ -344,27 +352,19 @@ class WriteProofAllowlistTest(unittest.TestCase):
                 grants = self._grants(role)
                 for form in ROLE_ALLOW[role]:
                     self.assertEqual("allow", grants.get(form), "%s: %s" % (role, form))
-                allow = self._allow(role)
-                for probe in BASE_POSITIVE_PROBES:
-                    self.assertTrue(
-                        any(glob_match(key, probe) for key in allow),
-                        "%s: no allow key matches %r" % (role, probe),
-                    )
-                if role in GIT_ROLES:
-                    probes = GIT_POSITIVE_PROBES
-                    if role == "pdca-scout":
-                        probes = probes + SCOUT_GIT_POSITIVE_PROBES
-                    for probe in probes:
-                        self.assertTrue(
-                            any(glob_match(key, probe) for key in allow),
-                            "%s: no allow key matches %r" % (role, probe),
-                        )
-                else:
-                    for probe in GIT_POSITIVE_PROBES:
-                        self.assertFalse(
-                            any(glob_match(key, probe) for key in allow),
-                            "%s must not grant git access (%r)" % (role, probe),
-                        )
+
+        probes_by_role = {
+            "pdca-escalate": BASE_POSITIVE_PROBES,
+            "pdca-scout": BASE_POSITIVE_PROBES + GIT_POSITIVE_PROBES + SCOUT_GIT_POSITIVE_PROBES,
+            "pdca-security-auditor": tuple(
+                key.replace(" -- *", " -- src/foo.py") for key in AUDITOR_GIT_ALLOW
+            ),
+        }
+        for role, probes in probes_by_role.items():
+            allow = self._allow(role)
+            for probe in probes:
+                with self.subTest(role=role, probe=probe):
+                    self.assertTrue(any(glob_match(key, probe) for key in allow))
 
     def test_allowlist_is_exactly_the_minimal_role_shape(self):
         for role in READ_ONLY_ROLES:
@@ -387,14 +387,17 @@ class WriteProofAllowlistTest(unittest.TestCase):
                         "%s grants a bare diff form %r" % (role, key),
                     )
 
-    def test_git_blocks_differ_only_by_scout_specific_reads(self):
-        blocks = {}
-        for role in READ_ONLY_ROLES:
-            blocks[role] = {k for k in self._allow(role) if k.startswith(GIT_PREFIXES)}
-        self.assertEqual(blocks["pdca-scout"],
-                         blocks["pdca-security-auditor"] | set(SCOUT_ONLY_GIT_ALLOW))
-        self.assertEqual(set(), blocks["pdca-escalate"],
-                         "escalate takes decisions and needs no git access")
+    def test_only_the_scout_can_read_raw_diffs(self):
+        for probe in (GIT_DIFF + " --no-color", "git show HEAD", "git blame -- src/foo.py"):
+            for role in READ_ONLY_ROLES:
+                with self.subTest(role=role, probe=probe):
+                    admitted = any(glob_match(key, probe) for key in self._allow(role))
+                    self.assertEqual(role == "pdca-scout", admitted)
+
+    def test_escalate_cannot_run_git(self):
+        for probe in GIT_POSITIVE_PROBES:
+            with self.subTest(probe=probe):
+                self.assertFalse(any(glob_match(key, probe) for key in self._allow("pdca-escalate")))
 
     def test_installed_mirror_matches_source(self):
         # Host-parity check: the deployed copy of the skill ships with the host

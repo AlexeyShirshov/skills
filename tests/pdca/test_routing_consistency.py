@@ -403,6 +403,31 @@ class SourcePermissionBoundaryTest(unittest.TestCase):
                                       "`%s` is not an inspection command" % pattern)
                         self.assertNotIn(stem, WRITE_STEMS)
 
+    def test_security_auditors_allow_only_git_metadata_in_both_permission_formats(self):
+        patterns = (
+            "git status --short",
+            "git status --short -- *",
+            "git diff --no-ext-diff --no-textconv --name-only",
+            "git diff --no-ext-diff --no-textconv --name-only -- *",
+            "git ls-files",
+            "git ls-files -- *",
+        )
+        expected = {("shell", "*", "deny")} | {
+            ("shell", pattern, "allow") for pattern in patterns
+        }
+        for skill in ("pdca-coder", "pdca-dotnet"):
+            path = asset_path(skill, "pdca-security-auditor")
+            for rules in (v1_rules, v2_rules):
+                with self.subTest(skill=skill, format=rules.__name__):
+                    self.assertEqual(expected, {rule for rule in rules(path) if rule[0] == "shell"})
+
+    def test_dotnet_auditor_denies_raw_credential_configuration_in_both_permission_formats(self):
+        path = asset_path("pdca-dotnet", "pdca-security-auditor")
+        for rules in (v1_rules, v2_rules):
+            with self.subTest(format=rules.__name__):
+                self.assertIn(("read", "*appsettings*.json", "deny"), rules(path))
+                self.assertIn(("read", "*secrets.json", "deny"), rules(path))
+
     def test_executor_is_the_only_writer(self):
         for skill in FAMILY_SKILLS:
             path = asset_path(skill, "pdca-executor")
