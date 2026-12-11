@@ -274,7 +274,7 @@ or wait tools use `references/adapters.md`.
   `unverified` — not a defect and not an attempt. After the **third failed substantive CHECK of the
   same revision** → `pdca-escalate` before a fourth. `CHECK → PLAN` does **not** consume the next
   revision's attempts; a new revision resets `n` to 1 and never erases the same-defect history. A DO
-  → ACT incomplete finalization adds no attempt and no pass. **One** re-gather round per criterion
+  → ACT incomplete finalization adds no attempt and no pass. **Two** gathers per proving action
   per revision (`references/check.md`).
 - **Contract revision `rv`** — names the criteria/contract, not an attempt: grows only when the
   criteria or required rows actually change, and appears only in the evidence path.
@@ -345,8 +345,8 @@ exit status, key numbers and log path.
 
 **Execution units.** The work may be split into units. A unit has an ID, the expected result, its
 criteria with evidence, dependencies, an owner, and a status in
-`pending | running | blocked | done | superseded`. Parallel DO only for **independent units with
-disjoint ownership**. **Additive prerequisite:** the original unit stays active (`blocked`), its
+`pending | running | blocked | done | superseded`. Within one DO, parallelize only **independent
+units with disjoint ownership**. **Additive prerequisite:** the original unit stays active (`blocked`), its
 criteria and remainder unchanged — not `superseded`, no mapping — and a new active unit is added.
 Only an **actual scope replacement** marks the original `superseded` and requires an explicit
 `<superseded unit> → <replacement>` mapping carrying all original criteria and residual work. A unit
@@ -616,7 +616,7 @@ roles' scoped read/write/execute rights are not narrowed.
   PLAN → ACT, DO → ACT and exhausted CHECK → ACT STOP are not flags: inability/incomplete needs no
   verification. STOP with `done` but no whole-goal CHECK is a false close.
 - I exceed original requirements, acceptance criteria or constraints (the PLAN rendering is not the
-  fence; DO chooses implementation), or parallelize units with overlapping ownership.
+  fence; DO chooses implementation), or parallelize units with overlapping ownership within one DO.
 - I reformulate/correct/narrow/substitute the user's task, change supplied criteria, or add a
   requirement. Plan approval never licenses this; only new explicit user input changes the task.
 - I send a proven-impossible or already-established result to DO; deliver a different object; assume

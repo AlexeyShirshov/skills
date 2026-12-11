@@ -5,7 +5,7 @@ import { sha256 } from "../../util/hash.js"
 import { errorMessage } from "../../util/redact.js"
 import { pdcaPayload, readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
 import { campaignEnvironmentBrief, mergeCampaignEnvironment } from "./pdca-campaign-environment.js"
-import { controlPdcaCycle, countersSchema, recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
+import { controlPdcaCycle, countersSchema, recoverPdcaCheck, regatherActionInstructions, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { ItemDecision, itemDecisionInstructions, ReportedOverlay, requirePdcaOverlay, terminalLabels, type CampaignDecision } from "./pdca-cycle.js"
 import { factRequestInstruction, finishPendingPlan } from "./pdca-plan.js"
 import { PdcaCallerActionRequired, pdcaSource, pdcaTurnID, pdcaTurns, requirePdcaRole, requirePdcaSkill, roleMessages, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
@@ -123,7 +123,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
     ].join("\n"))
     let { packet } = receipt(made.text, packetReceipt)
     let turn = key
-    const allowance = new Set<string>()
+    const allowance = new Map<string, number>()
     for (;;) {
       requirePdcaRef(packet, `${evidence}/check-${packet.sha256}.md`)
       const checked = await wholeInvoke(checker, `campaign:whole-goal:${turn}`, JSON.stringify(packet))
@@ -131,7 +131,8 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         campaignContext,
         `Pin and record the exact whole-goal CHECK ${pdcaSource(checked)}. Preserve its actual verdict and scope. Do not change product, counters, or the preset stop outcome.`,
         'For a substantive verdict, end with: SOFT-FACTORY {"verdict":"accepted"} or {"verdict":"not-accepted"}.',
-        'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"scout":false}',
+        'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"actions":["..."],"scout":false}',
+        regatherActionInstructions(allowance),
         'For a resource blocker, retain the pending CHECK and end with: SOFT-FACTORY {"route":"blocked","reason":"..."}',
         "Do not classify missing evidence as a defect or a substantive non-PASS. Set scout only if CHECK requested outside observation.",
       ].join("\n"))

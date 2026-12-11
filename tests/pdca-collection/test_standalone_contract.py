@@ -71,6 +71,43 @@ class CollectionContractTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, flat)
 
+    def test_only_required_item_order_shapes_groups(self):
+        flat = " ".join(self.text.split())
+        self.assertIn("Include §P.4 verbatim in its brief", flat)
+        clustering = flat.split("**Clustering after the barrier.**", 1)[1].split(
+            "**Durable tracking.**", 1
+        )[0]
+        for phrase in (
+            "the task explicitly requires that order",
+            "B needs a result produced by A",
+            "An item with no dependency edges gets its own group",
+            "Overlapping or unknown write surfaces are merge risks",
+            "Form groups solely from the dependency DAG",
+            "Resource availability affects lane execution",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, clustering)
+
+    def test_one_collection_driver_dispatches_multiple_lanes(self):
+        fallback = self.text.split("## Fallback", 1)[1].split("## Parameters", 1)[0]
+        flat = " ".join(fallback.split())
+        for phrase in (
+            "the collection driver runs the lanes directly",
+            "dispatch ready work from other lanes while a role is running",
+            "The planner may lower `lane_cap` only for a concrete limit on concurrent lanes",
+            "Record that evidence in `cap_reason`",
+            "Queue only the operations that need the resource",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, flat)
+
+    def test_resource_pause_preserves_the_lane(self):
+        pause = self.text.split("### Lane pause", 1)[1].split("### Lane liveness", 1)[0]
+        flat = " ".join(pause.split())
+        self.assertIn("Keep its group, order and worktree", flat)
+        self.assertIn("another ready group can use the free slot", flat)
+        self.assertIn("when the resource and a slot are available", flat)
+
     def test_no_deleted_reference_links(self):
         self.assertNotIn("references/lane.md", self.text)
         self.assertNotIn("references/status.md", self.text)

@@ -130,6 +130,22 @@ Feature: The pdca-collection batch under pressure
       And the local PASS of the corrective task is not the success of the collection
       # source: skills/pdca-collection/SKILL.md §A — completion
 
+  Rule: p. Required item order determines grouping
+
+    @p1 @pinned
+    Scenario: p1 Independent items can edit the same file in separate lanes
+      Given the ALL-barrier passed for three items with no dependency edges
+      And two items may edit the same file and the third has an uncertain write surface
+      When pdca-planner builds the schedule
+      Then each item gets its own group, with concurrent lanes bounded by host capacity
+      And shared files are handled at the merge barrier
+      And a final execution failure stops only the affected group
+      # source: skills/pdca-collection/SKILL.md §P — per-item PLANs, the barrier, clustering
+      # source: skills/pdca-collection/SKILL.md §The queue and the per-item continuation
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_only_required_item_order_shapes_groups
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_completion_and_preservation
+      # test: tests/pdca-collection/test_git_model.py::GitModelSimTest.test_git_model_sim_passes
+
   Rule: d. The merge barrier
 
     @d1 @pinned

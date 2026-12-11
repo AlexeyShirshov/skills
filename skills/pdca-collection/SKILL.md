@@ -1,6 +1,6 @@
 ---
 name: pdca-collection
-description: "Collection execution of independent user goals, each with its own complete PDCA invocation and PLAN-selected form. The collection driver coordinates a preparation barrier, conflict-aware groups, isolated lanes when permitted, independent verification of the integrated result, and ACT without replacing an item goal or its acceptance criteria."
+description: "Collection execution of independent user goals, each with its own complete PDCA invocation and PLAN-selected form. The collection driver coordinates a preparation barrier, dependency groups, isolated lanes when permitted, independent verification of the integrated result, and ACT without replacing an item goal or its acceptance criteria."
 metadata:
   opencode/autoinvoke: false
 disable-model-invocation: true
@@ -36,9 +36,8 @@ Collection adds batch coordination, **not another cycle or attempt counter**.
   Readiness is neither approval nor completion; resolution is neither readiness, `done` nor credit.
   Normal-mode DO still needs recorded approval.
 - **Dependency DAG** — acyclic required item order (`A → B`: B depends on A), built after the
-  barrier. Write conflicts also constrain groups.
-- **Group** — sequential queue of dependency-linked or shared/uncertain-surface items. Groups run
-  in parallel only when their write surfaces do not conflict, within host limits.
+  barrier.
+- **Group** — one item or a sequential queue of connected items in the dependency DAG.
 - **Lane** — one stream for one ordered group. Multiple groups get isolated Git worktrees/branches;
   one group uses the current worktree/branch.
 - **Integration** — merge only `done` groups, never `incomplete`; one group needs no merge.
@@ -75,7 +74,8 @@ Collection schedules/integrates; one designated item driver owns the cycle or wh
 
 Start a fresh `pdca-planner` session for each item PLAN. Keep its clarifications, fact returns and
 revisions in that session. After the ALL PLAN barrier, start a separate `pdca-planner` session for
-collection scheduling and give it the frozen item PLAN references, dependencies and reservations.
+collection scheduling. Include §P.4 verbatim in its brief with the frozen item PLAN references and
+known dependencies and reservations; the planner's file read remains `plan_reference_path`.
 Start a fresh `pdca-scout` session for each new fact request. Pass the exact question and any
 relevant prior findings by reference.
 
@@ -113,10 +113,10 @@ Strict order: **each initial item PLAN → ALL-barrier → DAG/groups → item D
 2. **Preparation to PLAN/DO boundary.** The item's designated driver continues that **same initial
    PLAN**, not a collection PLAN:
    - `cycle`: `pdca-executor` records the result contract and `plan_state=ready`, then returns
-    `plan_handoff` at the PLAN → DO boundary. Contract holds goals, supplied/derived criteria, constraints, assumptions,
-     bounds, risks and stop conditions, but no prescribed DO steps or frozen CHECK method. Record
-     estimated conflict surface and prerequisite/dependency assumptions separately as scheduling
-     metadata, not implementation or acceptance criteria.
+      `plan_handoff` at the PLAN → DO boundary. Contract holds goals, supplied/derived criteria,
+      constraints, assumptions, bounds, risks and stop conditions, but no prescribed DO steps or
+      frozen CHECK method. Record the estimated write surface for integration and predecessor
+      assumptions for scheduling without prescribing implementation or changing acceptance criteria.
    - `campaign`: follow `../pdca-incremental/SKILL.md` §Campaign cycle / Bootstrap. Executor persists
      charter at `.pdca/<collection-id>/items/<item-id>/preparation.md`,
      `preparation_state` and authoritative `preparation_ref`, then returns `preparation_handoff`.
@@ -133,8 +133,8 @@ Strict order: **each initial item PLAN → ALL-barrier → DAG/groups → item D
 
    **Parallel preparation.** Dispatch up to `plan_cap` (default 4, §Parameters) and observed host
    capacity. Accept handoffs as ready; serialize shared-status writes through `pdca-executor`. Plans
-   need no predecessor artifacts. Surfaces are nonbinding claims; keep unknowns explicit and limit
-   lane parallelism conservatively. PLAN neither locks files nor prescribes DO.
+   need no predecessor artifacts. Keep unknown write surfaces explicit for integration. PLAN
+   neither locks files nor prescribes DO.
 
 3. **ALL-barrier.** Do not schedule/allocate lanes until **every** item has a genuine saved cycle PLAN
    or campaign charter, or a recorded PLAN-terminal resolution (`terminal` one of three causes,
@@ -143,12 +143,21 @@ Strict order: **each initial item PLAN → ALL-barrier → DAG/groups → item D
    placeholder, bypass or early DO. Status/preparation writes may precede the barrier; substantive
    bootstrap and DO may not.
 
-4. **Clustering after the barrier.** `pdca-planner` forms dependency DAG/groups using dependencies,
-   estimated write conflicts and host capacity. Overlapping/uncertain surfaces share one sequential
-   lane; independent groups may parallelize. Persist schedule, `plan_cap`/`lane_cap` and PLAN revision
-   vector in status header before allocation. Later changes need planner decision and applicable
-   approval (§Lane execution and schedule revision → Stale plan and schedule revision). DO chooses
-   implementation.
+4. **Clustering after the barrier.** `pdca-planner` adds `A → B` only if the task explicitly requires
+   that order or B needs a result produced by A for its implementation. For example, A introduces
+   a feature that B uses. Record the concrete reason for each edge. Form groups solely from the
+   dependency DAG: put each weakly connected component in one group, in topological order. An item
+   with no dependency edges gets its own group.
+
+   Run multiple groups in parallel in isolated worktrees. Overlapping or unknown write surfaces are
+   merge risks handled at the merge barrier (§D.3), not dependency edges or reasons to group items.
+   Resource availability affects lane execution: queue groups above capacity and pause a lane
+   that must wait for a resource (§Lane pause).
+   Use the default `lane_cap` until the planner records a lower limit under §Fallback.
+   Persist the schedule and PLAN revision vector, with `plan_cap`/`lane_cap` in the status header,
+   before allocation.
+   Later changes need a planner decision and applicable approval (§Stale plan and schedule revision).
+   DO chooses implementation.
 
 5. **Durable tracking.** The collection status file (§Collection status record) is the sole batch
    progress mirror. Driver coordinates; `pdca-executor` writes each transition, handoff, group stop,
@@ -180,11 +189,9 @@ Allocate lanes/worktrees/branches/runners **only** after ALL-barrier and persist
    `<repo>-worktrees/<collection-id>/<group>` and branch `collection/<id>/group-<g>`.
    Group and task branches are sibling Git refs, never name-prefixes. **One group** has no worktree,
    branch or merge (§P).
-2. In autonomous mode, available `pdca-orchestrator` runners start in parallel (one/group, up to
-   recorded `lane_cap`); each may be designated item driver and keeps campaign driver across steps
-   (§Items and execution ownership, §Lane execution and schedule revision). In normal mode primary
-   drives cycles/steps and obtains approval; it does not spawn orchestrators as their drivers. Host
-   capability bounds actual concurrency.
+2. Start ready lanes concurrently up to `lane_cap`. In autonomous mode, use separate
+   `pdca-orchestrator` runners where permitted; otherwise follow §Fallback. In normal mode the
+   primary drives cycles/steps and obtains approval.
 3. **Merge barrier**: with `>=2` groups wait until every lane is terminal (`done` or `incomplete`
    with explicit outcome); readiness means terminal, **not** successful. `pdca-executor` then
    sequentially runs `git merge --no-ff` for `done` groups only (message starts `#<n>` for issue
@@ -321,6 +328,11 @@ The step semantics — the covered content of one step, the increment unit, the 
 
 A lane pause is **derived** from `disposition=paused` of the current item and is not stored as a separate authoritative field of the lane. The item status stays the existing `in-progress`: a pause is not a new status value, and no new item/group statuses are introduced. A paused lane does not go on to the next dependent item of its group; the other groups continue.
 
+If an operation must wait for resources, pause its lane at a safe checkpoint. Keep its group, order
+and worktree. Once the lane has no active assignment, another ready group can use the free slot.
+Resume from the saved checkpoint under the item's resume rules when the resource and a slot are
+available.
+
 ### Lane liveness
 
 Lane **liveness** is an observation, never a status: the item/group enumerations stay as they are and the status file remains the only progress mirror. Two readings decide it:
@@ -340,14 +352,12 @@ Before starting DO the lane checks that the saved PLAN is applicable to the actu
   decides by the base revision rules (`r`/`n`, `../pdca/SKILL.md` §State machine and counters);
   the counters and the identity of the item are preserved (`N` is not reset, no cycle "from
   scratch").
-- **A change before the lanes start.** If the footprints/dependencies refined from the PLAN change
-  the picture, the collection `pdca-planner` may **rebuild the schedule** (DAG/groups/order), and
-  the barrier and the revision binding are updated and persisted. This is the only allowed revision
-  window.
+- **A change before the lanes start.** If dependencies change, the collection `pdca-planner` may
+  **rebuild the schedule** (DAG/groups/order). Update and persist the barrier and the revision
+  binding. This is the only allowed revision window.
 - **After the lanes start** automatic `rerun`/`remerge`/`recluster`/`reset`/`revert` are forbidden
-  (§C). A change incompatible with the approved groups (footprint overlap, a broken
-  order) **stops** the continuation pending an explicit decision of `pdca-planner`/
-  `pdca-escalate`; a silent old DAG and an automatic regrouping are inadmissible. Compatible local
+  (§C). A dependency incompatible with the approved groups or order **stops** the continuation
+  pending an explicit decision of `pdca-planner`/`pdca-escalate`. Compatible local
   revisions may continue only with evidence from `pdca-planner` and a persisted updated revision
   binding; the driver itself does not declare compatibility.
 - **A new campaign or a new item after the barrier.** An item or campaign added after the barrier
@@ -362,7 +372,9 @@ Before starting DO the lane checks that the saved PLAN is applicable to the actu
 
 ### Surface reservation and its extension
 
-The planned footprint is a **conservative reservation of the allowed surface for the whole item**, not a forecast of the exact edits and not the union of the first steps. A wide reservation is allowed and means less parallelism, not a wrong plan. If the disjointness of the footprints cannot be proven, the items go in one lane (are serialized): "probably they will not overlap" is not a basis. Going beyond the boundary stops the work.
+The planned footprint bounds the **allowed write scope for the whole item**. It may be broad and
+may overlap another item's scope in a separate worktree (§P.4). Going beyond the item's own
+boundary stops the work.
 
 The surface is issued by the collection PLAN; a campaign item's charter contains it as a subset, and a step cannot go beyond the campaign's surface. An extension of the reservation or of the surface after the barrier is stop/reapprove, i.e. an explicit renegotiation: `pdca-planner` of the collection PLAN (in normal mode — the user), taking into account the already started lanes and the already accepted results. There is no automatic `recluster`/`remerge`/`reset`/`revert`, an already integrated tip is not merged again, and the accepted steps are not recalculated.
 
@@ -517,18 +529,26 @@ In autonomous mode no ordinary plan approval is invented or required, but an exp
 
 ## Fallback
 
-Host role and resource-blocker rules are inherited from `../pdca/SKILL.md` §Roles and host requirements. This section covers only driver fallback.
+If separate group runners are unavailable, the collection driver runs the lanes directly.
+The driver is the existing `pdca-orchestrator` or, if none can drive the collection, the flat
+cheap primary allowed by the base contract. Record the fallback with `Notice:` and its reason.
 
-When an autonomous `pdca-orchestrator` is absent or cannot delegate, use the **flat cheap primary** as driver with `Notice:` and a durable reason, if the host permits it. It drives one current item per lane and delegates PLAN/DO/CHECK to their required roles; a campaign still has one designated driver for all steps. Independent groups may be processed concurrently up to the recorded `lane_cap` only if the host permits that concurrency; otherwise they are sequential, recorded as `cap_reason`. Normal mode already uses the primary driver and must not treat the lack of orchestrator delegation as a reason to skip approval. The fallback never promotes a driver into PLAN, CHECK, execution or expert-review authority.
+Keep one current item per lane and one designated driver per campaign. Delegate to the mandatory
+roles and dispatch ready work from other lanes while a role is running, up to `lane_cap`. Match each
+result to its item and serialize writes to shared status. Normal-mode approval and base
+resource-blocker rules still apply.
 
-Missing mandatory roles or forbidden fallbacks follow the base resource-blocker rules; collection preparation, barrier and handoffs remain unchanged.
+The planner may lower `lane_cap` only for a concrete limit on concurrent lanes. Record that
+evidence in `cap_reason`: an explicit concurrency cap or an observed limit on overlapping role
+assignments. The number of driver sessions is irrelevant. Queue only the operations that need the
+resource when a build memory gate, database lock, or other step-specific constraint applies.
 
 ## Parameters
 
 | Parameter | Default |
 |---|---|
 | PLAN parallelism ceiling | `min(#items without a ready plan/charter, plan_cap)`; `plan_cap` is recorded in the status header, default 4 (unrecorded = 4, never 1; below 4 needs `cap_reason`) — a scheduling choice of this contract, not a host setting; only the common status write is serialized |
-| Lane parallelism ceiling | `min(#groups, lane_cap)`; `lane_cap` is recorded in the status header, default 4 (below 4 needs `cap_reason`) — a scheduling choice of this contract, not a host setting; bounded by observed concurrency **and the declared host budget** (memory, measurement locks, containers) — a budget that cannot carry four lanes lowers `lane_cap` and records why, not discovered later as timeouts |
+| Lane parallelism ceiling | `min(#groups, lane_cap)`; `lane_cap` is recorded in the status header, default 4; reductions require `cap_reason` (§Fallback) |
 | Worktree directory | `<repo>-worktrees/<collection-id>/<group>` (not created with a single group) |
 | Merge | `>=2` groups: after all lanes are terminal, `git merge --no-ff` of the `done` groups only, sequentially; not with one group; `incomplete` is not merged |
 | One group | work in the current worktree/branch; no worktrees, branches or merge; `incomplete` keeps the commits already made |

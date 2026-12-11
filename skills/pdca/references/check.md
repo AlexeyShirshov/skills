@@ -57,12 +57,13 @@ full coverage when the criterion requires it; use a full machine check or mark i
 A broken or missing link to an optional artifact unused by every chosen method is diagnostic only: it
 does not delay the verdict or justify a packaging-only DO round. When a chosen method genuinely needs
 evidence that is absent or inconsistent, CHECK names the affected criteria, exact missing items and
-proving action, consolidating the needed evidence into one re-gather request across those criteria.
-This is the existing evidence re-gather, not a product defect or counted attempt, and is subject to
-the single per-criterion-per-revision allowance below — it increments neither revision nor attempt
-counters and creates no extra packaging round. If required evidence remains missing after that
-allowance, mark the affected criteria `unverified` and return a verdict on the evidence that exists;
-an unverified mandatory criterion blocks acceptance.
+proving action, consolidating the needed evidence into one request per round. Reuse usable results.
+If applicability depends on the candidate, specify how to identify the affected cases and what to
+verify for each in the same round. An inventory of affected cases does not prove their behavior.
+If existing tests cannot exercise the required behavior, request an executable probe for the named
+case. DO may write and run a temporary verification probe on the frozen candidate, then remove the
+probe from the candidate and retain its evidence. If CHECK confirms that required behavior or a
+test required as part of the deliverable is missing, route corrective DO to implement it.
 
 ## Candidate identity
 
@@ -179,10 +180,10 @@ grounds: reachability is the campaign boundary's question, not a verdict on an i
 target is never a per-step criterion. The increment stays local — `accepted` here never implies the
 whole goal.
 
-- **→ DO** — an implementation defect, or required evidence is missing while that criterion's single
-  re-gather allowance remains. The report states the precise missing evidence and proving action; the
-  driver has it assembled and run, and CHECK delegates nothing directly. Once the allowance is spent,
-  use §Recoverable CHECK blocker after a spent allowance rather than requesting another gather.
+- **→ DO** — corrective work for a confirmed implementation defect, or a re-gather to obtain
+  required evidence. Name the exact missing evidence and the proving action; the driver routes
+  the request to the executor. Route newly identified proving work even if another action for
+  the same criterion has exhausted its allowance.
 - **→ PLAN** — a real criteria defect: criteria wrong or incomplete against the original
   requirements, contradictory, unjudgeable, or actually unachievable. A failed implementation or a
   failed verification method is not such a defect.
@@ -192,10 +193,17 @@ whole goal.
   false PASS.
 
 Counter effects and their recording stay in the base contract's §State machine and counters.
-Re-gathering missing evidence is not a product defect or counted attempt; it never extends the no-4th
-rule. A criterion gets **one** such round per revision. If evidence remains missing, mark it
-`unverified` and return `not accepted`, naming the exact evidence, chosen method, and the first
-re-gather's actual diagnostic. Missing evidence is not itself proof that the product failed.
+Re-gathering evidence changes neither revision nor attempt counters. **Apply the two-round allowance
+to each proving action, not to a criterion as a whole.** Give each action a stable ID based on
+the case and the work required. For example, live ordering on PostgreSQL and on SQLite are
+different actions, even under the same criterion. Record the action ID, criteria, round, and outcome
+in status. Keep the same ID for the same work across requests; changes to wording, criterion IDs,
+or grouping do not renew the allowance. Continuing an interrupted assignment uses the same round.
+
+If an action exhausts its allowance and required evidence is still missing, leave the criterion
+`unverified` and report the actual diagnostic. Keep routing other available proving actions for
+that criterion. Once no available action can close the gap, return `not accepted` and apply
+§Recoverable CHECK blocker after a spent allowance where applicable.
 
 ### Recoverable CHECK blocker after a spent allowance
 
@@ -205,8 +213,8 @@ failed product result or a criteria defect — report the precise resource block
 recording of it to `pdca-executor`, the sole status writer, and keeps this same CHECK active under base
 §Recovery with `N`, `r`, `n/3` and defect history unchanged. This is not a fourth exit or a
 `CHECK → PLAN`/`DO`/`ACT` transition; no containing-form boundary is inferred as a fallback. Return
-control under existing blocker handling: do not issue a second gather, poll, wait indefinitely, or
-change counters.
+control under existing blocker handling: do not repeat the exhausted action, poll, wait indefinitely,
+or change counters.
 
 Resume this pending CHECK only after a host notification or an authorized `pdca-executor`/`pdca-scout`
 report, through existing input channels, establishes changed availability. The driver gains no read or

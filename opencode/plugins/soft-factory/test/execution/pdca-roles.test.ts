@@ -92,7 +92,7 @@ it("recognizes a saved 401 as retryable only before any tool ran", () => {
   expect(result({ ...rejected, error: { type: "provider.auth", status: 403 } }).authFailedBeforeTools).toBeFalsy()
 })
 
-it("recovers the same CHECK re-gather after compaction with one stable follow-up", async () => {
+it("limits repeated CHECK work without blocking a different action for the same criterion", async () => {
   const root = await mkdtemp(join(tmpdir(), "soft-factory-regather-"))
   try {
     const evidence = ".pdca/step/rv1"
@@ -103,16 +103,16 @@ it("recovers the same CHECK re-gather after compaction with one stable follow-up
       await writeFile(join(root, path), text)
       return { path, sha256: hash }
     }
-    const checked = { sessionID: "checker", id: "request", text: "Need evidence for C1." }
+    const checked = { sessionID: "checker", id: "request", text: "Need a live SQLite ordering check for C1." }
     const check = await pin("report", checked.text)
     const packet = await pin("check", "Original candidate.")
     const renewed = await pin("check", "Same candidate with more evidence.")
     const turns: string[] = []
-    const allowance = new Set<string>()
+    const allowance = new Map<string, number>()
     let reviewed = false
     const result = await regatherPdcaEvidence({
       root, evidence, checked, packet, allowance, profile: "CHECK", suffix: ":evidence:request",
-      request: { route: "regather", check, criteria: ["C1"], scout: false },
+      request: { route: "regather", check, criteria: ["C1"], actions: ["live-order:sqlite", "LIVE-ORDER:SQLITE"], scout: false },
       async beforeCompactionRecovery() { reviewed = true },
       async invoke(role, turn, brief, beforeSend) {
         expect(role).toBe("pdca-executor")
@@ -127,8 +127,55 @@ it("recovers the same CHECK re-gather after compaction with one stable follow-up
       },
     })
     expect(result).toEqual(renewed)
-    expect([...allowance]).toEqual(["C1"])
+    expect([...allowance]).toEqual([["action:live-order:sqlite", 1]])
     expect(turns).toEqual(["check-gather:evidence:request", "check-gather:evidence:request:after-compaction"])
+
+    const secondCheck = { ...checked, id: "second-request", text: "Retry the same SQLite check for C2." }
+    const secondReport = await pin("report", secondCheck.text)
+    const finalPacket = await pin("check", "Same candidate with the remaining evidence.")
+    const nextRound: Parameters<typeof regatherPdcaEvidence>[0] = {
+      root, evidence, allowance, profile: "CHECK", checked: secondCheck, packet: renewed,
+      suffix: ":evidence:second-request",
+      request: { route: "regather", check: secondReport, criteria: ["C2"], actions: ["live-order:sqlite"], scout: false },
+      async invoke(role, turn, brief) {
+        expect(role).toBe("pdca-executor")
+        expect(brief).toContain("Re-gather rounds: action:live-order:sqlite: 2/2.")
+        return {
+          sessionID: "executor", id: turn, brief,
+          text: `SOFT-FACTORY ${JSON.stringify({ packet: finalPacket })}`,
+        }
+      },
+    }
+    await expect(regatherPdcaEvidence(nextRound)).resolves.toEqual(finalPacket)
+
+    const thirdCheck = { ...checked, id: "third-request", text: "C1 needs a live PostgreSQL check in addition to SQLite." }
+    const thirdReport = await pin("report", thirdCheck.text)
+    const postgresPacket = await pin("check", "Same candidate with PostgreSQL evidence.")
+    await expect(regatherPdcaEvidence({
+      ...nextRound,
+      checked: thirdCheck,
+      packet: finalPacket,
+      suffix: ":evidence:third-request",
+      request: {
+        route: "regather", check: thirdReport, criteria: ["C1"],
+        actions: ["live-order:sqlite", "live-order:postgresql"], scout: false,
+      },
+      async invoke(role, turn, brief) {
+        expect(role).toBe("pdca-executor")
+        expect(brief).toContain("Re-gather rounds: action:live-order:postgresql: 1/2.")
+        expect(brief).toContain("Skip exhausted actions: action:live-order:sqlite.")
+        return {
+          sessionID: "executor", id: turn, brief,
+          text: `SOFT-FACTORY ${JSON.stringify({ packet: postgresPacket })}`,
+        }
+      },
+    })).resolves.toEqual(postgresPacket)
+    await expect(regatherPdcaEvidence({
+      ...nextRound,
+      packet: postgresPacket,
+      async invoke() { throw new Error("a spent allowance must not dispatch work") },
+    })).rejects.toThrow("allowance was spent")
+    expect([...allowance]).toEqual([["action:live-order:sqlite", 2], ["action:live-order:postgresql", 1]])
   } finally {
     await rm(root, { recursive: true, force: true })
   }

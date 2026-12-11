@@ -194,8 +194,11 @@ the cause and the residual requirements.
 **CHECK.** The checker assesses the original requirements and the criteria, chooses a method per
 criterion, obtains the evidence through the driver, and judges. A criterion without actual evidence is
 `unverified`, never `met`. The output is a verdict, a criteria matrix, findings bound to the
-requirement they concern, evidence pointers and the correction route. Missing evidence is re-gathered;
-it is not a product defect and not a new attempt.
+requirement they concern, evidence pointers and the correction route. CHECK can request up to two
+rounds of the same proving action per revision. Distinct checks under the same criterion have
+separate allowances. A round can run a temporary verification probe without changing the candidate
+or counting as an attempt. If required implementation or deliverable tests are missing, CHECK routes
+corrective DO.
 
 **ACT.** ACT records what the ending phase determined: acceptance, an honest `blocked`/`incomplete`/
 `STOP`, or a PLAN-terminal outcome. It changes no product, test or checked artefact. Without ACT the
@@ -598,9 +601,9 @@ The order is strict: **each item's initial PLAN → ALL-barrier → DAG/groups �
 3. **ALL-barrier.** No schedule, lane or substantive DO starts until **every** item has a genuine
    saved cycle plan or campaign preparation charter. Readiness is neither user approval nor
    completion; normal-mode DO still needs its own recorded approval.
-4. **Clustering after the barrier.** `pdca-planner` builds the dependency DAG and groups from
-   dependencies, estimated write conflicts and host capacity. Overlapping or uncertain surfaces go in
-   one sequential lane; independent groups may run in parallel.
+4. **Clustering after the barrier.** `pdca-planner` groups items by required order: an explicit
+   dependency in the task or an implementation that needs another item's result. Independent items
+   get separate groups and run in parallel within host limits. Handle write conflicts at merge time.
 5. **Durable tracking.** The collection status file
    `.pdca/status/collection-<slug>.md` is the only batch progress mirror. `pdca-executor` writes each
    transition and handoff in the same turn.

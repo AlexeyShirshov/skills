@@ -4,7 +4,7 @@ import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
 import { receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifact } from "./pdca-artifacts.js"
 import { ItemDecision, itemDecisionInstructions, PdcaPlanNotReady, preparePdcaCycle } from "./pdca-cycle.js"
-import { recoverPdcaCheck, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
+import { recoverPdcaCheck, regatherActionInstructions, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { finishPendingPlan, PdcaFactsUnresolved } from "./pdca-plan.js"
 import { PdcaCallerActionRequired, pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive } from "./pdca-roles.js"
 
@@ -290,7 +290,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   record = integration.record
   let packet = integration.packet
   let suffix = ""
-  const allowance = new Set<string>()
+  const allowance = new Map<string, number>()
   for (;;) {
     requirePacket(packet)
     const verdict = await invoke(checker, `collection:integration-check${suffix}`, JSON.stringify(packet), requireRecord)
@@ -299,7 +299,8 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
       `Pin the independent integration CHECK ${pdcaSource(verdict)} verbatim and record its exact verdict. Do not mark unresolved or PLAN-terminal items accepted.`,
       "For accepted integration only, prepare the mandatory parent ACT retrospective packet using check_handoff.py retrospective. Apply the pdca-collection parent-only scope and output override. Include only collection coordination evidence, complete check.md and the ACT retrospective contract. Do not close ACT yet.",
       'For accepted integration, end with: SOFT-FACTORY {"verdict":"accepted","packet":{"path":"...","sha256":"..."},"record":{"path":"...","sha256":"..."}}',
-      'For an explicit evidence request with allowance left, record the request without advancing status: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"scout":false,"record":{"path":"...","sha256":"..."}}',
+      'For an explicit evidence request with allowance left, record the request without advancing status: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"actions":["..."],"scout":false,"record":{"path":"...","sha256":"..."}}',
+      regatherActionInstructions(allowance),
       'For a resource blocker, keep CHECK pending: SOFT-FACTORY {"route":"blocked","reason":"...","record":{"path":"...","sha256":"..."}}',
       "Set scout only if CHECK requested an outside observation. Evidence re-gather does not change the integrated candidate, consume an attempt or reopen an item.",
     ].join("\n"), requireRecord)

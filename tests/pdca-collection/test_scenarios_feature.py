@@ -27,6 +27,7 @@ EXPECTED_IDS = (
     *(f"a{i}" for i in range(1, 4)),
     *(f"b{i}" for i in range(1, 4)),
     *(f"c{i}" for i in range(1, 5)),
+    "p1",
     *(f"d{i}" for i in range(1, 5)),
     *(f"e{i}" for i in range(1, 5)),
     *(f"r{i}" for i in range(1, 7)),

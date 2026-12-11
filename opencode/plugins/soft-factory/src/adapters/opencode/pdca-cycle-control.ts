@@ -11,6 +11,7 @@ import { PdcaCallerActionRequired, pdcaSource, pdcaTurn, pdcaTurnID, pdcaWorkerI
 
 const executor = "pdca-executor"
 const checker = "pdca-check"
+const reGatherRoundsPerAction = 2
 const packetReceipt = z.object({ packet: Ref }).strict()
 const actReady = z.literal(true).optional()
 const actPacketReceipt = packetReceipt.extend({ actReady })
@@ -29,6 +30,7 @@ export const regatherRoute = z.object({
   route: z.literal("regather"),
   check: Ref,
   criteria: z.array(z.string().trim().min(1)).min(1),
+  actions: z.array(z.string().trim().min(1)).min(1).optional(),
   scout: z.boolean(),
 }).strict()
 const checkRoute = z.discriminatedUnion("route", [
@@ -105,6 +107,13 @@ function verifyCheckPacket(
   requirePdcaRef(ref, legacy)
 }
 
+export function regatherActionInstructions(allowance: ReadonlyMap<string, number>) {
+  return [
+    "For a re-gather receipt, copy the stable proving-action IDs from CHECK into actions. Reuse the same ID when the proving work is the same, even if the criteria, wording, or grouping changed. A genuinely different case or proving action has its own allowance.",
+    `Previously charged re-gather rounds by action: ${JSON.stringify(Object.fromEntries(allowance))}.`,
+  ].join("\n")
+}
+
 export async function regatherPdcaEvidence(options: {
   invoke: CycleControl["invoke"]
   root: string
@@ -113,7 +122,7 @@ export async function regatherPdcaEvidence(options: {
   checked: PdcaReport
   request: z.infer<typeof regatherRoute>
   packet: Ref
-  allowance: Set<string>
+  allowance: Map<string, number>
   suffix: string
   attempt?: number
   beforeCompactionRecovery?: () => Promise<void>
@@ -122,13 +131,25 @@ export async function regatherPdcaEvidence(options: {
   const { attempt, beforeCompactionRecovery } = options
   requirePdcaRef(request.check, `${evidence}/report-${request.check.sha256}.md`)
   if (request.check.sha256 !== sha256(checked.text)) throw new Error("re-gather request did not reference the exact original CHECK")
-  if (request.criteria.some((id) => allowance.has(id))) {
-    throw new Error("CHECK requested evidence after that criterion's allowance was spent")
+  const criteria = [...new Set(request.criteria)]
+  // Older saved receipts name only criteria. Keep their original identity for replay.
+  const actionKeys = request.actions
+    ? [...new Set(request.actions.map((id) => `action:${id.toLowerCase().replace(/\s+/gu, " ").trim()}`))]
+    : criteria.map((id) => `legacy-criterion:${id}`)
+  const eligible = actionKeys.filter((id) => (allowance.get(id) ?? 0) < reGatherRoundsPerAction)
+  if (!eligible.length) {
+    throw new Error("CHECK requested evidence after that proving action's allowance was spent")
   }
-  request.criteria.forEach((id) => allowance.add(id))
+  const exhausted = actionKeys.filter((id) => !eligible.includes(id))
+  for (const id of eligible) {
+    allowance.set(id, (allowance.get(id) ?? 0) + 1)
+  }
+  const rounds = eligible.map((id) => `${id}: ${allowance.get(id)}/${reGatherRoundsPerAction}`)
   const exactRequest = [
-    `Requested criteria: ${JSON.stringify(request.criteria)}.`,
-    "Exact independent CHECK report follows. Use its evidence request to determine the required scope and depth of verification.",
+    `Requested criteria: ${JSON.stringify(criteria)}.`,
+    `Re-gather rounds: ${rounds.join(", ")}. Record the rounds and outcomes in status.`,
+    ...(exhausted.length ? [`Skip exhausted actions: ${exhausted.join(", ")}. Run only the eligible actions listed above.`] : []),
+    "Exact independent CHECK report follows. Use its evidence request to determine the scope and depth of the eligible proving work.",
     checked.text,
   ].join("\n")
   const observation = request.scout ? await invoke("pdca-scout", `check-observe${suffix}`, [
@@ -143,6 +164,7 @@ export async function regatherPdcaEvidence(options: {
     `CHECK evidence re-gather only. Exact frozen request: ${JSON.stringify(request.check)}. Candidate CHECK packet: ${JSON.stringify(packet)}.`,
     ...(observation ? [`Exact observation report: ${pdcaSource(observation)}.`] : []),
     "Execute only the proving action explicitly requested by CHECK, if any. Preserve the frozen product, tests and identity. Do not change the revision, attempt, or defect history. Record evidence and diagnostics from the request in the existing CHECK.",
+    "If existing tests cannot exercise a named case, run the temporary verification probe requested by CHECK and remove it from the candidate before handoff. Preserve its evidence. Missing implementation or a missing required deliverable test needs corrective DO.",
     "Handle routine verification setup failures within the authorized request and existing permissions. Complete the independent parts of the consolidated request even if one part is blocked. Ask for input only if the governing contract requires a user decision or authorization.",
     "For each requested observation, use the available evidence and authorized methods that answer that same question. For a requested preservation comparison, use the recorded baseline or look for existing pre-work snapshots and independently attributable change history within your permissions. Do not use current Git status alone as proof of the starting contents.",
     "Before collecting evidence, identify the requested population, the property to verify, and what would establish it. If CHECK asks for full coverage, enumerate the cases or justify groups that share the same proof and map every case to a result. When CHECK asks for semantic agreement, verify the meaning against the relevant source and expected result; counts, links, lexical matches and samples do not establish it.",
@@ -376,7 +398,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
   ].join("\n")
   const turn = () => attempt.state.r === 1 && attempt.state.n === 1 ? "" : `:r${attempt.state.r}:n${attempt.state.n}`
   const corrections = new Set<string>()
-  const evidenceAllowance = new Map<number, Set<string>>()
+  const evidenceAllowance = new Map<number, Map<string, number>>()
   const canFinalizePreparedAct = !work.collection && !work.nestedCampaignStep
 
   async function finish(packet: Ref, name: string, source: string, from: "DO" | "CHECK" | "PLAN",
@@ -595,7 +617,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
 
     await validateCandidatePacket(result.packet)
     await publish("DO", doReport, `Send the frozen candidate to independent CHECK: \`${result.packet.path}\`.`)
-    const regathered = evidenceAllowance.get(attempt.state.r) ?? new Set<string>()
+    const regathered = evidenceAllowance.get(attempt.state.r) ?? new Map<string, number>()
     evidenceAllowance.set(attempt.state.r, regathered)
     let packet = result.packet
     let suffix = turn()
@@ -612,7 +634,8 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
           actPreparation("accepted"),
           "If the original task or its recorded policy assigns a pending Git action to accepted ACT under the governing skill, leave ACT open and omit actReady so the executor can finalize it after the retrospective.",
         ] : []),
-        'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"scout":false}',
+        'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"actions":["..."],"scout":false}',
+        regatherActionInstructions(regathered),
         'For authorized CHECK → DO: SOFT-FACTORY {"route":"do","check":{"path":"...","sha256":"..."},"state":{"N":1,"r":1,"n":2,"rv":1},"defect":"recorded stable key"}',
         "For CHECK → DO record the authorized transition to open DO, pending, before dispatch. Return the authorized next attempt from the record. Never grant one if required expert review is outstanding or the revision is exhausted.",
         'For a criteria defect routed by CHECK → PLAN: SOFT-FACTORY {"route":"plan","check":{"path":"...","sha256":"..."}}',

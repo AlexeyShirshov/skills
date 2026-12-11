@@ -151,6 +151,15 @@ class BaseContractTest(unittest.TestCase):
         self.assertIn("re-gathered into the cycle's evidence_root", regather)
         self.assertIn("not a counted defect or attempt", regather)
 
+    def test_check_may_gather_twice_without_replacing_corrective_do(self) -> None:
+        check = norm(read(CHECK_REF))
+        self.assertIn("two gathers per proving action per revision", norm(self.text))
+        self.assertIn("apply the two-round allowance to each proving action", check)
+        self.assertIn("route newly identified proving work", check)
+        self.assertIn("do not renew the allowance", check)
+        self.assertIn("run a temporary verification probe on the frozen candidate", check)
+        self.assertIn("test required as part of the deliverable is missing, route corrective do", check)
+
     def test_run_bullet_points_at_the_root_not_at_scratch(self) -> None:
         evidence = section(self.text, "### Evidence over assertion", "### Workspace and durable")
         self.assertIn("path under the cycle's evidence_root", evidence)

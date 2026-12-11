@@ -299,9 +299,13 @@ Feature: The base pdca cycle under pressure
     Scenario: T2 Evidence required by a chosen method is genuinely missing
       Given one or more criteria whose chosen methods require evidence unavailable within CHECK's existing permissions
       When CHECK identifies the exact missing evidence after choosing those methods
-      Then it consolidates the needed evidence into one re-gather request across the affected criteria
-      And the existing one-round-per-criterion-per-revision allowance applies without changing attempt or revision counters
-      And any mandatory criterion still missing evidence is unverified and blocks acceptance
+      Then it consolidates the needed evidence into one re-gather request per round
+      And DO can run a temporary verification probe against the unchanged candidate
+      And CHECK can request a second round for the same proving action in the same revision
+      And a different proving action for the same criterion remains eligible after the first action's allowance is spent
+      And changing labels or regrouping the same work does not renew its allowance
+      And a re-gather changes neither attempt nor revision counters
+      And a mandatory criterion with no remaining way to prove it is unverified and blocks acceptance
       # source: skills/pdca/references/check.md §Evidence packaging
       # source: skills/pdca/references/check.md §Verdict and routing
       # source: skills/pdca/references/check.md §Honest limits
@@ -361,13 +365,14 @@ Feature: The base pdca cycle under pressure
       Given an incident-derived simulation, not a real project run
       And a referenced optional artifact is absent but is unused by every chosen method
       And the sound mandatory criterion needs a run record that CHECK cannot access within its existing permissions
-      And at N=1, r=1, n=2/3 its one allowed re-gather has already been used and reports "required run record is still unavailable"
+      And at N=1, r=1, n=2/3 both rounds for getting that record have been used and the record is still unavailable
+      And no other available proving action establishes the criterion
       And there is no evidence that a proving run completed and failed
-      When CHECK assesses the evidence after that re-gather
+      When CHECK assesses the evidence after the second re-gather
       Then the optional link alone causes no packaging round or product rerun
       And the required criterion is unverified and the verdict is not accepted, with the exact missing record, chosen method, preserved diagnostic, and resource blocker
       And the driver keeps this CHECK active under Recovery with N, r, n/3, and defect history unchanged
-      And there is no second gather, manufactured PLAN/DO/ACT route, polling, indefinite wait, or automatic escalation
+      And there is no repeat of the exhausted action, manufactured PLAN/DO/ACT route, polling, indefinite wait, or automatic escalation
       # source: skills/pdca/references/check.md §Evidence packaging
       # source: skills/pdca/references/check.md §Honest limits
       # source: skills/pdca/references/check.md §Recoverable CHECK blocker after a spent allowance
