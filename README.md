@@ -24,10 +24,10 @@ See the [user guide](docs/guide/README.md), [руководство пользо
 
 To run PDCA autonomously from an OpenCode V2 chat, see [Soft Factory](opencode/plugins/soft-factory/README.md).
 
-Persistent PDCA state and proof live under the project root, in `.pdca/` — helpers
-it runs (`.pdca/scripts/`), cycle status files (`.pdca/status/`) and evidence
-(`.pdca/<task>/rv<k>/`). The skill's own `scripts/` is the source of those helpers; the project runs
-its copies from `.pdca/scripts/`. Product files stay in their checkout.
+Persistent PDCA state and proof live under the project root in `.pdca/`: cycle status files
+under `.pdca/status/` and evidence under `.pdca/<task>/rv<k>/`. The executor follows the
+installed contracts to preserve reports, assemble CHECK handoffs and validate status.
+Product files stay in their checkout.
 
 ## Contents
 
@@ -101,10 +101,8 @@ part a generator cannot decide — the ids must be ones the host really offers.
 ### From a checkout
 
 Clone the repository and copy the skill directories you want into an opencode skills directory.
-Copy a skill directory whole: `SKILL.md`, `references/`, `assets/`, and `scripts/` where present — the
-helpers there are the source of the runtime copies the executor stages into the project's
-`.pdca/scripts/` (see the workspace note above). `tests/` and the diagram generators are
-development-only and not needed at runtime.
+Copy each skill directory whole: `SKILL.md`, `references/`, and `assets/` where present.
+`tests/` and the diagram generators are development-only.
 
 Global (all projects) — the full family, five skills:
 

@@ -382,7 +382,7 @@ evidence, taking none as established. CHECK judges supplied and PLAN-derived cri
 **The CHECK contract travels inline.** `references/check.md` is the single source of the procedure:
 the executor packages its **complete contents inline** in a ready handoff for **every** `pdca-check`
 dispatch (first CHECK, recheck, campaign step, collection item, ACT retrospective); CHECK cannot
-read installed reference. Driver forwards `{path, sha256}`. Missing: explicit blocker;
+read installed reference. Driver forwards the handoff reference unchanged. Missing: explicit blocker;
 no reduced contract, no verdict from the agent prompt alone. ACT retrospective
 also inlines the retrospective contract from `references/act.md`.
 
@@ -462,7 +462,6 @@ Product edits and temporary scratch are not PDCA state.
 
 ```text
 .pdca/
-├─ scripts/            # runtime copies of helper scripts used by the cycle
 ├─ status/             # durable cycle/campaign status files
 └─ <task>/rv<k>/       # primary evidence for the criteria, such as run logs
 ```
@@ -481,9 +480,9 @@ Product edits and temporary scratch are not PDCA state.
   `references/check.md` §Evidence packaging.
 - **Every write is by `pdca-executor`** — planner, check, escalate and the driver have no file
   write permissions for the record. Pin **source reports** once: the executor captures PLAN, DO,
-  CHECK and retrospective originals under `evidence_root` and records `{path, sha256}` in status.
-  Route that verified pair unchanged. A mismatch blocks consumption; no model retypes the report
-  or compares a second copy. PLAN pinning and status recording are one action before DO.
+  CHECK and retrospective originals under `evidence_root` and records their immutable references
+  in status, following `references/handoff.md`. Route the reference unchanged. A source mismatch
+  blocks consumption. PLAN preservation and status recording are one action before DO.
 - **Append-only; history is never silently deleted.** Progress, attempts and defect history
   accumulate; accepted conclusions may be superseded with a reason, but facts are not backfilled.
   There is no separate todo or sidebar mirror.

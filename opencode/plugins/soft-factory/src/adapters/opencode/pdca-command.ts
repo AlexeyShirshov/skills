@@ -15,6 +15,7 @@ import { drivePdcaCampaign } from "./pdca-campaign.js"
 import { entryScopeInstruction, finishEntryPlan, PdcaFactsUnresolved } from "./pdca-plan.js"
 import { primaryRecovery } from "./pdca-primary-recovery.js"
 import { registerTerminalReportPin } from "./pdca-report-pin.js"
+import { registerPdcaArtifactHash } from "./pdca-artifacts.js"
 import { registerPdcaCheckEvents } from "./pdca-check-events.js"
 import { projectOverlayBrief, projectPdcaInstructions } from "./pdca-project-overlay.js"
 
@@ -91,6 +92,7 @@ export async function registerPdcaCommand(
   const shutdown = new AbortController()
   const active = new Map<string, Promise<void>>()
   const terminalReportPin = await registerTerminalReportPin(ctx)
+  await registerPdcaArtifactHash(ctx)
   const command: Parameters<Parameters<Parameters<typeof ctx.command.transform>[0]>[0]["add"]>[0] = {
     name: "soft-factory",
     description: "Run PDCA with the installed roles",

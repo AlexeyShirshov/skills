@@ -7,7 +7,7 @@ import { actPreparation, finalizePreparedAct, type PreparedPdcaAct } from "./pdc
 import { campaignEnvironmentInstruction, readCampaignEnvironment } from "./pdca-campaign-environment.js"
 import { finishPendingPlan } from "./pdca-plan.js"
 import { terminalReportPinTool, type TerminalReportPin } from "./pdca-report-pin.js"
-import { PdcaCallerActionRequired, pdcaSource, pdcaTurn, pdcaTurnID, pdcaWorkerID, roleMessages, type pdcaTurns, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
+import { PdcaCallerActionRequired, pdcaOriginal, pdcaSource, pdcaTurn, pdcaTurnID, pdcaWorkerID, roleMessages, type pdcaTurns, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
 
 const executor = "pdca-executor"
 const checker = "pdca-check"
@@ -342,6 +342,7 @@ export async function closePdcaAct(options: {
   const brief = [
     profile,
     `Exact retrospective source: ${pdcaSource(lessons)}. ${source}`,
+    ...(!pin ? [pdcaOriginal(lessons)] : []),
     ...(pin ? [pinSource, "Use the verified {path, sha256} from the tool. There is no need to export a session."] : []),
     "Load pdca and read references/act.md. Pin the retrospective and record it in Lessons learned before finalizing ACT.",
     ...(transport ? [transport, "Preserve each escalation ID and its recorded result in Lessons learned, including unsuccessful ones."] : []),
@@ -450,7 +451,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
         `Exact CHECK finding: ${JSON.stringify(attempt.finding)}. Correct only the authorized implementation defect. Preserve the unchanged contract and record the actual attempt when you begin work.`,
       ] : []),
       overlayInstructions,
-      "For a complete candidate, write the ready CHECK brief and package it using the installed scripts/check_handoff.py candidate procedure. Include only the applicable overlay sections verbatim; give CHECK no installed file paths.",
+      "For a complete candidate, prepare the CHECK handoff following references/handoff.md. Include only the applicable overlay sections verbatim; give CHECK no installed file paths.",
       'For a ready candidate, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
       ...(work.nestedCampaignStep ? [
         "An unfinished deliverable, unrun validation or the end of a model turn is not a blocker. Use cannot-finish only for a concrete prerequisite, constraint or failure that prevents further authorized work. Record what you tried, why available remedies cannot proceed and what remains. Leave the recorded phase open until Soft Factory routes ACT.",
@@ -527,6 +528,7 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
     const written = await invoke(executor, `record-revision${revisionKey}`, [
       profile(),
       `Original CHECK finding: ${JSON.stringify(finding)}. Exact revised PLAN source: ${pdcaSource(resolved)}.`,
+      pdcaOriginal(resolved),
       "Read pdca and references/act.md. Pin the exact report. Preserve original requirements, older PLAN refs, outgoing attempt and cross-revision defect history.",
       ...(decision.terminal ? [
         `The revised PLAN is terminal: ${decision.terminal}. Record PLAN → ACT without starting DO or a new candidate CHECK. Package the mandatory retrospective.`,
@@ -603,9 +605,10 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       const closed = await invoke(executor, "record-incomplete-do", [
         profile(),
         `Frozen PLAN: ${JSON.stringify(attempt.plan)}. Exact DO → ACT source: ${pdcaSource(doReport)}.`,
+        pdcaOriginal(doReport),
         ...("evidence" in result ? [`Recorded blocker: ${result.blocker}\nDiagnostic: ${JSON.stringify(result.evidence)}\nRemaining work: ${result.remaining}`] : []),
         "Load pdca and read references/act.md. Pin the complete DO result and record DO → ACT (open) with the cause, evidence and residual requirements from DO. CHECK did not run. Add no attempt or goal credit.",
-        "Package the mandatory ACT retrospective from the actual phase reports using scripts/check_handoff.py retrospective.",
+        "Prepare the mandatory ACT retrospective from the actual phase reports following references/handoff.md.",
         'After recording, end with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."}}',
         ...(canFinalizePreparedAct ? [actPreparation("incomplete")] : []),
       ].join("\n"))
@@ -627,6 +630,8 @@ export async function controlPdcaCycle(work: CycleControl, beforeDo?: DoGuard): 
       const recordBrief = [
         profile(),
         `Original CHECK source: ${pdcaSource(check)}. DO source: ${pdcaSource(doReport)}. Frozen PLAN: ${JSON.stringify(attempt.plan)}.`,
+        pdcaOriginal(check),
+        pdcaOriginal(doReport),
         ...(consulted ? [`Prior expert review for this candidate: ${consulted}. No new attempt has run since it.`] : []),
         "Read pdca and references/act.md. Pin the original CHECK report. Record its actual disposition before further work, applying the base counter and recurrence rules. Do not rejudge, modify the product or synthesize an exit.",
         'For CHECK acceptance, record CHECK→ACT (open), prepare the mandatory retrospective, and end with: SOFT-FACTORY {"verdict":"accepted","packet":{"path":"...","sha256":"..."}}',

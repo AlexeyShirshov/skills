@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { z } from "zod"
 import { sha256 } from "../../util/hash.js"
-import { pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
+import { pdcaOriginal, pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
 import { readPdcaArtifact, receipt, Ref, requirePdcaDirectories, requirePdcaRef } from "./pdca-artifacts.js"
 import { factRequestInstruction, finishPendingPlan } from "./pdca-plan.js"
 import { closePdcaAct, controlPdcaCycle } from "./pdca-cycle-control.js"
@@ -165,13 +165,13 @@ async function prepareCycle(input: PdcaDrive, decision: CycleDecision, itemID?: 
     const brief = [
       profile,
       "Load pdca and read references/act.md. Record only the original PLAN's terminal resolution in the canonical skeleton.",
-      itemID ? `Pin the exact completed PLAN ${pdcaSource(plan)} with report_ref.py OpenCode mode. ${terminalCause}` : [
+      itemID ? `${terminalCause} Preserve the exact PLAN in references/handoff.md.\n${pdcaOriginal(plan)}` : [
         pinSource,
         "The tool is assigned to this executor dispatch by the plugin and returns the immutable {path, sha256}. Use that verified pair. There is no need to export a session.",
         terminalCause,
       ].join("\n"),
       "Transition directly PLAN → ACT (open). Record no DO, no candidate CHECK, and zero consumed attempts. Preserve the result/cause and evidence exactly; never reinterpret it.",
-      "Package the mandatory ACT retrospective using scripts/check_handoff.py retrospective. Include the actual inputs and mark missing phases as not run.",
+      "Prepare the mandatory ACT retrospective following references/handoff.md. Include the actual inputs and mark missing phases as not run.",
       'Return a transport receipt only after both are written: SOFT-FACTORY {"plan":{"path":"...","sha256":"..."},"packet":{"path":"...","sha256":"..."}}',
       ...(!itemID ? [actPreparation(decision.cause)] : []),
       "The rest is the original task to preserve verbatim:",
@@ -217,7 +217,7 @@ async function prepareCycle(input: PdcaDrive, decision: CycleDecision, itemID?: 
     profile,
     "PLAN recording only. Load the installed pdca skill and read references/act.md §Status file. Use the canonical skeleton.",
     noAdditionalGate,
-    `Pin the exact completed PLAN source ${pdcaSource(plan)} using the installed scripts/report_ref.py OpenCode mode.`,
+    `Preserve the exact completed PLAN using references/handoff.md.\n${pdcaOriginal(plan)}`,
     "Verify the returned original report is complete and dispatchable under the existing PLAN→DO requirements.",
     "Record an open PLAN at the assigned status path before starting DO. Do not start DO, edit product files, run verification, or commit.",
     'Only after recording the ready plan, end with: SOFT-FACTORY {"state":"ready","plan":{"path":"...","sha256":"..."}}',

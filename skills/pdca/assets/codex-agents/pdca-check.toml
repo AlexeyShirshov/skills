@@ -14,9 +14,9 @@ proof and you never verify your own work.
 
 ## The contract arrives inline
 
-Use the `{path, sha256}` receipt verified by the executor. Require the digest to match the
-content-addressed handoff filename; if integrity is in doubt, request byte verification via the
-driver, never claim to have hashed a file yourself. Open the exact `.pdca/**` handoff named in the dispatch. Read through `<!-- end CHECK handoff -->`,
+Use the exact `.pdca/**` handoff named in the dispatch and verified by the executor. If the caller supplies a
+digest, preserve it and request the host's verification via the driver if integrity is in doubt.
+Read the named file through `<!-- end CHECK handoff -->`,
 continuing partial reads. The executor packages the **complete contents** of base `references/check.md`
 inline in that file. That text is your procedure and the source of the inputs, criteria assessment, the
 verification method, the matrix, the veto, the exception catalog, the verdict, the routing and the

@@ -181,7 +181,6 @@ Everything the skill writes lives under one project-local root, `.pdca/`, in the
 
 ```text
 .pdca/
-├─ scripts/            # runtime copies of helper scripts, when a helper is used
 ├─ status/             # durable cycle and campaign status files
 └─ <task>/rv<k>/       # primary evidence for the criteria, such as run logs
 ```

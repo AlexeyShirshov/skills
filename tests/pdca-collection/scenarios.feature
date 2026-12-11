@@ -20,7 +20,7 @@
 # Baseline in force:
 #   contract    skills/pdca-collection/SKILL.md, inheriting skills/pdca/SKILL.md
 #   driver      pdca-orchestrator (cheap) wraps a lane; pdca-check owns the verdict
-#   state       one batch status file; the queue is data, linted by status_lint.py
+#   state       one batch status file; the executor validates the queue as data
 #   invariant   only `done` groups are merged; an `incomplete` group is never
 #               merged and its results are preserved
 
@@ -213,7 +213,7 @@ Feature: The pdca-collection batch under pressure
       Then PASS does not mark the source incomplete tasks or groups done
       And completion and the verification verdict stay separate fields
       # source: skills/pdca-collection/SKILL.md §C — integration verification
-      # test: tests/pdca-collection/test_status_lint.py::PlanTerminalTest.test_a_terminal_resolution_must_not_be_done
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_queue_is_validated_as_data
 
     @e3 @uncovered
     Scenario: e3 Cleanup is proposed
@@ -313,8 +313,7 @@ Feature: The pdca-collection batch under pressure
       And exit 2 means the row is repaired and relinted in the same turn
       And exit 1 is a resource blocker, not a written status
       # source: skills/pdca-collection/SKILL.md §Collection status record
-      # test: tests/pdca-collection/test_status_lint.py::StructureTest.test_json_reports_counts_and_no_violations
-      # test: tests/pdca-collection/test_status_lint.py::OperatorTest.test_a_missing_file_is_a_usage_error
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_queue_is_validated_as_data
 
     @s2 @pinned
     Scenario: s2 Caps are inherited silently
@@ -323,7 +322,7 @@ Feature: The pdca-collection batch under pressure
       Then the recorded default of 4 applies
       And a lowering needs a recorded reason
       # source: skills/pdca-collection/SKILL.md §Parameters
-      # test: tests/pdca-collection/test_status_lint.py::CapsTest.test_a_form_without_caps_is_rejected_not_read_as_one
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_parallelism_caps_are_recorded_not_assumed
 
     @s3 @pinned
     Scenario: s3 A plan-terminal item sits in the queue
@@ -333,7 +332,7 @@ Feature: The pdca-collection batch under pressure
       And the row is not done and not plan-ready
       And it is a terminal resolution, not completion
       # source: skills/pdca-collection/SKILL.md §Collection status record
-      # test: tests/pdca-collection/test_status_lint.py::PlanTerminalTest.test_a_terminal_resolution_must_not_be_done
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_queue_is_validated_as_data
 
     @s4 @pinned
     Scenario: s4 CHECK receives the integrated candidate

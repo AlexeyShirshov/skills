@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util"
 import { sha256 } from "../../util/hash.js"
 import { errorMessage } from "../../util/redact.js"
 import type { TerminalReportPin } from "./pdca-report-pin.js"
+import { pdcaHashInstruction } from "./pdca-artifacts.js"
 import { requireConversation, type NativeSession, type OpenCodePluginContext } from "./conversation.js"
 import type { SessionMessage } from "./types.js"
 import { projectOverlayBrief } from "./pdca-project-overlay.js"
@@ -19,6 +20,8 @@ export type PdcaReport = {
   compactedWithoutTools?: true
 }
 export const pdcaSource = (report: PdcaReport) => JSON.stringify({ sessionID: report.sessionID, messageID: report.id })
+export const pdcaOriginal = (report: PdcaReport) =>
+  `Original completed report ${pdcaSource(report)}. Preserve the text of this JSON string verbatim:\n${JSON.stringify(report.text)}`
 export class PdcaCallerActionRequired extends Error {}
 
 export async function requirePdcaSkill(ctx: OpenCodePluginContext, sessionID: string, id: string) {
@@ -294,6 +297,10 @@ export function pdcaTurns(
   return async (agent: PdcaRole, turn: string, brief: string, beforeSend?: () => Promise<void>,
     iteration?: string,
   ): Promise<PdcaReport & { brief: string }> => {
+    if (agent === "pdca-executor") {
+      const [opening, ...body] = brief.split("\n")
+      brief = [opening, pdcaHashInstruction, ...body].join("\n")
+    }
     if (projectOverlay && (agent === "pdca-planner" || agent === "pdca-executor")) {
       brief += `\n\n${projectOverlayBrief(projectOverlay, agent)}`
     }

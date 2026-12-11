@@ -236,7 +236,7 @@ class DriverContractTest(unittest.TestCase):
         body = norm(self.text)
         self.assertIn("complete contents", body)
         self.assertIn("check.md", body)
-        self.assertIn("same {path, sha256} transport", body)
+        self.assertIn("same file-reference transport", body)
         self.assertIn("act retrospective", body)
 
     def test_driver_read_scope_has_narrow_act_exception(self) -> None:

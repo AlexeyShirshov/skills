@@ -6,7 +6,7 @@ import { receipt, Ref, requirePdcaDirectories, requirePdcaRef, verifyPdcaArtifac
 import { ItemDecision, itemDecisionInstructions, PdcaPlanNotReady, preparePdcaCycle } from "./pdca-cycle.js"
 import { recoverPdcaCheck, regatherActionInstructions, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { finishPendingPlan, PdcaFactsUnresolved } from "./pdca-plan.js"
-import { PdcaCallerActionRequired, pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive } from "./pdca-roles.js"
+import { PdcaCallerActionRequired, pdcaOriginal, pdcaSource, pdcaTurns, requirePdcaRole, requirePdcaSkill, type PdcaDrive } from "./pdca-roles.js"
 
 const planner = "pdca-planner"
 const executor = "pdca-executor"
@@ -61,36 +61,34 @@ function table(text: string, heading: "Items" | "Groups"): Array<Map<string, str
 export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   const { ctx, sessionID, runID, pdcaPath, plan, task, notify } = input
   const items = collectionItems(task)
-  const skill = await requirePdcaSkill(ctx, sessionID, "pdca-collection")
+  await requirePdcaSkill(ctx, sessionID, "pdca-collection")
   await Promise.all(([executor, checker] as const).map((role) => requirePdcaRole(ctx, sessionID, role)))
   const id = `sf-${runID}`
   const root = await realpath(ctx.location.directory)
   const status = `.pdca/status/collection-${id}.md`
   const evidence = `.pdca/${id}/rv1`
-  await requirePdcaDirectories(root, [`.pdca/${id}`, evidence, ".pdca/scripts"])
-  const linter = join(dirname(skill.path), "scripts", "status_lint.py")
+  await requirePdcaDirectories(root, [`.pdca/${id}`, evidence])
   const scheduleTurn = "collection:schedule:3"
   const invoke = pdcaTurns(input, { collection: true, plannerScope: scheduleTurn })
   const context = [
     "contract: pdca + pdca-collection",
     "form: collection; mode: autonomous",
     `workspace: ${root}\ncollection-id: ${id}\ncollection status: ${status}\nevidence_root: ${evidence}`,
-    `Installed linter: ${linter}`,
-    "Load pdca and pdca-collection by exact IDs. For each shared status write, stage a byte-identical copy of the installed linter at .pdca/scripts/status_lint.py and run it from the project root. Validate staged changes before publishing; exit 0 is required. The only shared status writer is you, pdca-executor.",
+    "Load pdca and pdca-collection by exact IDs. Follow pdca-collection §Validate a status update for each proposed shared status write. The only shared status writer is you, pdca-executor.",
     "Keep existing contents and preserve the original entry and item evidence. Use literal headings ## Items and ## Groups, each followed immediately (ignoring blank lines) by a single-line-row Markdown table. Include literal lowercase item columns id, status, group, plan_state, plan_revision, status_path, terminal and attempts, in addition to other contract columns. Use r1 for the plan_revision and a plain relative path (not a Markdown link) for status_path. Do not create branches, worktrees, commits or merges.",
   ].join("\n")
-  const recordInstruction = 'After a successful write and lint, end with: SOFT-FACTORY {"record":{"path":"...","sha256":"..."}}'
+  const recordInstruction = 'After publishing and reading back valid status, end with: SOFT-FACTORY {"record":{"path":"...","sha256":"..."}}'
   const readRecord = (ref: Ref) => verifyPdcaArtifact(root, ref, status).then((bytes) => bytes.toString("utf8"))
   const requirePacket = (ref: Ref) => requirePdcaRef(ref, `${evidence}/check-${ref.sha256}.md`)
   const itemList = items.map(({ id }) => id).join(", ")
 
   const opened = await invoke(executor, "collection:open", [
     context,
-    `Initialize the collection status only. Pin the exact completed entry PLAN ${pdcaSource(plan)} using report_ref.py OpenCode mode. Do not reclassify the batch.`,
+    `Initialize the collection status only. Preserve the exact entry PLAN per references/handoff.md. Do not reclassify the batch.\n${pdcaOriginal(plan)}`,
     `Record pending item rows in input order: ${itemList}. Put the form, plan_cap, lane_cap and cap_reason in the leading Markdown bullet block (for example, "- form: collection"). Set both caps to 1 because this driver prepares items sequentially and supports one execution lane. Do not elect a schedule yet.`,
     "Record the verbatim original collection input and item briefs, separate from the queue. Items JSON is a transport envelope; the task values are the verbatim briefs:",
     JSON.stringify(items),
-    'After a successful write and lint, end with: SOFT-FACTORY {"record":{"path":"...","sha256":"..."},"entry":{"path":"...","sha256":"..."}}',
+    'After publishing and reading back valid status, end with: SOFT-FACTORY {"record":{"path":"...","sha256":"..."},"entry":{"path":"...","sha256":"..."}}',
     "The rest is the original collection input verbatim:",
     "",
     task,
@@ -150,14 +148,14 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
       context,
       projection,
       recordInstruction,
-      'If the installed linter cannot represent the exact PLAN-terminal cause, preserve the current valid status and end with: SOFT-FACTORY {"state":"unprojectable"}',
+      'If the installed collection contract cannot represent the exact PLAN-terminal cause, preserve the current valid status and end with: SOFT-FACTORY {"state":"unprojectable"}',
     ].join("\n"), requireRecord)
     const projectionResult = receipt(update.text, z.union([RecordReceipt, z.object({ state: z.literal("unprojectable") }).strict()]))
     if ("record" in projectionResult) {
       record = projectionResult.record
     } else {
       if (!saved.terminal) throw new Error(`projection of ready item ${item.id} is missing`)
-      gaps.push(`${item.id}: installed collection linter cannot represent terminal=${saved.terminal}; exact resolution in ${saved.statusPath}`)
+      gaps.push(`${item.id}: installed collection contract cannot represent terminal=${saved.terminal}; exact resolution in ${saved.statusPath}`)
     }
   }
 
@@ -274,7 +272,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     ...(stopped ? [
       "The sole group stopped. Record the stop, preserved patch and skipped remainder. Verify and package only the eligible work present in the frozen tree, even if there is no eligible group result. Incomplete and skipped items cannot earn goal credit.",
     ] : []),
-    "Prepare the independent parent integration CHECK with check_handoff.py candidate. Scope: the integrated result, item statuses, evidence, and the collection invariants. Include the complete check.md and applicable selected-overlay sections inline, with no installed file paths for CHECK.",
+    "Prepare the independent parent integration CHECK following references/handoff.md §CHECK handoff. Scope: the integrated result, item statuses, evidence, and the collection invariants. Include the complete check.md and applicable selected-overlay sections inline, with no installed file paths for CHECK.",
     'End with: SOFT-FACTORY {"packet":{"path":"...","sha256":"..."},"record":{"path":"...","sha256":"..."}}',
   ].join("\n"), async () => {
     const state = await readRecord(record)
@@ -297,7 +295,8 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
     const review = await invoke(executor, `collection:record-integration${suffix}`, [
       context,
       `Pin the independent integration CHECK ${pdcaSource(verdict)} verbatim and record its exact verdict. Do not mark unresolved or PLAN-terminal items accepted.`,
-      "For accepted integration only, prepare the mandatory parent ACT retrospective packet using check_handoff.py retrospective. Apply the pdca-collection parent-only scope and output override. Include only collection coordination evidence, complete check.md and the ACT retrospective contract. Do not close ACT yet.",
+      pdcaOriginal(verdict),
+      "For accepted integration only, prepare the mandatory parent ACT retrospective following references/handoff.md. Apply the pdca-collection parent-only scope and output override. Include only collection coordination evidence, complete check.md and the ACT retrospective contract. Do not close ACT yet.",
       'For accepted integration, end with: SOFT-FACTORY {"verdict":"accepted","packet":{"path":"...","sha256":"..."},"record":{"path":"...","sha256":"..."}}',
       'For an explicit evidence request with allowance left, record the request without advancing status: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"actions":["..."],"scout":false,"record":{"path":"...","sha256":"..."}}',
       regatherActionInstructions(allowance),
@@ -338,6 +337,7 @@ export async function drivePdcaCollection(input: PdcaDrive): Promise<void> {
   const completeness = !stopped && prepared.size === ready.size ? "complete" : "partial"
   await write("close-act", [
     `Finalize parent ACT. Pin the parent retrospective ${pdcaSource(lessons)} and record it in ## Lessons learned. Distinguish integration PASS from collection completeness.`,
+    pdcaOriginal(lessons),
     ...(transport ? [transport, "Preserve each escalation ID and its recorded result in Lessons learned."] : []),
     `Use the lines "- integrated-tree CHECK: \`pass\`" and "- completeness: \`${completeness}\`". Preserve every original item outcome and retained evidence.`,
   ].join("\n"))

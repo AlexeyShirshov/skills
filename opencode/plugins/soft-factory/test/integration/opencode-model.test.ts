@@ -202,6 +202,7 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
     let completedPlan = plan
     const evidenceRequest = "Re-gather the numeric evidence for AC-1 on the frozen result."
     const pinTool = "softfactory_pin_terminal_report"
+    const hashTool = "softfactory_hash_pdca_file"
     let retrospectiveReport = "Retrospective complete."
     const retrospectiveRef = () => {
       const digest = createHash("sha256").update(retrospectiveReport).digest("hex")
@@ -270,7 +271,8 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
         const hasPinTool = parsed.tools?.some((tool) => (tool.function?.name ?? tool.name) === pinTool) ?? false
         const pinPlan = brief?.includes("Record only the original PLAN's terminal resolution")
         expect(hasPinTool).toBe(Boolean(pinPlan))
-        const toolResult = messages.slice(user + 1).find((message) => message.role === "tool")
+        const toolResults = messages.slice(user + 1).filter((message) => message.role === "tool")
+        const [toolResult, hashResult] = toolResults
         if (pinPlan && !toolResult) {
           turns.push("pin-terminal-plan")
           return respond(parsed, response, "", { name: pinTool, args: {} })
@@ -345,9 +347,11 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
             await expect(fs.readFile(path.join(project, pinned), "utf8")).rejects.toMatchObject({ code: "ENOENT" })
             return respond(parsed, response, "The PLAN pin was denied.")
           }
-          turns.push("record-terminal-plan")
           reference = JSON.stringify({ path: pinned, sha256: digest })
           expect(toolResult?.content).toContain(reference)
+          if (!hashResult) return respond(parsed, response, "", { name: hashTool, args: { path: pinned } })
+          expect(hashResult.content).toContain(reference)
+          turns.push("record-terminal-plan")
           expect(await fs.readFile(path.join(project, pinned), "utf8")).toBe(plan)
           await recordOpenAct()
           retrospective = await pin("check", "mode: retrospective\n<!-- end CHECK handoff -->\n")
@@ -501,6 +505,10 @@ describe.skipIf(!enabled)("OpenCode model inference integration", () => {
           { action: "*", resource: "*", effect: "deny" },
           ...(role === "pdca-executor" ? [
             ...(terminal ? [{ action: pinTool, resource: "*", effect: "allow" }] : []),
+            ...(terminal ? [
+              { action: hashTool, resource: "*", effect: "allow" },
+              { action: "read", resource: "*.pdca/sf-*/rv1/report-*.md", effect: "allow" },
+            ] : []),
             ...(delegatedDo ? [{ action: "subagent", resource: "fixture-worker", effect: "allow" }] : []),
             ...(authorizeVerification || delegatedDo ? [{ action: "shell", resource: "*", effect: "allow" }] : []),
             { action: "edit", resource: "*.pdca/sf-*/rv1/report-*.md", effect: pinDenied ? "deny" : "allow" },

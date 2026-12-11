@@ -462,7 +462,7 @@ File: `.pdca/status/collection-<slug>.md`. It contains:
 - the input (the item list) and the `collection-id`;
 - the **header parameters**: `form: collection`, `plan_cap` and `lane_cap` (integers 1–32, contract
   default **4**), plus `cap_reason` when a cap is below 4. An unrecorded cap is 4, never a serialized 1;
-  `status_lint.py` rejects a `form: collection` record without both caps and a lowering without a
+  before writing the record, `pdca-executor` checks that both caps are present and a lowering has a
   reason, so a sequential run is always an explicit choice;
 - the table of groups: id, items, order, worktree, branch/ref and **status**
   (`pending` | `in-progress` | `done` | `incomplete` | `merged`). `merged` is an integrated `done`

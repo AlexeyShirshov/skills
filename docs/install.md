@@ -45,7 +45,7 @@ the primary to control a cycle, that is a reported blocker, never a reason to wi
 
 ## 2. Install the skills
 
-Install the whole skill directory: `SKILL.md`, `references/`, `assets/`, and `scripts/` where present.
+Install the whole skill directory: `SKILL.md`, `references/`, and `assets/` where present.
 Map the skills root to your host:
 
 | Host | Skills root |
@@ -89,37 +89,19 @@ For the PDCA family the global skills root is enough — OpenCode discovers
 `~/.config/opencode/skills`. The `skills-keep.txt` + `curate-skills.mjs` pack is only for skills kept
 in a custom `skills` source; if the family lives there, add the five ids to that list and rebuild it.
 
-For collection runs, `pdca-executor` stages a
-byte-identical copy of `status_lint.py` from the installed `pdca-collection/scripts/` into
-the project's `.pdca/scripts/` before first use. The source checkout
-keeps maintainer scripts and tests in `tools/pdca/` and `tests/`, outside the installed skills.
-
-**Bundled scripts.** Three runtime helpers ship inside the skill directories. Installation only
-copies files: nothing under `scripts/` runs at install time. At run time only `pdca-executor`
-invokes them, with Python, at three points:
-
-- `pdca` `scripts/check_handoff.py` — assembles the ready CHECK packet (complete `check.md`, any
-  PLAN-selected overlay sections, and the cycle brief) and prints its `{path, sha256}` pair; it
-  writes only under the workspace `.pdca/` directory.
-- `pdca` `scripts/report_ref.py` — pins a completed phase report by content hash and verifies
-  `{path, sha256}` pairs; it writes only under `.pdca/` and runs no network calls.
-- `pdca-collection` `scripts/status_lint.py` — read-only structural lint of the collection
-  status tables; it never writes or repairs a row.
-
-All three use only the Python standard library and make no network calls. Public installers such
-as `skills.sh` show independent security audits (Gen Agent Trust Hub, Socket, Snyk) before you
-confirm; read the per-file findings there before a first cycle. If your host prompts you to
-approve shell commands, that prompt is the host's permission gate for the executor's shell tool —
-the shipped executor definitions grant it because DO already needs shell access, and these
-scripts add no new privilege beyond it. `pdca-check` never runs them: it has no shell access and
-only reads the packaged handoff under `.pdca/`.
+`pdca-executor` uses the installed [handoff instructions](../skills/pdca/references/handoff.md) to
+preserve phase reports and prepare CHECK, and the collection contract to validate status writes.
+These steps require no helper scripts. Maintainer tooling and tests stay in `tools/pdca/` and
+`tests/` in the source checkout. When upgrading, refresh the executor, checker and orchestrator
+definitions with the skills so the roles use the same transport contract.
 
 Keep the durable record and drop the local by-product — add once, in the project that runs cycles:
 
 ```gitignore
-# PDCA: the status file is the durable record; evidence and staged helpers stay local.
+# PDCA: the status file is the durable record; evidence stays local.
 # A numeric `rv<k>` under a task/collection id is covered at any depth (nested items too).
 .pdca/*/**/rv[0-9]*/
+# Keep staged files left by older runs local.
 .pdca/scripts/
 ```
 

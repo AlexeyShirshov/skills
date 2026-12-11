@@ -83,7 +83,7 @@ single-lane collections of ordinary cycles. It does not support campaigns
 inside collections, multiple collection lanes, linked corrective cycles
 for integration defects, or expert review originating directly in PLAN
 or DO. A collection whose terminal item outcome cannot be represented by
-the installed status linter stays open before scheduling.
+the installed collection contract stays open before scheduling.
 
 ## Test
 

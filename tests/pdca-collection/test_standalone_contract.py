@@ -57,11 +57,14 @@ class CollectionContractTest(unittest.TestCase):
         self.assertIn("(§Lane liveness)", self.text)
 
     def test_queue_is_validated_as_data(self):
-        for phrase in ("**The queue is data.**", "scripts/status_lint.py",
-                       "**Table shape.**", "not a written status"):
-            with self.subTest(phrase=phrase): self.assertIn(phrase, self.text)
-        self.assertLess(self.text.index("scripts/status_lint.py"),
-                        self.text.index("## Collection status record"))
+        self.assertIn("**The queue is data.**", self.text)
+        self.assertIn("**not a written status**", self.text)
+        validation = " ".join(self.text.split("### Validate a status update", 1)[1]
+                              .split("### File and content", 1)[0].split())
+        for phrase in ("same number of cells", "unique item and group ids", "`attempts=0`",
+                       "read back", "prior valid state"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, validation.lower())
 
     def test_parallelism_caps_are_recorded_not_assumed(self):
         # An unrecorded plan_cap used to mean "safe" 1 and silently serialized the run.

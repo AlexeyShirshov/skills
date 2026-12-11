@@ -199,7 +199,7 @@ the user-supplied criteria if any. Never a summary, translation or reconstructio
 ### r1
 
 `not reached: no PLAN yet` — or the planner's **complete** returned report, verbatim, in its original
-language: record the whole plan by its pinned `{path, sha256}`, not a digest alone. A revision appends `### r<new>` with its own reference and
+language: record its immutable file reference per `handoff.md`. A revision appends `### r<new>` with its own reference and
 keeps every earlier `### r<k>` block byte-identical; a later block never replaces an earlier one.
 
 ## Approval record
@@ -217,7 +217,7 @@ stop-at-estimate choice. Never fabricated.
 
 `not run: <reason>` (for example `PLAN → ACT`, `DO → ACT`) — or the independent report as returned:
 verdict, per-criterion matrix `met | unmet | unverified`, findings, evidence pointers, plus its
-source reference. Record the verified `{path, sha256}` rather than transcribing the matrix. Recorded as returned; the driver does not rewrite it.
+source reference. Record that reference rather than transcribing the matrix. The driver does not rewrite it.
 
 ## ACT record
 

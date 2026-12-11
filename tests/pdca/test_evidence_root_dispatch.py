@@ -245,7 +245,7 @@ class DriverDispatchTest(unittest.TestCase):
             "before preparation or do",
             "candidate or act retrospective",
             "shell workdir does not set a checker's location",
-            "resend the unchanged {path, sha256}",
+            "resend the unchanged reference",
             "do not copy evidence to another checkout, widen permissions or restart do",
         ):
             with self.subTest(token=token):

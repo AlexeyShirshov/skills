@@ -8,7 +8,7 @@ import { campaignEnvironmentBrief, mergeCampaignEnvironment } from "./pdca-campa
 import { controlPdcaCycle, countersSchema, recoverPdcaCheck, regatherActionInstructions, regatherPdcaEvidence, regatherRoute } from "./pdca-cycle-control.js"
 import { ItemDecision, itemDecisionInstructions, ReportedOverlay, requirePdcaOverlay, terminalLabels, type CampaignDecision } from "./pdca-cycle.js"
 import { factRequestInstruction, finishPendingPlan } from "./pdca-plan.js"
-import { PdcaCallerActionRequired, pdcaSource, pdcaTurnID, pdcaTurns, requirePdcaRole, requirePdcaSkill, roleMessages, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
+import { PdcaCallerActionRequired, pdcaOriginal, pdcaSource, pdcaTurnID, pdcaTurns, requirePdcaRole, requirePdcaSkill, roleMessages, type PdcaDrive, type PdcaReport } from "./pdca-roles.js"
 
 const planner = "pdca-planner"
 const executor = "pdca-executor"
@@ -102,6 +102,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
   const preparation = await invoke(executor, "campaign:prepare", [
     context,
     `Preparation only. Pin and adopt the original incremental entry PLAN ${pdcaSource(plan)}. Write the immutable first charter at ${charterPath}, with the original task and PLAN's measurement method unchanged. No baseline measurement, runtime status, worktree, or product edit.`,
+    pdcaOriginal(plan),
     'Only after durably writing it, end with: SOFT-FACTORY {"preparation":{"path":"...","sha256":"..."}}',
     "Original task verbatim:",
     task,
@@ -130,6 +131,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
       const recorded = await wholeInvoke(executor, `campaign:record-final-check:${turn}`, [
         campaignContext,
         `Pin and record the exact whole-goal CHECK ${pdcaSource(checked)}. Preserve its actual verdict and scope. Do not change product, counters, or the preset stop outcome.`,
+        pdcaOriginal(checked),
         'For a substantive verdict, end with: SOFT-FACTORY {"verdict":"accepted"} or {"verdict":"not-accepted"}.',
         'For an explicit evidence request with allowance left: SOFT-FACTORY {"route":"regather","check":{"path":"...","sha256":"..."},"criteria":["..."],"actions":["..."],"scout":false}',
         regatherActionInstructions(allowance),
@@ -175,6 +177,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
     const finalized = await invoke(executor, "campaign:close-act", [
       campaignContext,
       `Exact campaign retrospective ${pdcaSource(lessons)}. Record it in the campaign-level Lessons learned and finalize the originating outcome ${chosen}. Preserve the step history.`,
+      pdcaOriginal(lessons),
       ...(transport ? [transport, "Preserve each escalation ID and its recorded result in Lessons learned."] : []),
       'Once the status is finalized, end with: SOFT-FACTORY {"state":"completed"}',
     ].join("\n"), undefined, executorStep)
@@ -243,6 +246,7 @@ export async function drivePdcaCampaign(input: PdcaDrive, selection: CampaignDec
         checkDispatch,
         ...(dispatchHistory ? [dispatchHistory] : []),
         `Pin the exact dispatched PLAN ${pdcaSource(current)}. Adopt it without a new PLAN. Record the checkpoint and the step's demoted base cycle skeleton inside the campaign record as open PLAN, pending outcome. Do not start DO or run the step in this turn.`,
+        pdcaOriginal(current),
         `Record this exact step PLAN reference in the shared status and in the receipt: ${JSON.stringify(stepPlanRef())}. The campaign-level copy does not replace the step artifact.`,
         kind === "current-state"
           ? "Open the current-state step; DO may calculate the chosen value, not change product files. There is no accepted baseline until independent CHECK and ACT."
