@@ -71,6 +71,12 @@ requirement. There is no global canonical .NET command set or exit-code table to
   available identity, not a mandatory hash, manifest or `committed == tested` gate. Once a matching
   build is verified, use it with `--no-build`; launching collection or CHECK is not by itself a reason
   to recompile. A docs-only change claims no build receipt and needs none.
+- **Parameterize temporary probes.** Use one compatible project with runtime selectors for
+  provider, scenario and inputs. Build once per equivalent set of compiled inputs and configuration,
+  including probe sources and dependencies. Run the selected cases separately as needed and record
+  each provider's actual results. A new process, connection or CHECK round needs no project clone.
+  Split projects only for a concrete isolation need such as incompatible dependency versions.
+  Keep `bin`, `obj` and custom output paths in scratch under the base probe retention rule.
 - **Build the original project.** When CHECK needs a build, run the project-configured command on the
   original candidate in its checkout. Persist the build evidence, not a buildable project copy, under
   `evidence_root`; leave `.csproj` and other product files in the checkout.

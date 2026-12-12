@@ -58,6 +58,11 @@ using PLAN's method (§Campaign goal and measurement).
 
 - **Probe** — in-step computation, measurement or action bounded by a decision and observable
   outcomes, not minutes. No new PLAN or per-probe CHECK; approvals still apply.
+- **Harness reuse.** Keep a working harness per compatible campaign workload across steps and
+  CHECK rounds. Return its location and pinned source reference in the DO result for the next
+  dispatch. Extend the working version, never prior evidence. On resume, restore missing scratch
+  from the pinned version. Bind each run to its own step and candidate; reusing the harness alone
+  proves neither build nor result equivalence. Isolate concurrent writers.
 - **Increment** — resolution of the chosen part or question: a justified result change or
   decision-relevant knowledge. Several cheap related probes can yield one increment.
 - **Step** — bounded unit with an observable result and a stop condition, never the whole project.

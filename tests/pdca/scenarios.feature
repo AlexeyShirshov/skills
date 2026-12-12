@@ -408,6 +408,21 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/references/check.md §Feasibility review
       # source: skills/pdca/references/plan.md §Feasibility review after a spent allowance
 
+    @U12 @uncovered @simulated
+    Scenario: U12 A campaign adds one missing provider comparison without cloning projects
+      Given five providers share a compatible temporary project and a frozen candidate
+      And the summary omits per-connection counts recorded in four provider logs
+      And only the fifth provider lacks a matched control for a new input
+      When CHECK reconciles the logs and requests the missing observation
+      Then DO runs only the missing comparison using the same build if its compiled inputs match
+      When a later step needs a new observation that changes the probe source
+      Then DO extends and rebuilds the working harness without cloning a project per provider
+      And earlier run sources and results remain readable after disposable build outputs are removed
+      # source: skills/pdca/references/check.md §Evidence packaging
+      # source: skills/pdca-coder/SKILL.md §Semantic probes
+      # source: skills/pdca-dotnet/SKILL.md §.NET toolchain and commands
+      # source: skills/pdca-incremental/SKILL.md §Probe, increment and step
+
     @U6 @uncovered @simulated
     Scenario: U6 A planner dispatch times out, is confirmed failed, then fails again
       Given an incident-derived simulation, not a real project run

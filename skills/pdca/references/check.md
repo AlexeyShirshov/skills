@@ -60,10 +60,14 @@ evidence that is absent or inconsistent, CHECK names the affected criteria, exac
 proving action, consolidating the needed evidence into one request per round. Reuse usable results.
 If applicability depends on the candidate, specify how to identify the affected cases and what to
 verify for each in the same round. An inventory of affected cases does not prove their behavior.
+Before requesting another execution, name the observation missing from the applicable results.
+If only the summary lacks detail, inspect the relevant records or request extraction from existing
+logs first. If a rerun is necessary, request only the missing or invalidated cases where separable.
 If existing tests cannot exercise the required behavior, request an executable probe for the named
-case. DO may write and run a temporary verification probe on the frozen candidate, then remove the
-probe from the candidate and retain its evidence. If CHECK confirms that required behavior or a
-test required as part of the deliverable is missing, route corrective DO to implement it.
+case, identifying any reusable harness. DO may write and
+run a temporary verification probe on the frozen candidate without changing the deliverable.
+Retain the probe evidence. If CHECK confirms that required behavior or a test required as part
+of the deliverable is missing, route corrective DO to implement it.
 
 ## Candidate identity
 

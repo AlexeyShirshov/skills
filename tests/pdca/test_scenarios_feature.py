@@ -40,6 +40,7 @@ EXPECTED_IDS = (
     *(f"U{i}" for i in range(1, 7)),
     "U10",
     "U11",
+    "U12",
 )
 
 STEP = re.compile(r"^(Given|When|Then|And|But)\s")

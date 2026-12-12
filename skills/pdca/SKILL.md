@@ -458,7 +458,7 @@ not establish content correctness. Slide-marker words — "should work", "probab
 
 The cycle's **persistent PDCA state and evidence** live under one fixed project-root `.pdca/`
 (`git rev-parse --show-toplevel`). For separate worktrees use `references/driver.md` §Dispatch transport.
-Product edits and temporary scratch are not PDCA state.
+Product edits and scratch are not PDCA state.
 
 ```text
 .pdca/
@@ -466,18 +466,20 @@ Product edits and temporary scratch are not PDCA state.
 └─ <task>/rv<k>/       # primary evidence for the criteria, such as run logs
 ```
 
-- **Status path.** The driver passes an explicit `status_path` locating the current cycle's record;
-  the Bounded Execution default is `.pdca/status/<task>-<N>.md`, while an inheriting form may keep one
-  file for several cycles.
+- **Status path.** Pass `status_path` (bounded default `.pdca/status/<task>-<N>.md`); inheriting
+  forms may share one file across cycles.
 - **Evidence root.** The driver passes an explicit `evidence_root` in every DO dispatch — the initial
   one, a follow-up and a CHECK-directed re-gather alike — with the contract default
   `.pdca/<task>/rv<k>/` and attempts under `attempts/`. Evidence artefacts handed to CHECK are
-  **persisted** there: full logs and other primary results for the criteria. Temporary scratch files may live
+  **persisted** there, including full logs. Temporary scratch files may live
   outside `.pdca/` (a `TMPDIR`), but they are never the only source: the full log or artefact behind
   a result is written under `evidence_root` before DO returns, so CHECK can read the proof within its
   evidence scope. The product files themselves stay wherever the task puts them — evidence never
   relocates an original. Package only proof of the result, not copies of product changes, per
   `references/check.md` §Evidence packaging.
+- **Probe retention.** Pin temporary probe sources, settings and results per run in `evidence_root`.
+  Keep reproducible builds in scratch; remove only owned outputs once verification, reuse and
+  recovery needs end.
 - **Every write is by `pdca-executor`** — planner, check, escalate and the driver have no file
   write permissions for the record. Pin **source reports** once: the executor captures PLAN, DO,
   CHECK and retrospective originals under `evidence_root` and records their immutable references

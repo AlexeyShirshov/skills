@@ -409,6 +409,19 @@ establish the claim. This is an implementation-strategy choice, not a separate p
 test owed by every task; record a failing probe honestly and keep the affected-project inner loop and
 planned integration boundary.
 
+For each missing observation, use the first applicable option:
+
+1. Run an existing test with the needed diagnostics. A terse summary alone calls for inspecting
+   the existing run, not a new probe.
+2. During implementation, add a permanent regression case in the existing suite when the behavior
+   belongs in the deliverable. Preserve baseline tests. A CHECK evidence-only request keeps the
+   candidate frozen; a missing required deliverable test needs corrective DO.
+3. Reuse or extend a compatible temporary harness outside the deliverable.
+4. Create a separate harness only when none fits. State the concrete incompatibility in the DO result.
+
+Keep the observation independent of the behavior under test: for example, a counter that disables
+batching cannot establish a batched send count. Confirm the expected path with a matched control.
+
 ### Parallel DO streams
 
 **Code, tests and prose docs are worked independently and may run in parallel** in DO, each derived
