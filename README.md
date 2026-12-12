@@ -145,6 +145,12 @@ Invoke a skill by name, e.g. in an opencode session:
   shortfall is a loop-back inside the step, and the campaign closes only on a whole-goal check. A
   campaign can also run as a `campaign` item of a collection batch.
 
+If CHECK reports `unverified`, see [how to read the result](docs/guide/read-the-result.md).
+CHECK reuses applicable evidence and requests only missing observations. If no available action
+can establish a mandatory criterion after its evidence rounds and no external failure blocks
+the check, [PLAN must reassess feasibility](docs/pdca-guide.md#when-evidence-runs-out).
+For code tasks, see [when to reuse tests and probes](docs/pdca-coder.md#choose-a-check).
+
 ## Tests
 
 The source checkout keeps each skill's test suite in `tests/<skill>/`, outside the

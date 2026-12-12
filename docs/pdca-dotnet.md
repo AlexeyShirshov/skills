@@ -57,6 +57,12 @@ is no global canonical .NET command set or exit-code table to invent here.
   including uncommitted changes. `HEAD` alone is not that identity. A docs-only change claims no build
   receipt and needs none. Record the actual state identity and log, not a mandatory hash, manifest or a
   `committed == tested` gate.
+- **Share a probe project across compatible providers.** Select the provider, scenario, and inputs
+  at runtime. For example, if four providers have valid results and the fifth lacks a control,
+  run only that comparison against the matching build. Record results separately for each provider.
+  Rebuild when compiled inputs, including probe sources, dependencies, or build settings, change.
+  Split projects only for isolation needs such as conflicting dependency versions. Keep `bin`,
+  `obj`, and custom build outputs in scratch space.
 - **Selectors must match the configured runner.** Use the fully qualified name where that runner needs
   it; `dotnet test <project> --no-build --filter <selector>` is one form, a project runner with its own
   `-class`/`-method` selection is another. A selector matching zero cases proves nothing: `0 selected` is

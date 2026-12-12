@@ -137,10 +137,11 @@ terminal closure without CHECK keeps `CHECK: not run` and stays honest; `No new 
 after actual analysis. Work discovered during finalization goes back to DO and a fresh CHECK, or
 invalidates the accepted snapshot; it is never slipped into ACT.
 
-**Returns.** `CHECK → DO` is an implementation defect: the criteria are sound but the result fails
-them. `CHECK → PLAN` is a contract defect: the criteria are contradictory, unverifiable or do not
-cover the original requirements. Only CHECK routes a contract defect, and only a genuine revision of
-the result contract changes `r`. There is **no `DO → PLAN`**: a DO that cannot finish goes to ACT.
+**Returns.** CHECK sends implementation fixes and requests for missing evidence to DO. It sends
+contradictory, unverifiable, unachievable or incomplete criteria to PLAN. CHECK must also
+[return to PLAN after exhausting the available ways to verify a mandatory criterion](pdca-guide.md#when-evidence-runs-out)
+unless a recoverable external failure blocks verification. Only a substantive change to the result
+or criteria changes `r`. There is **no `DO → PLAN`**: a DO that cannot finish goes to ACT.
 
 **Whole-goal acceptance.** Accepting a cycle accepts its own scope only. `done` is reserved for an
 accepted **whole-goal** CHECK covering every original mandatory requirement — the whole task in

@@ -279,7 +279,8 @@ CHECK has three independent exits.
 - **CHECK → PLAN** — a criteria/contract defect: contradictory, unverifiable or unachievable
   criteria, or criteria that do not cover the original requirements and the explicit cycle scope. A
   failed candidate alone is not proof that a criterion is unachievable. Only CHECK routes a contract
-  defect, and the planner re-examines the finding with its facts itself.
+  defect. CHECK also requests a feasibility review when it runs out of ways to verify a mandatory
+  criterion, even if it hasn't established a contract defect.
 - **CHECK → ACT** — all criteria are `met` on actual evidence, no mandatory requirement is
   `unmet`/`unverified`, and cross-part consistency is verified. The same exit carries the terminal
   case: the revision's attempts are exhausted and the mandatory expert review found no criteria
@@ -287,6 +288,26 @@ CHECK has three independent exits.
 
 A result cannot be accepted while a mandatory requirement is unmet or unverified. An aggregate score
 cannot compensate. A local PASS never proves a whole goal.
+
+### When evidence runs out
+
+Each distinct proving action gets up to two evidence rounds per plan revision. The limit applies
+to the work, not the criterion. Renaming the action doesn't renew it. For example, two runs may
+show that two readers were open at once while leaving open whether the database serialized the queries.
+
+If a mandatory criterion remains `unverified` after those rounds, CHECK reports `not accepted`:
+
+1. If another available action can distinguish the outcomes, CHECK requests it from DO.
+2. If a documented resource, access, or transport failure prevents observation, the same CHECK
+   stays pending until availability changes. A completed run that showed a failure still counts.
+3. Otherwise CHECK **must return to PLAN** before STOP or a campaign step boundary. It identifies
+   the criterion, what each action showed, and which outcomes remain indistinguishable.
+
+PLAN reassesses its derived criteria and whether DO can make the missing behavior observable
+within scope. In the example, the missing fact is whether the second query starts before the first
+finishes. DO and CHECK choose how to observe it. A different instrument doesn't reset attempts or
+spent rounds. PLAN preserves your requirements and supplied criteria. If neither approach is
+feasible, PLAN explains why before seeking clarification or returning a terminal outcome.
 
 ### ACT's exits
 
@@ -876,6 +897,7 @@ names a section.
 | PLAN defines the result contract and the terminal outcomes | `skills/pdca/SKILL.md §PLAN`; `skills/pdca/references/plan.md §Terminal PLAN outcomes` |
 | DO has two outcomes and never returns to PLAN | `skills/pdca/SKILL.md §DO` |
 | CHECK's method choice, matrix and three exits | `skills/pdca/SKILL.md §CHECK`; `skills/pdca/references/check.md §Verify the result · §Matrix and findings · §Verdict and routing` |
+| Exhausted evidence rounds | `skills/pdca/references/check.md §Feasibility review`; `skills/pdca/references/plan.md §Feasibility review after a spent allowance` |
 | ACT closing, STOP and the status skeleton | `skills/pdca/SKILL.md §ACT`; `skills/pdca/references/act.md §Closing order`; `skills/pdca/references/act.md §Status file` |
 | The four counters | `skills/pdca/SKILL.md §State machine and counters` |
 | Evidence over assertion | `skills/pdca/SKILL.md §Evidence over assertion` |

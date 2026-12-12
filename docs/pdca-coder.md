@@ -304,6 +304,23 @@ A missing specialist follows the same generic-role path. Skills load on demand f
 using the repository's declared names. An inlined specialist checklist keeps its measurable artifacts —
 counts, `file:line`, rule IDs — rather than only its topic list.
 
+### Choose a check
+
+If the summary says “5 passed” but omits the count for each connection, CHECK first looks for
+those counts in the run logs. If only one case lacks a measurement, CHECK requests just that
+case when it can run separately. DO uses the first option that can supply the observation:
+
+1. Run an existing test with the diagnostics needed for the criterion.
+2. During implementation, add a regression case to the existing suite if it belongs in the
+   deliverable. Preserve baseline tests. If CHECK finds a required test missing, it sends the
+   fix to DO separately from evidence gathering.
+3. Reuse or extend a compatible temporary probe outside the frozen candidate.
+4. Create a separate probe only if the other options don't fit. Record why in the DO result.
+
+Check that the instrument preserves the path under test. For example, if installing a counter
+disables batching, its numbers describe the fallback path. Confirm batching with a matching
+control before comparing send counts.
+
 ## Code-specific DO and ACT deltas
 
 ### Parallel DO streams
@@ -427,5 +444,6 @@ remains recoverable.
 | Code-specific criteria forms | `skills/pdca-coder/SKILL.md §Code-specific plan deltas` |
 | CHECK deltas, applicable lenses and code audit | `skills/pdca-coder/SKILL.md §Code-specific check deltas` |
 | Evidence rules, command forms and test safety | `skills/pdca-coder/SKILL.md §Code evidence requirements`; §Build and test command forms; §Test run safety (every phase — DO and CHECK) |
+| Test and probe selection | `skills/pdca-coder/SKILL.md §Semantic probes`; `skills/pdca/references/check.md §Evidence packaging` |
 | Security boundaries and specialists | `skills/pdca-coder/SKILL.md §Security boundaries`; §Optional specialists |
 | Parallel DO streams, worktrees and ACT additions | `skills/pdca-coder/SKILL.md §Parallel DO streams`; §Worktree sub-tasks; §Status, ACT and handoff additions |

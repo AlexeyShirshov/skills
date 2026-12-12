@@ -8,7 +8,13 @@ If the agent says a run is over, use the status file and evidence to distinguish
 2. In CHECK, trace each mandatory criterion to the evidence it needs. `met` means the evidence supports it; `unmet` means the result fails it; `unverified` means the evidence is insufficient. Neither of the latter two permits acceptance.
 3. In ACT, confirm what actually closed. A passing campaign step doesn't prove the whole campaign; a collection with an unfinished item isn't fully done even if the merged subset passes. A pause preserves a checkpoint. `STOP` closes the run without acceptance.
 
-PDCA keeps the candidate in its checkout. Look under `.pdca/` for run logs, measurements, or observations. The recorded reference points to the original report. Existing evidence counts when the relevant inputs and conditions still apply.
+For `unverified`, look for the missing observation and the next action. After two rounds for the
+same action, CHECK can request a different check, pause for a documented external failure, or
+[return to PLAN for a feasibility review](../pdca-guide.md#when-evidence-runs-out).
+
+PDCA keeps the candidate in its checkout. Look under `.pdca/` for logs, measurements, and the
+source and settings of any temporary probe used for the run. Reproducible build outputs may
+be gone. Existing results count when their relevant inputs and conditions still apply.
 
 Some PLAN outcomes go straight to ACT without DO or CHECK: undetermined criteria, an unmeasurable goal under the available means, proven infeasibility under the constraints, or an already-established requested result. For the last case, inspect the derivation rather than looking for a PASS.
 

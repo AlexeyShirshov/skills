@@ -389,9 +389,16 @@ If the step falls short, the route follows the base phase contracts: an implemen
 genuine revision (`r+1`). A DO that **cannot finish** goes straight `DO → ACT`, which finalizes
 `blocked`/`incomplete` with cause, evidence and residual requirements: the step is **not credited**,
 the campaign is **blocked** with that residual work, and the failure neither reboots the step, erases
-history, earns an increment, nor advances to the next step. A red result is kept. Exhaustion follows
-the base counters and escalation — escalation or an ACT-finalized STOP with the recorded remainder,
-never a silent move on.
+history, earns an increment, nor advances to the next step. A red result is kept.
+
+Exhausting implementation attempts triggers the base escalation rules. Exhausting evidence rounds
+for a mandatory criterion triggers [review within the same step](pdca-guide.md#when-evidence-runs-out)
+before any step boundary decision. The referral itself doesn't change `r` or `n`.
+
+Keep a compatible working probe across steps and CHECK rounds. DO records its location and pins
+the source, settings, and results for each run under `evidence_root`. Extend the working copy,
+leaving earlier evidence intact. On resume, restore missing scratch files from the pinned source.
+Reusing a probe doesn't establish that its previous build or results apply to a new candidate.
 
 ### 8.4. Step boundary
 
