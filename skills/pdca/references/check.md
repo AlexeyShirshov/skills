@@ -186,7 +186,8 @@ whole goal.
   the same criterion has exhausted its allowance.
 - **→ PLAN** — a real criteria defect: criteria wrong or incomplete against the original
   requirements, contradictory, unjudgeable, or actually unachievable. A failed implementation or a
-  failed verification method is not such a defect.
+  failed verification method is not such a defect. For a mandatory gap after a spent allowance,
+  apply §Feasibility review even if no criteria defect has yet been established.
 - **→ ACT** — the result is accepted; or the terminal case of the base contract's §CHECK and
   §Escalation — expert review (`pdca-escalate`): the current revision's attempts are exhausted and
   the mandatory expert review found no criteria defect, so ACT finalizes `incomplete`/`STOP` with no
@@ -200,10 +201,18 @@ different actions, even under the same criterion. Record the action ID, criteria
 in status. Keep the same ID for the same work across requests; changes to wording, criterion IDs,
 or grouping do not renew the allowance. Continuing an interrupted assignment uses the same round.
 
-If an action exhausts its allowance and required evidence is still missing, leave the criterion
-`unverified` and report the actual diagnostic. Keep routing other available proving actions for
-that criterion. Once no available action can close the gap, return `not accepted` and apply
-§Recoverable CHECK blocker after a spent allowance where applicable.
+### Feasibility review
+
+When an action exhausts its allowance and a mandatory criterion remains `unverified`, return
+`not accepted` and route by the evidence:
+
+1. If another available proving action can close the gap, route it to DO.
+2. If an external failure prevents obtaining the evidence, apply §Recoverable CHECK blocker after
+   a spent allowance below.
+3. Otherwise **CHECK → PLAN is mandatory** before any STOP or campaign boundary decision. Report
+   the criterion ID and source, the attempted actions and rounds, their diagnostics, and which
+   outcomes the evidence cannot distinguish. Explain why no available action closes the gap.
+   Request a review of judgeability and achievability, not a choice of verification tool.
 
 ### Recoverable CHECK blocker after a spent allowance
 

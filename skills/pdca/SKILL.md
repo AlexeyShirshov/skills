@@ -388,13 +388,13 @@ also inlines the retrospective contract from `references/act.md`.
 
 **Resource-blocked CHECK pauses under §Recovery; no new exit:**
 
-- **CHECK → DO** — an implementation defect: the criteria are sound but the result does not meet
-  them, or evidence the chosen method needs is missing. A missing report is re-gathered into the
+- **CHECK → DO** — an implementation defect or missing evidence. A missing report is re-gathered into the
   cycle's `evidence_root` (§Workspace and durable status) and is not a counted defect or attempt
   until the facts are in.
 - **CHECK → PLAN** — a criteria/contract defect: criteria contradictory, unverifiable or
   unachievable, or not covering the original requirements and explicit cycle scope. Only CHECK routes
-  such a defect; the planner re-examines the findings with their facts, copying no verdict. No
+  such a defect; the planner re-examines the findings with their facts, copying no verdict.
+  CHECK → PLAN is also mandatory under `references/check.md` §Feasibility review. No
   revision excludes, weakens, rewrites or replaces a user requirement or user-supplied criterion, or
   narrows the goal for a PASS; only a new explicit user instruction changes those. PLAN can address
   missing coverage with a derived criterion or a direct requirement reference. An irresolvable defect

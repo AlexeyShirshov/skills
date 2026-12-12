@@ -142,6 +142,7 @@ does not turn a request for a value into a request for an explanation. An explan
 note or a smaller goal is another object, and a plan that would deliver one is a plan for a different
 task — the route is the terminal outcome above.
 
+For exhausted proving work, complete §Feasibility review after a spent allowance first.
 A proven contradiction that makes the original task with its supplied criteria unachievable is
 `original task is infeasible under the stated constraints`. Where an ambiguity or an unverifiable
 criterion remains after authorized gathering and derivation under §Criteria, apply §User clarification
@@ -345,6 +346,23 @@ step and adds no call.
 
 The report never contains a **unit decomposition**, unit dependencies or priorities: execution
 units are DO's, and a plan that assigns them is not this contract.
+
+## Feasibility review after a spent allowance
+
+On a CHECK referral for exhausted proving work, including on resume, reassess each unresolved
+criterion against the original requirement and actual constraints. Distinguish an unattainable
+outcome from one the current evidence cannot distinguish from failure. Preserve user requirements
+and supplied criteria verbatim.
+
+- Correct a defective PLAN-derived criterion or result contract under §Revision accounting.
+- If the contract is sound, assess whether DO can make the missing distinction observable within
+  scope, including by creating new observation capability. State what must become distinguishable
+  and why it is feasible. Return actionable work through the driver to DO under the existing
+  contract and approval rules; DO and CHECK choose how. Preserve the candidate for evidence-only
+  work, counters, defect history and spent allowances. A renamed retry is not new work.
+- Only if neither path is feasible, document the specific constraint ruling out each path and
+  apply §User clarification or §Terminal PLAN outcomes. Spent rounds or unchanged logs alone
+  cannot justify termination. Do not send the same unresolved gap back unchanged for another CHECK.
 
 ## Revision accounting
 

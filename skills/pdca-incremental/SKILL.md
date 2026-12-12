@@ -446,7 +446,9 @@ genuine revision (`r+1`). A DO that **cannot finish** goes straight `DO → ACT`
 `blocked`/`incomplete` with cause, evidence and residual requirements: the step is **not credited**,
 the campaign is **blocked** with that residual work, and the failure neither reboots the step, nor
 erases history, nor earns an increment, nor advances to the next step. A red result is kept.
-Exhaustion follows the base counters and escalation — escalation or an ACT-finalized STOP with the
+Apply the base feasibility review (`references/check.md`) within the current step before any boundary
+decision on exhausted proving work. Substantive attempt exhaustion follows the base counters and
+escalation — escalation or an ACT-finalized STOP with the
 recorded remainder, never a silent move on.
 
 ### Step boundary

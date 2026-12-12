@@ -395,6 +395,19 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/SKILL.md §Recovery
       # source: skills/pdca/SKILL.md §State machine and counters
 
+    @U11 @uncovered @simulated
+    Scenario: U11 Exhausted observations require feasibility review inside the step
+      Given a mandatory criterion requires overlapping operations on a shared handle
+      And both rounds measured overlapping reader lifetimes consistent with serial execution
+      And no available action distinguishes the outcomes and no external failure blocks observation
+      When CHECK reports the criterion unverified
+      Then CHECK returns not accepted and sends the gap and spent actions to PLAN before step closure
+      When PLAN finds that DO can make unfinished operations observable within scope
+      Then DO receives the distinguishing outcome under the unchanged contract
+      And no counter, spent allowance or defect history resets and no user requirement is weakened
+      # source: skills/pdca/references/check.md §Feasibility review
+      # source: skills/pdca/references/plan.md §Feasibility review after a spent allowance
+
     @U6 @uncovered @simulated
     Scenario: U6 A planner dispatch times out, is confirmed failed, then fails again
       Given an incident-derived simulation, not a real project run
