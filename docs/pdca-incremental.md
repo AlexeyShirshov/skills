@@ -433,7 +433,9 @@ instruction both stay recorded verbatim, and nothing on the original task is sil
 `unreachable` requires proof that no remaining route can satisfy the goal within bounds. A quantitative bound is useful only when justified; an unavailable prerequisite can also be decisive.
 
 Every non-`met` row is finalized **in ACT**, not on a separate terminal path. A step's `PLAN → ACT`
-terminal outcome stays a cycle close in ACT: a **proven infeasible original task** projects to
+terminal outcome stays a cycle close in ACT. If a governing rule forbids the required result,
+record `stopped` even if PLAN calls the task infeasible. Quote the rule and the permission needed
+to resume. Infeasibility proven independently of that restriction maps to
 `unreachable`, a goal that cannot be verified projects to `blocked`, and undetermined criteria project to `blocked` or `stopped` as the evidence warrants. An entry-only terminal PLAN opens no campaign runtime. An `already-established` PLAN does not replace whole-goal CHECK in an open campaign. Under
 `blocked`/`stopped` the chain does not pretend to be closed: the next session continues from the last
 accepted basis and the residual work recorded by ACT, and invariant 5 decides whether the campaign is

@@ -69,6 +69,12 @@ and criteria. `accepted` covers that scope only: the entire bounded task or one 
 `done` requires a whole-goal CHECK on every original mandatory requirement. Local acceptance
 never waives a requirement, even across revisions or steps.
 
+Starting with the primary's first delegation, quote applicable governing clauses and exceptions
+verbatim with their sources. Keep interpretations and descriptions of existing behavior separate.
+Preserve those originals with the task for later handoffs. On resume, compare them with current
+instructions before continuing affected work. Send discrepancies to PLAN with both versions;
+keep the accepted history and counters intact.
+
 ### Roles and host requirements
 
 A **role** comprises responsibilities, permissions and required model tier; a configured subagent or

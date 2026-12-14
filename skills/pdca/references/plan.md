@@ -42,6 +42,20 @@ through the driver before deciding; an inaccessible handoff is not an infeasible
 ### Key assumptions and early probes
 
 **Before deciding readiness or refusal**, check the authority of decision-critical inputs.
+At entry and on re-entry, compare the requested result with the governing clauses and any
+applicable exceptions **before choosing a form, authorizing a probe or opening a step**.
+Distinguish the behavior to change from a rule that must still hold. If a decisive rule is
+given only as a summary (even one labeled binding), or a missing fact could change
+authorization or form, keep PLAN pending
+and request the exact source or fact through the driver. Do not defer this to a baseline step.
+An implementation unknown alone need not delay selection.
+
+If the result itself requires a forbidden action and no applicable exception permits it,
+return `original task is infeasible under the stated constraints` with cause
+`authorization conflict`. Quote the rule and affected requirement, identify the narrow
+permission needed to resume and leave technical feasibility open unless independently proven.
+A forbidden approach alone does not rule out the goal.
+
 If a brief calls scope or design unsettled, first request any later approved specification
 or owner decision applicable at the task anchor through the driver from `pdca-scout`.
 This also applies in autonomous mode. Keep the same PLAN pending for the answer. Once the
@@ -98,7 +112,7 @@ cannot cancel a supplied criterion or settle a contradiction. If success is defi
 **Compatibility decision.** Assess the requested deliverable and the authorized stage separately.
 A planning-only restriction permits a requested plan. If the task requires implementation
 and that restriction still governs, implementation is infeasible **under the stated
-constraints**. Report the authorization needed, not technical impossibility or missing
+constraints**. Report `authorization conflict` and the authorization needed, not technical impossibility or missing
 criteria. A plan cannot replace delivery. Design approval, autonomy and permission to
 commit do not themselves authorize breaking changes.
 
