@@ -84,6 +84,7 @@ untouched, and vice versa.
 | quota-only sources | `openai` (bare 429 is transient there) |
 | availability probe | every `5 min` while degraded (one request per process); also once at start (max 5s wait) |
 | cooldown per source | `7d` (backstop); `ZEN_FAILOVER_RESET_<SOURCE>` = `5h`, `7d`, `month` |
+| log | `<tmpdir>/opencode/zen-failover.log` (override with `ZEN_FAILOVER_LOG`) |
 
 Env overrides: `ZEN_FAILOVER_RULES`, `ZEN_FAILOVER_MAP`
 (`src/model=dst/model[#variant],...`), `ZEN_FAILOVER_QUOTA_ONLY` (comma list, default
@@ -92,7 +93,10 @@ Env overrides: `ZEN_FAILOVER_RULES`, `ZEN_FAILOVER_MAP`
 `ZEN_FAILOVER_WINDOW_MS`, `ZEN_FAILOVER_RESET_<SOURCE>`, `ZEN_FAILOVER_RESET_AT`
 (tests, overrides all), `ZEN_FAILOVER_LOG`, `ZEN_FAILOVER_DEBUG=1`.
 
-Log: `/tmp/opencode/zen-failover.log` (override with `ZEN_FAILOVER_LOG`).
+Log: `<tmpdir>/opencode/zen-failover.log`, where `<tmpdir>` is the OS temp
+directory (`/tmp` on Linux, so `/tmp/opencode/zen-failover.log` there;
+`%TEMP%` on Windows). Override with `ZEN_FAILOVER_LOG`. The log directory is
+created if it does not exist.
 
 ## Install
 
