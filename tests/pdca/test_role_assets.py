@@ -169,14 +169,16 @@ class SourceParityTest(unittest.TestCase):
                     f"{role} must name the owner of its contract",
                 )
 
-    def test_net_inner_loop_and_semantic_tool_policy(self) -> None:
+    def test_net_build_evidence_and_semantic_tool_policy(self) -> None:
         skill = (FAMILY / "pdca-dotnet/SKILL.md").read_text(encoding="utf-8")
         for token in (
-            "inner loop",
-            "whole-solution",
+            "compiled product and test inputs, dependencies and effective settings",
+            "including uncommitted changes",
+            "concurrent builds need isolated outputs and adequate capacity",
+            "zero or wrong selection is not a pass",
         ):
             with self.subTest(token=token):
-                self.assertIn(token, skill)
+                self.assertIn(token, " ".join(skill.split()))
 
         # Keep the optional-tool policy in the source contract and both localized
         # guides, without coupling parity to every sentence of the explanation.
@@ -186,21 +188,21 @@ class SourceParityTest(unittest.TestCase):
                 skill,
                 "### Semantic tooling for C# symbols",
                 "Roslyn is one possible method",
-                "Higher-priority host/project policies and permissions take precedence",
+                "Higher-priority host/project requirements and permissions govern",
             ),
             (
                 "English guide",
                 (REPO / "docs/pdca-dotnet.md").read_text(encoding="utf-8"),
-                "### 3.1. Semantic tooling for C# symbols",
-                "Roslyn is one possible method, not a requirement",
-                "Higher-priority host/project policies and permissions take precedence",
+                "## Build, test, and symbol evidence",
+                "Roslyn is one option",
+                "Project, host, and user requirements determine the mandatory tooling",
             ),
             (
                 "Russian guide",
                 (REPO / "docs/ru/pdca-dotnet.md").read_text(encoding="utf-8"),
-                "### 3.1. Семантические инструменты для C#-символов",
-                "Roslyn — один из возможных инструментов, а не требование",
-                "Приоритет имеют политики и разрешения хоста/проекта",
+                "## Доказательства сборки, тестов и привязки символов",
+                "Roslyn — один из вариантов",
+                "Обязательные инструменты и методы определяются требованиями проекта, среды и пользователя",
             ),
         )
         for label, document, *anchors in policy_docs:

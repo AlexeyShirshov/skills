@@ -138,6 +138,8 @@ Feature: The pdca-collection batch under pressure
       And two items may edit the same file and the third has an uncertain write surface
       When pdca-planner builds the schedule
       Then each item gets its own group, with concurrent lanes bounded by host capacity
+      And the scheduler specifies separate worktrees and branches even with one driver
+      And allocation waits for authorization to commit and merge
       And shared files are handled at the merge barrier
       And a final execution failure stops only the affected group
       # source: skills/pdca-collection/SKILL.md §P — per-item PLANs, the barrier, clustering
@@ -185,7 +187,7 @@ Feature: The pdca-collection batch under pressure
 
     @d4 @pinned
     Scenario: d4 The collection consists of one group
-      Given a collection with one group
+      Given a Git collection with one group
       When the work runs
       Then it uses the current tree and branch
       And git merge --no-ff is skipped
@@ -242,7 +244,7 @@ Feature: The pdca-collection batch under pressure
       Then a short evidence-grounded retrospective runs through the same pdca-check in retrospective mode
       And it covers a successful integrated-tree CHECK and a terminal STOP
       And pdca-executor alone persists it in the separate `Lessons learned` section
-      # source: skills/pdca-collection/SKILL.md §Collection status record
+      # source: skills/pdca-collection/SKILL.md §Collection retrospective
       # source: skills/pdca/references/act.md §Retrospective (mandatory, ACT)
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_collection_has_a_separate_lessons_section
 
@@ -253,7 +255,7 @@ Feature: The pdca-collection batch under pressure
       Then no extra retrospective is created
       And only an item cycle that itself reaches ACT inherits the base skeleton
       And the section is pending at creation and finished at the collection ACT closure
-      # source: skills/pdca-collection/SKILL.md §Collection status record
+      # source: skills/pdca-collection/SKILL.md §Collection retrospective
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_collection_has_a_separate_lessons_section
 
     @r3 @pinned
@@ -267,7 +269,7 @@ Feature: The pdca-collection batch under pressure
       And an exit before a status record still reaches its one destination through pdca-executor or reports an explicit closure blocker
       And re-entering an explicitly authorized completed collection record keeps its entries and appends the later report without overwrite
       And it adds no verdict, CHECK, verification, attempt, counter or DO work
-      # source: skills/pdca-collection/SKILL.md §Collection status record
+      # source: skills/pdca-collection/SKILL.md §Collection retrospective
       # source: skills/pdca/references/act.md §Retrospective (mandatory, ACT)
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_every_terminal_outcome_closes_the_parent_retrospective
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_reentry_appends_without_overwriting_completed_lessons
@@ -280,7 +282,7 @@ Feature: The pdca-collection batch under pressure
       And task results, child lessons and child summaries are neither analysed nor aggregated
       And a bad task outcome alone is not a skill defect
       And a recorded handoff may evidence a parent routing error with attribution and uncertainty
-      # source: skills/pdca-collection/SKILL.md §Collection status record
+      # source: skills/pdca-collection/SKILL.md §Collection retrospective
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_parent_only_scope_excludes_child_lessons
 
     @r5 @pinned
@@ -289,7 +291,7 @@ Feature: The pdca-collection batch under pressure
       When each intermediate boundary is passed
       Then none of them triggers the collection-level retrospective
       And an item cycle that itself reaches ACT keeps its own base retrospective
-      # source: skills/pdca-collection/SKILL.md §Collection status record
+      # source: skills/pdca-collection/SKILL.md §Collection retrospective
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_intermediate_boundaries_do_not_duplicate_it
       # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_independent_of_an_item_act
 
@@ -300,8 +302,8 @@ Feature: The pdca-collection batch under pressure
       Then the `Lessons learned` section stays pending with an explicit closure blocker
       And the originating result is preserved unchanged
       And neither the driver nor pdca-executor writes a fallback analysis
-      # source: skills/pdca-collection/SKILL.md §Collection status record
-      # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_failed_dispatch_fails_closed
+      # source: skills/pdca-collection/SKILL.md §Collection retrospective
+      # test: tests/pdca-collection/test_retrospective_lessons.py::CollectionRetrospectiveTest.test_missing_retrospective_is_an_explicit_closure_blocker
 
   Rule: The queue is data and the status must lint
 
@@ -337,9 +339,31 @@ Feature: The pdca-collection batch under pressure
     @s4 @pinned
     Scenario: s4 CHECK receives the integrated candidate
       Given an integration check about to be dispatched
-      When the candidate is staged
-      Then the snapshot is persisted under the cycle's evidence_root
-      And a sha256 manifest binds it to the final integrated commit and worktree state
-      And a missing, incomplete or stale snapshot is re-gathered, not a product failure
+      When integration is complete
+      Then its candidate identity and proof are persisted under the collection's evidence_root
+      And the evidence identifies the actual combined outputs without copying changed product files
+      And a missing, incomplete or stale observation is re-gathered, not a product failure
       # source: skills/pdca-collection/SKILL.md §C — integration verification
       # test: tests/pdca-collection/test_verification_recovery.py::CollectionContractSemanticsTest.test_git_and_verification_safety
+
+  Rule: Preparation resolutions and integration modes
+
+    @t1 @pinned
+    Scenario: t1 A finalized PLAN is not an unresolved clarification
+      Given either a cycle or a campaign before runtime
+      When PLAN records criteria-undetermined, goal-unmeasurable, infeasible, or already-established with evidence
+      Then ACT records incomplete and attempts=0 without DO, CHECK, readiness or credit
+      And scheduling can proceed after all items are ready or resolved
+      But a missing final PLAN holds the barrier and an absent required result blocks dependent DO
+      # source: skills/pdca-collection/SKILL.md §PLAN-terminal item projection
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_plan_terminal_outcomes_support_both_forms
+
+    @t2 @pinned
+    Scenario: t2 Parallel analyses do not require Git
+      Given two independent analyses without product tree edits or commit permission
+      When the ready lanes complete their own CHECKs
+      Then the combined candidate is an output manifest for independent parent CHECK
+      And no repo operations or commit authorization are required
+      But a tree edit cannot silently switch the lane to Git
+      # source: skills/pdca-collection/SKILL.md §Clustering after the barrier
+      # test: tests/pdca-collection/test_standalone_contract.py::CollectionContractTest.test_non_git_lane_requires_no_tree_edits_or_repo_operations

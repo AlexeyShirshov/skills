@@ -7,11 +7,9 @@ requirements); this file changes none of them.
 
 ## Grounds
 
-ESCALATE is an **additional expert review** on the strong tier of a difficult or disputed decision:
-not a stage of the machine, not a phase, not a new attempt, and not a substitute for a phase that
-feels unsure. PLAN and CHECK keep their decisions and their authority; the expert only advises the
-phase that referred the question. A **substantive judgment** with enough information to judge but
-low-confidence or disputed:
+Use the strong expert to resolve a substantive impasse. When DO cannot find a viable fix or
+CHECK cannot distinguish competing explanations after targeted investigation, bring the
+failed approaches and the precise uncertainty. Other grounds:
 
 1. a genuinely ambiguous requirement or criterion where guessing is unacceptable;
 2. the cycle **not passing by the counter** — the attempt budget and same-defect threshold are
@@ -22,13 +20,8 @@ low-confidence or disputed:
 5. a PLAN or DO decision still low-confidence after a targeted `pdca-scout` gather, reported as such
    by the responsible role.
 
-Routine execution, ordinary review, fact gathering and repetitive fixes are not grounds, and missing
-information never is: insufficient facts to determine criteria stay **PLAN → ACT** (as does an
-original task proven infeasible), and a DO that cannot finish stays **DO → ACT** — the expert supplies
-no facts the phase could not gather and is no detour. No ground creates a new authorization, approval
-or permission. A contract-level ambiguity or unachievable criterion is a **CHECK finding** for
-`pdca-planner` (`../SKILL.md` §Phase contracts → CHECK), which may itself ask for expert review of its
-low-confidence decision.
+Use scout for ordinary lookups. Missing evidence alone is not a dispute. Keep proven terminal
+outcomes on their existing routes. The expert cannot supply a user decision or grant permission.
 
 ## Input and permissions
 
@@ -36,7 +29,9 @@ A **narrow question**, with the boundaries of what must not change, and the orig
 and role that ask; the criteria it touches; the result; evidence (reused, not re-gathered); what was
 already tried and why it did not work, as pointers; attempts; constraints; the live cycle `N`, plan
 revision `r`, attempt `n/3` and the defect history as it stands — each defect key with its observed
-revisions/attempts and the applied fixes. A missing fact may be gathered by `pdca-scout`
+revisions/attempts and the applied fixes. For a verification impasse, include the actual
+proving actions, rounds and outcomes, not just a claim that a criterion is exhausted.
+A missing fact may be gathered by `pdca-scout`
 within existing permissions — not mandatory per consultation. ESCALATE is read-only, may use that
 delegation, and never edits, runs state-changing work, or decides for the phase.
 
@@ -46,13 +41,21 @@ waive the counter rule, grant an extra attempt or erase the defect history.
 
 ## Conclusion and limits
 
-A reasoned judgment — reasoning, facts relied on, residual uncertainty and a **recommended
-disposition**; never a menu, an implementation or a product verdict. It does not accept in place of
-CHECK, rewrite criteria in place of PLAN, or implement in place of DO. It returns to the **phase that
-asked**; the driver forwards it without semantic re-decision and waives no gate, and that phase uses
-only its own transitions (`../SKILL.md` §Phase contracts): PLAN may refine its criteria or return to
-ACT; DO may implement inside the contract or hand `cannot finish` to ACT; CHECK re-examines and
-routes as usual.
+Diagnose why the prior work stalled. Return a **recommended disposition** with the concrete
+instructions, new evidence or discriminating check the asking phase needs to proceed. Explain
+what changes the previous conclusion, identify sources, assumptions and risks, and state what
+would confirm or refute the recommendation. If still unresolved, name the missing fact or
+constraint precisely. Request targeted scout help when it can close a gap.
+
+For missing proof, reconcile the history against CHECK's **per-action** allowance. An exhausted
+action does not exhaust a criterion. Recommend any permitted, unspent action that can distinguish
+the outcomes on the same candidate, even if CHECK requested it earlier but it never ran.
+Otherwise flag a resource blocker or the need for CHECK's feasibility referral before STOP.
+A new way to verify an unchanged requirement uses the same PLAN revision and counters.
+
+The answer returns to the **phase that asked** through the driver. DO executes permitted
+instructions; CHECK evaluates the actual result independently. The expert does not accept in
+place of CHECK, change PLAN's criteria or perform the implementation.
 
 Expert advice never waives CHECK, never replaces a required user approval, and never widens
 permissions; in **normal mode** a genuine criteria revision still needs a **fresh user approval**

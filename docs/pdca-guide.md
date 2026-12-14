@@ -144,13 +144,15 @@ Five principles keep the table working.
 
 1. **The driver dispatches.** It calls the roles and passes their reports on. It does not write the
    plan, read evidence into context, choose a verification method or render a verdict.
-2. **PLAN belongs to `pdca-planner`.** The first plan and every revision come from it. The driver
-   neither rewrites nor re-chooses them.
+2. **PLAN belongs to `pdca-planner`.** The planner can only read `plan.md`. Give it the
+   actual task, criteria, relevant facts and prior decisions inline with their sources, even
+   when scheduling or revising work. A link to a file it cannot open is insufficient.
 3. **Only `pdca-executor` writes and runs.** That includes the status file. Planner, check, escalate
    and driver have no write permissions by design, so there is exactly one writer.
-4. **CHECK is independent of the author.** It judges the original task and the criteria with fresh
-   evidence and may open the cycle's evidence artefacts within its scoped read. It does not accept
-   the executor's restatement as proof and does not verify its own work.
+4. **CHECK is independent of the author.** The driver confirms that the actual producer and
+   judge models differ, including after failover. A distinct session alone is insufficient.
+   With identical or unknown models acceptance remains pending. CHECK evaluates evidence
+   against the original task, regardless of which valid implementation DO chose.
 5. **Tiers are cost, not authority.** The strong `pdca-escalate` is read-only; the cheap
    `pdca-executor` owns edits and commands; planner and check are medium but default-deny. The host
    profile binds a model to the tier; permissions bind what the role may do.
@@ -176,7 +178,7 @@ The whole machine is:
 ```text
 PLAN → DO (normal mode: after approval) → CHECK → ACT → (EXIT | PLAN)
 DO → ACT (cannot finish) | CHECK → DO (defect) | CHECK → PLAN (contract) | CHECK → ACT (STOP)
-PLAN → ACT (criteria undetermined | original task infeasible)
+PLAN → ACT (criteria undetermined | goal unmeasurable | task infeasible | result established)
 ```
 
 **PLAN.** The planner defines the **result contract of this cycle**: the goal and expected result,
@@ -319,8 +321,8 @@ and re-checked, or invalidates the accepted snapshot; ACT never implements.
 
 ### Expert review is not an exit
 
-`pdca-escalate` is an additional review, not a phase and not a transition. It is called on five
-grounds:
+When DO and CHECK cannot resolve a problem, `pdca-escalate` examines why prior attempts failed.
+It can also help with:
 
 1. a genuinely ambiguous requirement or criterion where guessing is unacceptable;
 2. the cycle not passing by the counter — the attempt budget or the same-defect threshold;
@@ -329,10 +331,9 @@ grounds:
 4. an acceptance decision needing a risk assessment CHECK cannot make confidently;
 5. a PLAN or DO decision still low-confidence after a targeted `pdca-scout` gather.
 
-The expert returns reasoning, the facts relied on, residual uncertainty and a recommended disposition
-— never a menu, an implementation or a product verdict. Advice returns to the phase that asked, which
-still owns its decision and its exits. It never waives CHECK, never replaces a user approval and never
-widens a permission. A consultation allocates no extra attempt.
+The expert provides concrete instructions, new facts or a decisive check, including evidence
+and uncertainty. The receiving phase acts within its permissions. CHECK still judges the
+result, approvals still apply and the consultation adds no attempt.
 
 ## 6. Why repetition is not progress
 
@@ -427,8 +428,8 @@ is never part of the cycle.
 
 ### Run PDCA in OpenCode
 
-In OpenCode V2, use [Soft Factory](../opencode/plugins/soft-factory/README.md) to run the installed PDCA roles
-autonomously from a chat. Use `@pdca` when you want to review and approve the plan before DO.
+In OpenCode V2, use `@pdca` and specify the control mode in your request. Choose normal mode
+to approve the plan before DO, or autonomous mode to delegate coordination to `pdca-orchestrator`.
 
 For a run with an adapter already recorded in its status, follow the
 [adapter contract](../skills/pdca/references/adapters.md) for manual takeover if the adapter is unavailable.
@@ -446,7 +447,7 @@ See the [CHECK reference](../skills/pdca/references/check.md).
 [handoff procedure](../skills/pdca/references/handoff.md). It writes and reads back a file under
 the assigned evidence root (`.pdca/<task>/rv<k>/`) using permitted file tools. Candidate CHECK
 gets the complete `check.md`, applicable PLAN-selected overlay sections verbatim, and the actual
-brief. The retrospective gets the complete `check.md`, the retrospective section of `act.md`
+brief. The retrospective gets only the complete retrospective section of `act.md`
 and the actual phase reports. CHECK opens the reference and reads through the end marker;
 a missing or incomplete section blocks the handoff.
 
@@ -526,7 +527,7 @@ configuration. It adds only code-specific facts.
   mandated. It does not choose the test strategy, decomposition, concrete commands or specialists.
 - **DO** chooses the implementation and its developer verification; its runs are candidate evidence,
   never acceptance. Code, tests and prose docs may proceed as independent streams with disjoint
-  ownership. A fix starts from a reproducible failure and is red↔green.
+  ownership. Show the regression failing without the fix and passing with it, in either order.
 - **CHECK** chooses per criterion the independent method and command: correctness/anti-pattern scan,
   tests, docs, security when a trust boundary is touched, performance only for a quantitative
   criterion, design/type design for structural changes. A lens with nothing applicable is recorded as
@@ -534,7 +535,7 @@ configuration. It adds only code-specific facts.
 - **Evidence** is an exit status, key numbers and a log path, never the log pasted into a message.
   A run that selected zero targets is a failed run. Suppressions, disabled tests, empty catches and
   sleeps in the changed code are candidates that need a reason, not automatic defects.
-- **Safety** includes a capped test host, serialized heavyweight suites and streamed logs. Secrets are
+- **Safety** includes test host limits, coordination of shared resources and preserved logs. Secrets are
   never printed or copied; external input is untrusted; a security gather is required only when the
   actual change touches a trust boundary.
 - **ACT** records the outcome in the base `act.md` skeleton. The overlay adds no top-level section,
@@ -551,8 +552,8 @@ state machine, no counter, no gate of its own.
   permissions take precedence; do not bypass denials. Where allowed, text inspection yields candidate
   occurrences, not resolved bindings or complete references. This creates no tool requirement for
   unrelated .NET work.
-- **Toolchain facts.** Build the affected projects and their dependencies sequentially; a
-  whole-solution build belongs outside the inner loop. `--no-build` needs an artifact that matches
+- **Toolchain facts.** DO chooses the build strategy within project constraints.
+  `--no-build` needs an artifact that matches
   the actual source including uncommitted changes. Selectors must match the configured runner; zero
   selected is a failed run. Exit-code meanings come from the configured runner, not from ".NET in
   general".
@@ -562,12 +563,10 @@ state machine, no counter, no gate of its own.
   suppressions and disabled tests as raw candidates, the public surface only when touched, tests
   against the criteria, docs where required, and a security gather only when triggered. Missing
   evidence stays `unverified`, never a product defect and never a pass.
-- **Inner loop and integration.** Unit runs are unrestricted inside DO; expensive integration runs
-  happen at the stream / DO→CHECK boundary or when the change is integration-only or the approved
-  scope allows it. A widened scope is validated before the run and recorded. Test hosts are capped,
-  heavyweight suites serialized, logs streamed.
-- **Docs.** Prose docs are an optional independent DO stream; XML `///` follows the finished
-  implementation. Bilingual pairs, CRLF and no-internal-spec-link conventions apply only where the
+- **Integration.** Follow the authorized scope and resource limits. A missing provider or
+  skipped case cannot demonstrate the behavior that needs it.
+- **Docs.** Required documentation matches the delivered implementation.
+  Bilingual pairs, CRLF and no-internal-spec-link conventions apply only where the
   repository actually keeps them.
 
 ## 11. A batch of goals: `pdca-collection`
@@ -597,7 +596,9 @@ The order is strict: **each item's initial PLAN → ALL-barrier → DAG/groups �
    prescribed implementation.
    A PLAN-terminal outcome for an item goes to that item's ACT and cannot be marked ready.
 3. **ALL-barrier.** No schedule, lane or substantive DO starts until **every** item has a genuine
-   saved cycle plan or campaign preparation charter. Readiness is neither user approval nor
+   saved cycle plan, campaign preparation charter or finalized PLAN resolution. All four
+   causes apply to either form. An unanswered question keeps the barrier open. A terminal
+   resolution supplies no missing prerequisite to a dependent item. Readiness is neither user approval nor
    completion; normal-mode DO still needs its own recorded approval.
 4. **Clustering after the barrier.** `pdca-planner` groups items by required order: an explicit
    dependency in the task or an implementation that needs another item's result. Independent items
@@ -606,29 +607,28 @@ The order is strict: **each item's initial PLAN → ALL-barrier → DAG/groups �
    `.pdca/status/collection-<slug>.md` is the only batch progress mirror. `pdca-executor` writes each
    transition and handoff in the same turn.
 
-A **one-group** collection keeps the collection form but uses one lane in the current worktree: no
-worktree, no group or task branch, and no merge. A one-item collection is still a collection; an empty
-input means there is nothing to do.
+For independent outputs without product tree edits, keep separate output locations and combine
+accepted results by reference. No repository operations are needed. For Git changes, a single
+group uses the current worktree and branch without merging.
 
 ### D — infrastructure, tracking and merge
 
 Lanes are allocated only after the barrier and the persistent schedule.
 
-- With two or more groups: one worktree per group and a `collection/<id>/group-<g>` branch. Lanes run
+- With two or more Git groups: one worktree per group and a `collection/<id>/group-<g>` branch. Lanes run
   under the host's observed concurrency.
 - The **merge barrier** waits until all lanes are terminal (`done` | `incomplete`). Then
   `pdca-executor` merges only the `done` groups with `git merge --no-ff`. A successfully integrated
   group moves `done` → `merged`. An `incomplete` group is never merged, even if it produced commits;
   its tip and patch are preserved.
-- A merge conflict is aborted, then escalated: `pdca-escalate` decides between a manual resolution,
-  a reordering of not-yet-merged groups, and marking the group `incomplete`. The expert decides; the
-  runner dispatches the executor to carry the decision out. No counter is introduced.
+- On a merge conflict, abort and escalate. Use the expert's instructions for authorized resolution.
+  PLAN owns schedule changes; the executor carries out the work. Preserve already merged groups.
 - A group that stops on an item failure marks its remaining items `incomplete` with "the group is
   stopped" and does not execute them. Other groups continue.
 
-Committing and merging are **not rights of the skill**. A standard multi-group run assumes an
+Committing and merging are **not rights of the skill**. A multi-group Git run requires an
 explicitly authorized autocommit for the `collection/**` branches and `merge --no-ff`, granted by a
-project overlay or an explicit user request. Without that authorization, a multi-group run does not
+project overlay or an explicit user request. Without that authorization, a multi-group Git run does not
 start: that is a preflight blocker, not a silent switch. Push is never part of the model.
 
 ### C — integration verification
@@ -677,13 +677,12 @@ bounded task does not leave the campaign: it is simply a small step.
 - A **step** is a bounded unit with an observable result and a stop condition. Its credit is a result
   change or knowledge that affects the next decision. The whole project is never one step.
 
-**Goal and measurement.** The goal and its **measurement method** are fixed at PLAN and written
-verbatim into the campaign status: the predicate, the metric (unit, denominator, filters,
-comparability conditions), the increment unit, the floor and target, and the known limits. A metric
-that requires a value but has no available method is rejected at PLAN, never improvised at DO. A
-numeric threshold without a measured baseline is **provisional**; revising it on measurement is a
-`supersede` record with reason and evidence, not a goal change. A change of the goal, metric,
-threshold or floor is a **new campaign with a new baseline**.
+**Goal and measurement.** PLAN specifies what counts as progress and completion. For a quantity,
+record its direction, comparison basis, uncertainty, thresholds and limits. For knowledge, name
+the decision the finding supports. A decrease in latency can be progress just as an increase
+in coverage can. DO selects the instrument and CHECK judges comparability. A missing required
+metric prevents entry. Only derived thresholds awaiting a baseline are provisional; a change
+to the agreed goal or metric needs a new campaign and baseline.
 
 **Baseline.** The campaign's first step computes the current state, on a basis comparable under the
 method that will accept the steps: exact value, composition, capture used, exit status, timestamp,
@@ -713,11 +712,9 @@ not the baseline and it is never copied into the status; the status references i
 **current-state step** runs after the barrier: its DO computes the value, its CHECK verifies it, and
 its ACT writes the baseline and opens the runtime status before any change-producing step.
 
-**The campaign cycle.** Before each step, `pdca-scout` assembles a fresh gap map and a ranked seed;
-`pdca-planner` decides the next step. The step's brief is passed by reference and carries six blocks:
-goal and place in the chain; exact accepted basis; hard constraints; scope; acceptance and credit
-rule; targets and exclusions. Six is a lower bound, not a format. The step then runs the base cycle
-inline with the base counters, evidence and approval.
+**The campaign cycle.** Before each step, `pdca-scout` identifies remaining gaps and usable facts.
+`pdca-planner` chooses the next observable result from the accepted basis, constraints and
+credit rule. The step uses the base cycle, including counters, evidence and approval.
 
 **The step boundary.** After the step's CHECK, **one** planner call decides and, in the same turn,
 emits either the next brief or a STOP. The three outcomes are:

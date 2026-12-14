@@ -25,7 +25,6 @@ SIBLING = FAMILY / "pdca-collection/SKILL.md"
 CAMPAIGN_SECTIONS = (
     "Inheritance: the base contract is the single source of the shared rules",
     "When to use",
-    "Probe, increment and step",
     "Campaign goal and measurement",
     "Step and counters",
     "Campaign invariants",
@@ -40,13 +39,9 @@ CAMPAIGN_SECTIONS = (
     "3. Step execution",
     "Step boundary",
     "Executor handover",
-    "Acceptance and carry-over",
-    "Claims and veto",
     "Stop",
     "Effort accounting and safety",
     "Strategic revision and recovery",
-    "Economics and sizing",
-    "Red flags (campaign-specific)",
 )
 
 
@@ -56,6 +51,15 @@ def read(path: Path) -> str:
 
 def norm(text: str) -> str:
     return " ".join(text.split())
+
+
+def section(path: Path, heading: str) -> str:
+    pattern = rf"^(#{{2,4}}) {re.escape(heading)}\s*$"
+    text = read(path)
+    match = re.search(pattern, text, re.MULTILINE)
+    if match is None:
+        raise AssertionError(f"{path}: missing {heading}")
+    return re.split(rf"^#{{2,{len(match[1])}}} ", text[match.end():], 1, flags=re.MULTILINE)[0]
 
 
 def headings(path: Path) -> list[str]:
@@ -83,14 +87,17 @@ class ExecutorHandoverTest(unittest.TestCase):
 class CheckerLifecycleTest(unittest.TestCase):
     def test_checker_is_fresh_per_step_and_reused_through_act(self) -> None:
         execution = norm(read(SKILL).split("### 3. Step execution\n", 1)[1].split("\n### ", 1)[0])
-        self.assertIn("At the first CHECK or retrospective for a step, start a **fresh `pdca-check` child**", execution)
-        self.assertIn("Reuse that checker for the step's rechecks and ACT retrospective", execution)
+        self.assertIn("retrospective for a step, start a **fresh `pdca-check` child**", execution)
+        self.assertIn("reuse that checker for the step's rechecks and ACT retrospective", execution)
         self.assertIn("target only this step's checker", execution)
 
     def test_separate_whole_goal_check_gets_a_fresh_checker(self) -> None:
         boundary = norm(read(SKILL).split("### Step boundary\n", 1)[1].split("\n### ", 1)[0])
         self.assertIn("For a separate whole-goal CHECK, start a **fresh `pdca-check` child**", boundary)
         self.assertIn("its checker and verdict serve both scopes", boundary)
+        self.assertIn("with the full candidate CHECK contract, original criteria, accepted basis and exact evidence", boundary)
+        self.assertIn("same boundary call sets the final brief and pre-approved completion condition", boundary)
+        self.assertIn("PASS routes to ACT STOP; otherwise loop back", boundary)
 
 
 class InheritanceLoadTest(unittest.TestCase):
@@ -101,14 +108,15 @@ class InheritanceLoadTest(unittest.TestCase):
 
     def test_the_form_declares_inheritance_and_direct_load(self) -> None:
         skill = norm(read(SKILL))
-        self.assertIn("The **common cycle contract**", skill)
+        self.assertIn("the **common cycle contract**", skill)
         self.assertIn("in `../pdca/SKILL.md`", skill)
         self.assertIn("inherits", skill.lower())
         self.assertIn(
-            "A direct load — the user named `pdca-incremental` — loads the base common rules and **skips the entry classification**",
+            "skip only entry classification",
             skill,
         )
-        self.assertIn("../pdca/SKILL.md", read(SKILL))
+        self.assertIn("`pdca` by exact skill ID and follow §Preflight — required skill contracts", skill)
+        self.assertIn("stop and report the exact ID and host loader's failure", skill)
 
     def test_campaign_sections_are_present(self) -> None:
         known = headings(SKILL)
@@ -128,7 +136,7 @@ class InheritanceLoadTest(unittest.TestCase):
             "normal/autonomous modes and the approval protocol",
             "safety, effort, recovery, workspace and status bookkeeping",
             "base recovery rules apply",
-            "the original task is immutable here too",
+            "immutable original task, all global requirements and local scope and criteria",
         ):
             with self.subTest(token=token):
                 self.assertIn(token.lower(), skill.lower())
@@ -136,10 +144,12 @@ class InheritanceLoadTest(unittest.TestCase):
     def test_campaign_contract_citations_resolve(self) -> None:
         problems: list[str] = []
         known = headings(SKILL) + headings(BASE)
+        for ref in ("act.md", "plan.md"):
+            known += headings(BASE.parent / "references" / ref)
         for path in [SKILL]:
             for lineno, line in enumerate(read(path).splitlines(), 1):
                 for match in re.finditer(r"§([^\n`§]+)", line):
-                    name = re.split(r",|;|\)|:|\s—\s", match.group(1))[0].strip(" `'\"().")
+                    name = re.split(r";|\)|:|\s—\s", match.group(1))[0].strip(" `'\"().")
                     if not name or re.fullmatch(r"[A-Z](\d+(\.\d+)?)?", name):
                         continue
                     if not any(
@@ -172,18 +182,28 @@ class CampaignFailureSemanticsTest(unittest.TestCase):
                 self.assertIn(phrase, self.skill)
 
     def test_stop_table_keeps_the_blocked_row_honest(self) -> None:
-        stop = read(SKILL).split("## Stop", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("the current step's DO cannot finish under the contract", stop)
-        self.assertIn("no accepted increment", stop)
-        self.assertIn("Every non-`met` row is finalized **in ACT**", stop)
+        stop = section(SKILL, "Stop")
+        rows = [line.strip("|").split("|") for line in stop.splitlines() if line.startswith("| ")]
+        self.assertEqual({"`met`", "`limited`", "`unreachable`", "`blocked`", "`stopped`"},
+                         {row[1].strip() for row in rows[1:]})
+        do = next(row for row in rows if "DO cannot finish" in row[0])
+        self.assertEqual("`blocked`", do[1].strip())
+        self.assertIn("no accepted increment, no auto-replan", do[2])
+        self.assertIn("Finalization is in ACT, never a separate terminal path.", stop)
+
+    def test_pause_preserves_status_and_needs_explicit_resume(self) -> None:
+        invariants = norm(section(SKILL, "Campaign invariants"))
+        self.assertIn("`Status: running` with `disposition: paused`", invariants)
+        self.assertIn("Only an explicit resume continues in the same file with the same counters", invariants)
+        self.assertIn("A pause earns no credit", invariants)
 
     def test_campaign_rules_survive_the_common_rules(self) -> None:
         for rule in (
-            "One credited increment per step",
-            "no rule demands a second increment",
+            "One accepted result per step",
+            "No rule demands a second increment",
             "### Step boundary",
             "disposition: paused",
-            "the whole-goal CHECK",
+            "whole-goal CHECK",
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, self.skill)
@@ -199,7 +219,7 @@ class MeasurementFirstTest(unittest.TestCase):
         for phrase in (
             "goal cannot be measured under the available means",
             "rejected at PLAN",
-            "never enters the campaign",
+            "never enters execution",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.skill)
@@ -218,15 +238,29 @@ class MeasurementFirstTest(unittest.TestCase):
         for phrase in (
             "requested result already established",
             "goes straight to ACT",
-            "already satisfies the goal",
+            "satisfaction of all original criteria",
             "no dummy implementation step",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.skill)
 
-    def test_the_baseline_is_not_described_as_a_pre_step_probe(self) -> None:
-        self.assertNotIn("It is not a step", read(SKILL))
-        self.assertNotIn("Baseline bootstrap —", read(SKILL))
+    def test_current_state_is_independently_accepted_before_change(self) -> None:
+        opening = norm(section(SKILL, "0. Bootstrap (once)"))
+        observations = ("DO observes without changing the product", "CHECK verifies", "ACT records")
+        self.assertEqual(sorted(opening.index(token) for token in observations),
+                         [opening.index(token) for token in observations])
+        self.assertIn("Only then may a change-producing step start", opening)
+
+    def test_credit_requires_comparability_and_not_cherry_picking(self) -> None:
+        credit = norm(section(SKILL, "Campaign goal and measurement"))
+        for text in ("direction of improvement", "Discount uncertainty", "adverse changes",
+                     "decision the finding can justify", "One accepted result per step", "exact final candidate",
+                     "objective reason for replacement", "Keep valid red evidence",
+                     "never rerun for a prettier result or cherry-pick observations"):
+            with self.subTest(text=text):
+                self.assertIn(text, credit)
+        self.assertNotRegex(credit, r"baseline \+ floor|UpperBound\(R\)")
+        self.assertIn("quantitative bound when justified", norm(section(SKILL, "1. Discovery (before each step)")))
 
 
 class PositiveIncrementTest(unittest.TestCase):
@@ -242,25 +276,28 @@ class PositiveIncrementTest(unittest.TestCase):
     PLAN_REF = FAMILY / "pdca/references/plan.md"
 
     def test_no_positive_increment_is_refused_for_its_size(self) -> None:
-        for path, phrase in (
-            (SKILL, "A positive increment is never refused for its size"),
-            (SKILL, "CHECK never refuses a positive increment"),
-            (self.CHECK, "A campaign step is never refused for being small"),
-            (self.PLAN_REF, "A positive increment is accepted"),
+        for path, pattern in (
+            (SKILL, r"positive increment[^.]*never refused for its size"),
+            (self.CHECK, r"campaign step[^.]*never refused for being small|never reject[^.]*small|"
+                         r"(?:accept|credit)[^.]*regardless of (?:its )?size"),
+            (self.PLAN_REF, r"positive increment[^.]*accept[^.]*regardless of (?:its )?size|"
+                            r"never[^.]*small positive result"),
         ):
-            with self.subTest(path=path.name, phrase=phrase):
-                self.assertIn(phrase, norm(read(path)))
+            with self.subTest(path=path.name):
+                text = norm(read(path)).replace("*", "").lower()
+                self.assertRegex(text, pattern)
 
     def test_a_forecast_is_never_a_threshold(self) -> None:
-        plan = norm(read(self.PLAN_REF))
-        check = norm(read(self.CHECK))
-        self.assertIn("forecast of achievable volume is not a rationale", plan)
-        self.assertIn("restates the recipe's floor", check)
+        for path in (SKILL, self.CHECK, self.PLAN_REF):
+            with self.subTest(path=path.name):
+                text = norm(read(path)).replace("*", "").lower()
+                self.assertRegex(text, r"forecast[^.]{0,150}(?:not|never)[^.]{0,100}(?:threshold|rationale|criterion)|(?:not|never)[^.]{0,100}forecast")
 
     def test_the_rule_keeps_other_mandatory_requirements(self) -> None:
         skill = norm(read(SKILL))
         self.assertIn("with every other mandatory step requirement met", skill)
-        self.assertIn("never substitutes for the whole-goal CHECK", skill)
+        self.assertIn("Local acceptance is not whole-goal acceptance", skill)
+        self.assertIn("The base mandatory-requirement veto applies", skill)
 
 
 if __name__ == "__main__":

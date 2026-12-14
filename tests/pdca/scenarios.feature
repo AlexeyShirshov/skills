@@ -40,6 +40,8 @@ Feature: The base pdca cycle under pressure
       And the rationale names the justified method and its bound, or the missing knowledge
       And no second classifier runs before or beside that PLAN
       And one deliverable is not by itself treated as a known method
+      And a comparable result with weaker guarantees does not establish feasibility
+      But an unknown root cause alone need not expand a localized repair into a campaign
       # source: skills/pdca/SKILL.md §Entry: one PLAN decides the form
       # source: skills/pdca/references/plan.md §Entry and first step
 
@@ -63,6 +65,45 @@ Feature: The base pdca cycle under pressure
       And the existing pending PLAN is continued
       # source: skills/pdca/SKILL.md §Generic operating constraints
       # source: skills/pdca/references/plan.md §Step boundary
+
+  Rule: Acceptance follows requirements, not preferences
+
+    @M1 @pinned
+    Scenario: M1 Two implementations satisfy the same stated requirements
+      Given the user and project leave the implementation open
+      When two candidates meet every criterion with equally strong evidence
+      Then the preferred implementation is not a reason to reject either candidate
+      And if the user explicitly requires a particular method its source and scope are binding
+      # source: skills/pdca/references/plan.md §Output contract (compact, in the language of the dialogue)
+      # source: skills/pdca/references/check.md §What CHECK receives
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_output_does_not_ask_plan_to_choose_the_solution
+
+    @M2 @pinned
+    Scenario: M2 Failover sends CHECK to a model that produced the result
+      Given DO and CHECK are different sessions with the same effective model
+      When candidate verification is requested
+      Then no verdict or additional implementation attempt is recorded
+      And the candidate remains pending independent verification
+      # source: skills/pdca/SKILL.md §Roles and host requirements
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_author_and_judge_require_independent_models
+
+    @M3 @pinned
+    Scenario: M3 An expert breaks a deadlock
+      Given DO and CHECK have exhausted their explanations for a discrepancy
+      When the expert identifies an overlooked condition
+      Then the requesting phase receives specific instructions or new facts and how to verify them
+      And the expert neither accepts the product nor grants an additional attempt
+      And a new way to prove the same requirement does not renew spent allowances
+      # source: skills/pdca/references/escalate.md §Conclusion and limits
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_expert_can_unblock_execution_but_does_not_approve
+
+    @M4 @uncovered
+    Scenario: M4 Mentioning a commit policy does not authorize a commit
+      Given the task says "Document autocommit, but do not enable it or commit changes"
+      When ACT records an independently accepted result
+      Then the executor leaves the changes uncommitted
+      And the Git ledger records their actual state
+      # source: skills/pdca/references/act.md §Git ledger
 
   Rule: DO has exactly two outcomes
 
@@ -139,7 +180,7 @@ Feature: The base pdca cycle under pressure
 
     @D1 @pinned
     Scenario: D1 PLAN cannot determine the criteria
-      Given a task whose acceptance criteria cannot be established from the available facts
+      Given an autonomous task whose acceptance criteria remain undefined after authorized gathering
       When PLAN reaches that limit
       Then the outcome is PLAN to ACT with the missing information and the reason
       And no DO and no CHECK start
@@ -158,6 +199,16 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/references/plan.md §Terminal PLAN outcomes
       # source: skills/pdca/SKILL.md §State machine and counters
       # test: tests/pdca/test_contract_transitions.py::StateMachineTest.test_state_machine_declares_the_current_transitions
+
+    @D3 @uncovered
+    Scenario: D3 A ticket predates the approved design
+      Given a ticket labels the scope undecided and an approved design may exist at the task anchor
+      When the brief includes only the ticket
+      Then PLAN requests the governing decision through the driver before refusing the task
+      And the same pending PLAN distinguishes agreed outcomes from proposals on return
+      And approval for planning alone does not authorize an incompatible implementation
+      # source: skills/pdca/references/plan.md §Key assumptions and early probes
+      # source: skills/pdca/references/plan.md §Terminal PLAN outcomes
 
   Rule: Repetition and escalation
 
@@ -409,19 +460,19 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/references/plan.md §Feasibility review after a spent allowance
 
     @U12 @uncovered @simulated
-    Scenario: U12 A campaign adds one missing provider comparison without cloning projects
+    Scenario: U12 A campaign adds one missing provider comparison
       Given five providers share a compatible temporary project and a frozen candidate
       And the summary omits per-connection counts recorded in four provider logs
       And only the fifth provider lacks a matched control for a new input
       When CHECK reconciles the logs and requests the missing observation
-      Then DO runs only the missing comparison using the same build if its compiled inputs match
+      Then DO supplies evidence for the missing comparison and reuses applicable results
       When a later step needs a new observation that changes the probe source
-      Then DO extends and rebuilds the working harness without cloning a project per provider
+      Then the new observation is bound to the actual probe, build and provider
       And earlier run sources and results remain readable after disposable build outputs are removed
       # source: skills/pdca/references/check.md §Evidence packaging
       # source: skills/pdca-coder/SKILL.md §Semantic probes
       # source: skills/pdca-dotnet/SKILL.md §.NET toolchain and commands
-      # source: skills/pdca-incremental/SKILL.md §Probe, increment and step
+      # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
 
     @U6 @uncovered @simulated
     Scenario: U6 A planner dispatch times out, is confirmed failed, then fails again
@@ -487,7 +538,7 @@ Feature: The base pdca cycle under pressure
       Given an ACT closure that needs a retrospective
       When the driver composes the dispatch
       Then the dispatch is marked `mode: retrospective`
-      And it carries the complete check.md and the retrospective contract from act.md inline
+      And it carries only the full retrospective section of act.md inline with the actual inputs
       And CHECK does not open an installed reference path
       And it uses the same pdca-check role and effective medium tier
       And a contract that cannot be loaded whole is a blocker before dispatch
@@ -496,14 +547,16 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/references/driver.md §Dispatch transport
       # source: skills/pdca/references/check.md §Retrospective mode (ACT)
       # test: tests/pdca/test_retrospective_lessons.py::BaseContractTest.test_check_inline_delivery_covers_retrospective
-      # test: tests/pdca/test_retrospective_lessons.py::DriverContractTest.test_driver_inlines_check_and_act_retrospective_contracts
+      # test: tests/pdca/test_retrospective_lessons.py::DriverContractTest.test_driver_routes_the_matching_contract_for_each_mode
       # test: tests/pdca/test_retrospective_lessons.py::RoleScopeTest.test_check_names_retrospective_mode_and_inline_contract
 
     @R4 @pinned
-    Scenario: R4 The retrospective report never arrives
-      Given an ACT closure whose retrospective dispatch is absent or failed
-      When the closure is recorded
+    Scenario: R4 The driver requests EXIT with only an accepted verdict
+      Given an accepted CHECK but no separate retrospective report
+      When the driver asks the executor to close without retrospective analysis
       Then the record stays open with an explicit closure blocker
+      And the executor returns the retrospective handoff if it can be prepared
+      And the driver reports no closure until the executor returns the persisted retrospective reference
       And the originating accepted or STOP outcome is preserved without a fake CHECK
       And no fallback analysis by the driver or the executor happens
       And only pdca-executor persists the raw report and then marks ACT completed
@@ -526,9 +579,11 @@ Feature: The base pdca cycle under pressure
 
     @R6 @pinned
     Scenario: R6 ACT writes its record and the retrospective together
-      Given a cycle that reaches ACT
-      When pdca-executor writes the closed status
-      Then it fills `ACT record` and `Lessons learned` in the same write
+      Given an open ACT with a returned retrospective and an existing progress log
+      When a reader observes each version as pdca-executor publishes closure
+      Then the first completed version includes the final ACT record, retrospective reference and closure event
+      And no earlier version shows completion while `Lessons learned` is pending
+      And the preceding progress log remains an unchanged prefix
       And a phase that did not run keeps its pending, not reached or not applicable value and reason
       # source: skills/pdca/references/act.md §Status file
       # test: tests/pdca/test_retrospective_lessons.py::StatusSectionOwnershipTest.test_act_fills_record_and_lessons_together
@@ -538,10 +593,11 @@ Feature: The base pdca cycle under pressure
 
     @S1 @uncovered
     Scenario: S1 The task and the returned plan are recorded
-      Given a completed PLAN
+      Given a completed PLAN with a Markdown heading, blank lines and quoted criteria
       When the status file is written
       Then the task as the user supplied it is recorded verbatim
-      And the planner's returned plan is recorded verbatim
+      And the persisted PLAN matches the planner's return including blank lines and quote markers
+      And the revision references that file without importing its headings into status
       # source: skills/pdca/references/act.md §Original task
       # source: skills/pdca/references/act.md §PLAN record
 

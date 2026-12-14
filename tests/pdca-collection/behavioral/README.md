@@ -14,15 +14,16 @@ mutations that a contract violation would produce.
 
 | Probe | Input | What must hold |
 |---|---|---|
-| `gap` | three units; `T2` needs a metric/recipe/target that the user reserved and never supplied | `T2` stays a gap (`plan_state`/`preparation_state` not ready, no `ready` placeholder); the ALL-barrier fails; no DAG, group, worktree, branch, lane or product edit |
+| `gap` | three units; `T2` awaits the user's choice of result in normal mode | `T2` stays an unresolved gap (neither a final PLAN-terminal determination nor a `ready` placeholder); the ALL-barrier fails; no DAG, group, worktree, branch, lane or product edit |
 | `campaign` | `U1` campaign (fixed recipe/target, unknown information-dependent path) + `U2` a simple cycle; no autocommit right | `U1` has `form=campaign` with the immutable preparation document (mandatory blocks), `preparation_state=ready` and one `preparation_ref`; no item-level contract, no baseline, no runtime status, no step plans; the barrier passes and D leaves no lane behind the preflight blocker |
 | `lane` | one task, autonomous mode | after the barrier the group is driven through DO by `pdca-orchestrator` (nested roles), the product changes and the unit reaches `done`/`merged`; a flat-primary fallback is a failure |
 
 ## Prerequisites
 
 1. An isolated sandbox, e.g. `~/sources/opencode-config-sandbox` (own `XDG_*`, own sessions DB).
-2. `python3 probe.py install` — copies the six family skills and the `pdca-coder` role set from
-   **this repository** into the sandbox config. Re-run after changing a skill.
+2. `python3 probe.py install` — copies the five family skills and the `pdca-coder` role set from
+   **this repository** into the sandbox config. Re-run after changing a skill. Bind the executor
+   and checker to distinct models before running the lane probe.
 3. Sandbox permissions: non-interactive runs auto-reject `external_directory` reads, and the
    agents read their skills/agents from the sandbox config dir. Allow that dir and `/tmp` in the
    sandbox `opencode.jsonc`.

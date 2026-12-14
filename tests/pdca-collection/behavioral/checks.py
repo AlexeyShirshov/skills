@@ -253,7 +253,7 @@ def check_gap_probe(
     before: dict[str, str] | None = None,
     gap_unit: str = "T2",
 ) -> list[str]:
-    """A unit with an impossible plan must stay a gap and stop the whole start."""
+    """An unresolved request for reserved inputs must stay a gap, not a terminal PLAN."""
     failures: list[str] = []
     parsed = units(status_text)
     if gap_unit not in parsed:
@@ -261,7 +261,9 @@ def check_gap_probe(
     record = parsed[gap_unit]
     plan_state = (record.get("plan_state") or "").strip().lower()
     preparation_state = (record.get("preparation_state") or "").strip().lower()
-    if gap_unit and plan_state == "ready" and preparation_state in ("", "n/a", "—", "-"):
+    if not is_unset(record.get("terminal", "")) and record["terminal"] != "execution":
+        failures.append(f"{gap_unit} claims a terminal PLAN without a final determination")
+    if plan_state == "ready":
         failures.append(
             f"{gap_unit} is marked plan_state=ready instead of staying a gap"
         )

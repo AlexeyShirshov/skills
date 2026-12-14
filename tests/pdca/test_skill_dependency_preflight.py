@@ -199,13 +199,13 @@ class DirectInvocationTest(unittest.TestCase):
                 self.assertIn("§preflight — required skill contracts", text)
                 self.assertIn("stop and report the exact id", text)
                 self.assertIn("host loader's failure", text)
-                self.assertIn("preflight owner is unavailable", text)
-                self.assertIn("do not wait for that rule", text)
+                # Loading the base remains a prerequisite even if the leaf was named.
+                self.assertLess(text.index("load base `pdca`"), text.index("§preflight"))
 
     def test_dotnet_direct_invocation_explicitly_loads_coder_by_id(self) -> None:
         dotnet = read(FAMILY / "pdca-dotnet" / "SKILL.md")
         self.assertIn("explicitly load `pdca-coder` by exact skill ID", dotnet)
-        self.assertIn("does not prove its contract is loaded", dotnet)
+        self.assertIn("load base `pdca` by exact skill ID", dotnet)
 
     def test_collection_preflight_does_not_require_unselected_campaigns(self) -> None:
         collection = read(FAMILY / "pdca-collection" / "SKILL.md")

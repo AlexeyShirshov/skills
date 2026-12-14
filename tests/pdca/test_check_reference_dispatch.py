@@ -123,7 +123,7 @@ class BaseContractTest(unittest.TestCase):
 class DriverDispatchTest(unittest.TestCase):
     """The driver reference routes the inline rule; the base owns its text and fail-closed form."""
 
-    def test_driver_inlines_the_complete_contract_in_every_check_dispatch(self) -> None:
+    def test_driver_requires_the_complete_contract_in_every_candidate_dispatch(self) -> None:
         body = norm(read(DRIVER_REFERENCE)).lower()
         for token in (
             "in every pdca-check dispatch",
@@ -165,7 +165,8 @@ class DriverDispatchTest(unittest.TestCase):
             with self.subTest(skill=skill):
                 # The procedure is loaded once, from the base package, right after the skill.
                 self.assertIn("references/driver.md", body)
-                self.assertIn("inlined in every pdca-check dispatch", body)
+                self.assertIn("references/check.md for candidate verification", body)
+                self.assertIn("retrospective section for analysis", body)
 
 
 class CheckerAssetTest(unittest.TestCase):

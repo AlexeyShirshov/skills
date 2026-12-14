@@ -3,9 +3,8 @@
 The invariant task, criteria, constraints, prohibitions and commit policy are persisted
 once, verbatim, in the durable `.pdca` record; later PLAN/DO/CHECK/escalate briefs carry
 exact references (path, section, revision) plus only the phase deltas and the
-`evidence_root`, instead of re-pasting unchanged blocks.  This must not become a lossy
-summary: the reference stands for the complete readable original, and CHECK still gets
-the full base CHECK contract inline and reads the staged candidate itself.
+`evidence_root`. If a role cannot open the original, the dispatch also supplies the
+exact inputs inline. Candidate CHECK receives its full procedure and evidence.
 
 Run:
     python3 -m unittest discover -s tests/pdca -p 'test_*.py' -v
@@ -184,29 +183,38 @@ class TransportBoundaryTest(unittest.TestCase):
         self.assertIn("omit selected-overlay proving/run sections", retrospective)
         self.assertNotIn("coverage evidence lifecycle", retrospective)
 
-        # The delivery map points at real, phase-relevant source sections rather than naming
-        # overlays as optional context. .NET's selected overlay inherits the coder requirements.
-        pairs = (
-            (CODER_OVERLAY, "### Coverage evidence lifecycle", "§coverage evidence lifecycle"),
-            (CODER_OVERLAY, "### Build and test command forms", "§build and test command forms"),
-            (CODER_OVERLAY, "### Test run safety (every phase — DO and CHECK)", "§test run safety"),
-            (DOTNET_OVERLAY, "## .NET toolchain and commands", "§.net toolchain and commands"),
-            (DOTNET_OVERLAY, "### Coverage comparison and report reuse", "§coverage comparison and report reuse"),
-            (
-                DOTNET_OVERLAY,
-                "**Tests are judged on the applicable complete scope.**",
-                "tests are judged on the applicable complete scope",
-            ),
-            (DOTNET_OVERLAY, "**Freeze order and line endings.**", "freeze order and line endings"),
-            (DOTNET_OVERLAY, "**Integration lane.**", "integration lane"),
-            (DOTNET_OVERLAY, "**Test host safety (DO and CHECK).**", "test host safety"),
-        )
-        for path, source_marker, transport_marker in pairs:
-            with self.subTest(source=source_marker):
-                self.assertIn(transport_marker, transport)
-                self.assertIn(norm(source_marker), norm(read(path)))
         self.assertIn("inherits pdca-coder", norm(read(DOTNET_OVERLAY)))
 
+    def test_every_mapped_section_resolves_to_one_real_heading(self) -> None:
+        # The packager extracts by exact Markdown heading, not a bold list item.
+        for path, required in (
+            (CODER_OVERLAY, {"Existing-test compatibility", "Code evidence requirements",
+                             "Coverage evidence lifecycle", "Build and test command forms",
+                             "Test run safety (every phase — DO and CHECK)", "Security boundaries"}),
+            (DOTNET_OVERLAY, {".NET toolchain and commands", "Coverage comparison and report reuse",
+                              "Tests are judged on the applicable complete scope",
+                              "Freeze order and line endings", "Integration lane",
+                              "Test host safety (DO and CHECK)"}),
+        ):
+            name = path.parent.name
+            rows = [line for line in self.driver_raw.splitlines()
+                    if line.strip().startswith(f"| `{name}`")]
+            self.assertEqual(1, len(rows), name)
+            mapped = [item.strip().removeprefix("§") for item in rows[0].split("|")[2].split(";")]
+            self.assertFalse(required.difference(mapped), name)
+            self.assertEqual(len(mapped), len(set(mapped)))
+            headings = re.findall(r"^#{2,6} (.+)$", read(path), re.M)
+            for title in mapped:
+                with self.subTest(skill=name, title=title):
+                    self.assertEqual(1, headings.count(title))
+
+    def test_planner_gets_inputs_with_their_sources_even_on_resume(self) -> None:
+        plan = section(self.driver_raw, "- **PLAN**", "- **DO**")
+        self.assertIn("exact decision inputs inline with source refs", plan)
+        self.assertIn("revision, scheduling or resume", plan)
+        self.assertIn("the planner cannot open .pdca/", plan)
+        self.assertIn("a pointer alone is insufficient", plan)
+        self.assertNotIn("bespoke checker", self.driver)
 
 if __name__ == "__main__":
     unittest.main()

@@ -87,7 +87,7 @@ PHASE_ORDER = [
 
 TIER_ORDER = ["cheap", "medium", "strong", "?"]
 
-# model-id -> tier, filled from the host config in main() (never hardcoded here).
+# (agent, model-id) -> tier; a None agent denotes an unambiguous model-only fallback.
 TIERS = {}
 
 # Hot-path bindings: `phase_of`/`classify` are called once per session record, so
@@ -104,12 +104,7 @@ def _strip_jsonc(text):
 
 
 def load_tiers(profiles_dir, agents_dir):
-    """Build model-id -> tier from the host, without naming any model.
-
-    Tiers come from the role files (the `# tier:` label in each `agents/*.md`) and
-    the model each role is bound to in the profile `agent` block. A model serving
-    roles of exactly one tier gets that tier; anything else (unbound, mixed) is "?".
-    """
+    """Resolve configured role/model pairs and unambiguous model-only fallbacks."""
     agent_tier = {}
     if os.path.isdir(agents_dir):
         for fn in sorted(os.listdir(agents_dir)):
@@ -124,6 +119,7 @@ def load_tiers(profiles_dir, agents_dir):
             if m:
                 agent_tier[fn[:-3]] = m.group(1)
 
+    bindings = {}
     tiers = collections.defaultdict(set)
     if os.path.isdir(profiles_dir):
         for fn in sorted(os.listdir(profiles_dir)):
@@ -147,9 +143,14 @@ def load_tiers(profiles_dir, agents_dir):
                     continue
                 model = spec.get("model")
                 tier = agent_tier.get(agent)
-                if isinstance(model, str) and tier:
-                    tiers[model.rsplit("/", 1)[-1]].add(tier)
-    return {mid: next(iter(ts)) for mid, ts in tiers.items() if len(ts) == 1}
+                if isinstance(model, str) and model and tier:
+                    mid = model.rsplit("/", 1)[-1]
+                    bindings[agent, mid] = tier
+                    tiers[mid].add(tier)
+    for mid, labels in tiers.items():
+        if len(labels) == 1:
+            bindings[None, mid] = next(iter(labels))
+    return bindings
 
 
 def classify(agent):
@@ -171,8 +172,9 @@ def model_id(raw):
         return raw
 
 
-def tier_of(raw):
-    return TIERS.get(model_id(raw), "?")
+def tier_of(raw, agent=None):
+    mid = model_id(raw)
+    return TIERS.get((agent, mid), TIERS.get((None, mid), "?"))
 
 
 class Store:
@@ -280,7 +282,7 @@ def group_key(s, by):
     if by == "agent":
         return s["agent"] or "?"
     if by == "tier":
-        return tier_of(s["model"])
+        return tier_of(s["model"], s["agent"])
     if by == "model":
         return model_id(s["model"])
     return phase_of(s["agent"], s["title"])
@@ -474,6 +476,7 @@ def main(argv=None):
         print("db not found: %s" % args.db, file=sys.stderr)
         return 2
 
+    TIERS.clear()
     TIERS.update(load_tiers(args.profiles_dir, args.agents_dir))
     store = Store(args.db)
     try:

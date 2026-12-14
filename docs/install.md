@@ -8,9 +8,6 @@ verification. It is host-agnostic; the commands shown as the reference adapter a
 the OpenCode V1 mapping and the mapping for Claude Code, Codex, Antigravity (`agy`) and custom hosts (`dsh`, …) given
 inline.
 
-To run PDCA autonomously from an OpenCode V2 chat, see the [Soft Factory setup](../opencode/plugins/soft-factory/README.md).
-Soft Factory uses the installed PDCA roles; set up their agents and permissions as described in this guide.
-
 Without the required host setup, the cycle either degrades to the flat primary (a recorded
 `Notice:`), or hits a resource blocker on the first dispatch.
 
@@ -436,9 +433,10 @@ Bind ids in the profile's agent block (or a project config), never in the role m
 }
 ```
 
-A subagent with no binding inherits the invoking primary's model — it works out of the box, but the
-whole cycle then runs on one (usually expensive) model. Prefer a CHECK model from a **different
-family** than PLAN: an independent verdict is the point of the role.
+Assign **different models to `pdca-executor` and `pdca-check`**. An unbound subagent can
+inherit its parent's model. Verify the effective assignments, including fallback routes.
+Different role names or reasoning settings do not establish model independence. If the two
+models coincide or cannot be identified, product acceptance stays pending.
 
 ## 9. Verify the setup
 

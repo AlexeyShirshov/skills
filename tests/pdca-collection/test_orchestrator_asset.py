@@ -104,10 +104,11 @@ class RunnerAssetTest(unittest.TestCase):
         driver = flatten(read(DRIVER_REF))
         self.assertIn("§Step boundary", driver)
         boundary = flatten(
-            _section(read(INCREMENTAL), "### Step boundary", "## Acceptance and carry-over")
+            _section(read(INCREMENTAL), "### Step boundary", "### Executor handover")
         )
-        self.assertIn("routes the pre-approved STOP to **ACT**", boundary)
-        self.assertIn("no new planner call", boundary)
+        self.assertIn("pre-approved completion condition: PASS routes to ACT STOP", boundary)
+        self.assertIn("After CHECK, **one** planner call", boundary)
+        self.assertIn("A separate final CHECK is not a step, a second PLAN", boundary)
 
     def test_runner_adds_no_agent_layers_and_keeps_the_family_roles(self):
         raw = read(ASSET)

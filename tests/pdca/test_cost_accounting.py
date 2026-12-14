@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -96,25 +97,43 @@ class CostAccountingTest(unittest.TestCase):
     def test_models_derive_valid_tiers(self):
         tiers = self.mod.load_tiers(str(PROFILES), str(AGENTS))
         self.assertTrue(tiers)
-        for model, tier in tiers.items():
-            with self.subTest(model=model):
+        for (agent, model), tier in tiers.items():
+            with self.subTest(agent=agent, model=model):
                 self.assertIn(tier, VALID_TIERS)
 
     @unittest.skipUnless(HOST_AVAILABLE, SKIP_HOST)
     def test_tier_grouping_uses_the_resolved_table(self):
         tiers = self.mod.load_tiers(str(PROFILES), str(AGENTS))
-        self.mod.TIERS.update(tiers)
+        mod = load_module()
+        mod.TIERS.update(tiers)
         by_tier = {}
-        for model, tier in tiers.items():
-            by_tier.setdefault(tier, model)
+        for (agent, model), tier in tiers.items():
+            if agent in ROLE_PHASE:
+                by_tier.setdefault(tier, (agent, model))
         self.assertEqual(VALID_TIERS, set(by_tier), "host binds every tier")
-        records = [
-            record(0, "pdca-executor", model=by_tier["cheap"]),
-            record(1, "pdca-planner", model=by_tier["medium"]),
-            record(2, "pdca-escalate", model=by_tier["strong"]),
-        ]
-        result = self.mod.summarize(records, "tier")
-        self.assertEqual({"cheap", "medium", "strong"}, set(result["groups"]))
+        records = [record(i, agent, model=model) for i, (agent, model) in enumerate(by_tier.values())]
+        self.assertEqual(VALID_TIERS, set(mod.summarize(records, "tier")["groups"]))
+
+    def test_shared_model_needs_role_to_disambiguate_its_tier(self):
+        mod = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "worker.md").write_text("# tier: cheap\n", encoding="utf-8")
+            (root / "judge.md").write_text("# tier: medium\n", encoding="utf-8")
+            (root / "first.jsonc").write_text(
+                '{"agent":{"worker":{"model":"local/shared"},"judge":{"model":"local/sole"}}}',
+                encoding="utf-8",
+            )
+            (root / "second.jsonc").write_text(
+                '{"agent":{"judge":{"model":"local/shared"}}}', encoding="utf-8"
+            )
+            mod.TIERS.update(mod.load_tiers(tmp, tmp))
+        rows = [record(i, role, model='{"id":"shared"}')
+                for i, role in enumerate(("worker", "judge", UNKNOWN_ROLE))]
+        self.assertEqual(["cheap", "medium", "?"], [mod.group_key(row, "tier") for row in rows])
+        self.assertEqual("?", mod.tier_of("shared"))
+        self.assertEqual("?", mod.tier_of("missing", "worker"))
+        self.assertEqual("medium", mod.tier_of("sole"))
 
     def test_unknown_role_is_unclassified_not_dropped(self):
         self.assertEqual(self.mod.UNCLASSIFIED, self.mod.phase_of(UNKNOWN_ROLE))

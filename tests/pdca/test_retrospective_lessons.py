@@ -232,12 +232,17 @@ class DriverContractTest(unittest.TestCase):
     def setUp(self) -> None:
         self.text = read(DRIVER_REF)
 
-    def test_driver_inlines_check_and_act_retrospective_contracts(self) -> None:
-        body = norm(self.text)
-        self.assertIn("complete contents", body)
-        self.assertIn("check.md", body)
-        self.assertIn("same file-reference transport", body)
-        self.assertIn("act retrospective", body)
+    def test_driver_routes_the_matching_contract_for_each_mode(self) -> None:
+        candidate = norm(section(self.text, "- **CHECK**", "- **ACT retrospective CHECK**"))
+        retro = norm(section(self.text, "- **ACT retrospective CHECK**", "- **ESCALATE**"))
+        self.assertIn("complete contents of check.md", candidate)
+        self.assertIn("same file-reference transport", retro)
+        self.assertIn("only the full act.md retrospective section", retro)
+        self.assertIn("omit selected-overlay proving/run sections and check.md", retro)
+        packets = read(SKILL_DIR / "references/handoff.md")
+        self.assertIn("all of `references/check.md`", packets)
+        self.assertIn("only `references/act.md` §Retrospective (mandatory, ACT)", packets)
+        self.assertIn("Omit `check.md` and proving sections", packets)
 
     def test_driver_read_scope_has_narrow_act_exception(self) -> None:
         body = norm(self.text)

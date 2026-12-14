@@ -25,7 +25,7 @@ FEATURE = Path(__file__).resolve().parent / "scenarios.feature"
 
 EXPECTED_IDS = (
     *(f"A{i}" for i in range(1, 5)),
-    *(f"B{i}" for i in range(1, 6)),
+    *(f"B{i}" for i in range(1, 7)),
     *(f"C{i}" for i in range(1, 4)),
     *(f"D{i}" for i in range(1, 4)),
     *(f"E{i}" for i in range(1, 6)),

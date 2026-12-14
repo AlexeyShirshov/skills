@@ -28,6 +28,8 @@ not a new independent pre-CHECK audit or a way to change CHECK's method. The rec
 `mode` (`candidate` or `retrospective`), criterion IDs `criteria`, `slots` (`id`, `criterion`,
 `kind`: `run`, `observation` or `evidence`), optional mandatory `inputPaths` and selected overlay
 `sections` (`skill`, `heading`). Bind a changed recipe to the actual decision before using it.
+Use the mode-specific contract in `handoff.md`. If an adapter cannot deliver that mode intact,
+use the manual route for that assignment before sending anything; reconcile pending work first.
 
 The executor supplies the complete brief plus a pinned **manifest** in the elected evidence
 directory. Manifest fields: `mode`, `brief` (pinned ref), `criteria`, frozen `candidate` identity,

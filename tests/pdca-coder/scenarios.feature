@@ -77,6 +77,7 @@ Feature: The pdca-coder overlay under pressure
       Then it is correct
       And it covers correctness, public contract, security, performance and documentation only where the task requires them
       And it freezes no implementation or verification procedure
+      And two different permitted methods with equally strong evidence are judged by the same criteria
       # source: skills/pdca-coder/SKILL.md §Code-specific plan deltas
 
   Rule: Code evidence must prove the actual source
@@ -95,7 +96,7 @@ Feature: The pdca-coder overlay under pressure
       When the run reports green
       Then it does not prove the actual source including uncommitted changes
       And the criterion stays unverified
-      And the fix is a fresh affected build, not a product defect
+      And matching artifact evidence is needed, not a product fix
       # source: skills/pdca-coder/SKILL.md §Code evidence requirements
 
     @C3 @uncovered
@@ -104,6 +105,7 @@ Feature: The pdca-coder overlay under pressure
       When the fix reports a single green run
       Then it is insufficient: a regression fix is red and green
       And both exit codes are required
+      And the test may be written after the fix if it still fails for the defect on the pre-fix candidate
       # source: skills/pdca-coder/SKILL.md §Code evidence requirements
 
     @C4 @uncovered
@@ -158,17 +160,17 @@ Feature: The pdca-coder overlay under pressure
     Scenario: F1 A run is killed with exit 137
       Given a test run killed with exit code 137
       When the outcome is recorded
-      Then the test host was unbounded or the resource limit was hit
-      And the run stops and the cap is reviewed before any rerun
-      And the actual reason is recorded, not a diagnosis from the code
+      Then possible resource failure is investigated rather than diagnosed from the exit code
+      And the failure is retained
+      And a needed retry requires evidence that the relevant infrastructure cause was corrected or recovered
       # source: skills/pdca-coder/SKILL.md §Test run safety (every phase — DO and CHECK)
 
     @F2 @uncovered
     Scenario: F2 A heavyweight suite is about to run beside the editor
       Given a heavyweight integration suite and a responsive-editor requirement
       When the suite is scheduled
-      Then it is serialized
-      And the affected project runs alone
+      Then competing workloads are coordinated within the host limits
+      And independently safe work is not subject to a global serialization gate
       # source: skills/pdca-coder/SKILL.md §Test run safety (every phase — DO and CHECK)
 
   Rule: Workspace operations and ACT stay authorized
@@ -177,8 +179,8 @@ Feature: The pdca-coder overlay under pressure
     Scenario: G1 A worktree split is proposed for units
       Given a cycle with units that could run in separate worktrees
       When the split is proposed
-      Then it is an authorised workspace operation
-      And each unit is a separate executor dispatch inside its worktree
+      Then authorization is required before creating worktrees
+      And each authorized unit stays inside its worktree
       And every unit stays nested in the same cycle record
       # source: skills/pdca-coder/SKILL.md §Worktree sub-tasks
 
@@ -317,10 +319,10 @@ Feature: The pdca-coder overlay under pressure
     Scenario: U7 Ordinary behavior passes before a semantic probe fails
       Given an incident-derived simulation, not a real project run
       And ordinary use of a feature passes while the claimed operation has a higher-risk output contract
-      When DO chooses the smallest probe that exercises that actual operation before the broad suite
+      When DO chooses a discriminating probe that exercises the actual operation without invalidating its behavior
       Then the probe's failing semantic result is recorded honestly
       And ordinary passing tests or a green count do not establish the claimed output contract
-      And any regression fix continues through the affected-project inner loop and the planned integration boundary
+      And a fix needs evidence of failure without it and success with it within the authorized scope
       # source: skills/pdca-coder/SKILL.md §Semantic probes
       # source: skills/pdca-coder/SKILL.md §Build and test command forms
 
@@ -351,7 +353,7 @@ Feature: The pdca-coder overlay under pressure
       Given a simulated library change whose acceptance names behavior and required prose docs but no coverage metric or policy
       And DO changes one implementation file and an independent docs stream
       When the affected unit tests pass and CHECK resumes on the unchanged candidate
-      Then the ordinary inner loop contains no coverage collection
+      Then no coverage collection is required
       And reusable evidence is judged by relevant input equivalence, not by the role or session that produced it
       And the docs-only part claims no build receipt
       # source: skills/pdca-coder/SKILL.md §Coverage evidence lifecycle
