@@ -10,6 +10,8 @@
 #   4. fresh ChatGPT   -> the openai-style rule switches to its own fallback
 #   5. transient 429   -> a quota-only source is retried, not switched
 #   6. plan is back    -> the startup probe restores the original bindings
+#   9. free model      -> survives a degraded plan; its own cap or a sustained
+#                         upstream 5xx moves it to the fallback for a window
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -116,7 +118,7 @@ sleep 3
 echo "== 9b. the cap lifts on its own =="
 : > "$TEST/mock.jsonl"
 run "t9b: after the cap expired" --agent free-exec > "$TEST/t9b.out"
-grep -q "free model cap lifted" "$TEST/plugin.log" || { echo "FAIL: cap not lifted"; exit 1; }
+grep -q "free model fallback lifted" "$TEST/plugin.log" || { echo "FAIL: fallback window not lifted"; exit 1; }
 [ "$(hits_model 18081 beam-free)" -ge 1 ] || { echo "FAIL: free binding did not come back"; exit 1; }
 grep -q "OK-FREE" "$TEST/t9b.out" || { echo "FAIL: free model did not answer after the cap"; exit 1; }
 echo "   ok: free binding restored once the provider's reset passed"
@@ -136,6 +138,41 @@ fi
 [ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: override target did not serve the turn"; exit 1; }
 grep -q "OK-FALLBACK" "$TEST/t9c.out" || { echo "FAIL: capped turn did not finish on the override target"; exit 1; }
 echo "   ok: capped free model moved to its per-model override"
+
+echo "== 9d. free model upstream unavailable -> its own fallback, source untouched =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+run "t9d: upstream outage on the free model" --agent free-exec > "$TEST/t9d.out"
+grep -q "free model upstream unavailable" "$TEST/plugin.log" || { echo "FAIL: outage not recorded"; exit 1; }
+grep -q "switchModel .*mockds/deepseek-flash" "$TEST/plugin.log" || { echo "FAIL: session not moved to the fallback"; exit 1; }
+if grep -q "free model capped" "$TEST/plugin.log"; then
+  echo "FAIL: an upstream outage was recorded as a quota cap"; exit 1
+fi
+if grep -q "limit hit: mockgo degraded" "$TEST/plugin.log"; then
+  echo "FAIL: an upstream outage degraded the paid source"; exit 1
+fi
+[ "$(hits_model 18081 beam-free)" -ge 2 ] || { echo "FAIL: the outage was not retried on the free model"; exit 1; }
+[ "$(hits_model 18082 deepseek-flash)" -ge 1 ] || { echo "FAIL: fallback did not serve the turn"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t9d.out" || { echo "FAIL: outage turn did not finish on the fallback"; exit 1; }
+echo "   ok: sustained 5xx moved the free model to its fallback, source untouched"
+
+echo "== 9e. one upstream blip -> retried, not switched =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+run "t9e: upstream-blip on the free model" --agent free-exec > "$TEST/t9e.out"
+if grep -q "free model upstream unavailable" "$TEST/plugin.log"; then
+  echo "FAIL: a single blip recorded an outage"; exit 1
+fi
+if grep -q "switchModel .*beam-free" "$TEST/plugin.log"; then
+  echo "FAIL: a single blip switched the free model"; exit 1
+fi
+[ "$(hits_model 18081 beam-free)" -ge 2 ] || { echo "FAIL: the blip was not retried"; exit 1; }
+grep -q "OK-FREE" "$TEST/t9e.out" || { echo "FAIL: retried turn did not finish on the free model"; exit 1; }
+echo "   ok: a single 5xx was retried without switching"
 
 echo "== 4. fresh ChatGPT-style limit =="
 rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
