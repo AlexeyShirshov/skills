@@ -67,10 +67,12 @@
 //   ZEN_FAILOVER_FREE_CAP_MIN_MS  smallest retry-after treated as a free-model
 //                              cap rather than a burst hiccup    (60000)
 //   ZEN_FAILOVER_FREE_CAP_MAX_MS  longest recorded free-model cap (86400000)
-//   ZEN_FAILOVER_LOG           debug log path                (/tmp/opencode/zen-failover.log)
+//   ZEN_FAILOVER_LOG           debug log path                (<tmpdir>/opencode/zen-failover.log)
 //   ZEN_FAILOVER_DEBUG         "1" to log every retry event
 
-import { appendFileSync } from "node:fs"
+import { appendFileSync, mkdirSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
 
 const RULES_TEXT =
   process.env.ZEN_FAILOVER_RULES ??
@@ -88,7 +90,10 @@ const MODEL_MAP = parseMap(
     ].join(","),
 )
 const RESET_AT_ENV = process.env.ZEN_FAILOVER_RESET_AT
-const LOG = process.env.ZEN_FAILOVER_LOG ?? "/tmp/opencode/zen-failover.log"
+const LOG = process.env.ZEN_FAILOVER_LOG ?? join(tmpdir(), "opencode", "zen-failover.log")
+try {
+  mkdirSync(dirname(LOG), { recursive: true })
+} catch {}
 const DEBUG = process.env.ZEN_FAILOVER_DEBUG === "1"
 const MIN_HITS = Number(process.env.ZEN_FAILOVER_MIN_HITS ?? 2)
 const HIT_WINDOW = Number(process.env.ZEN_FAILOVER_WINDOW_MS ?? 5 * 60 * 1000)
