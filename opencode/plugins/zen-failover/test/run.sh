@@ -12,6 +12,9 @@
 #   6. plan is back    -> the startup probe restores the original bindings
 #   9. free model      -> survives a degraded plan; its own cap or a sustained
 #                         upstream 5xx moves it to the fallback for a window
+#  9f. billed + MAP    -> a sustained 5xx on one model with a per-model override
+#                         moves just that model, the source is not degraded
+#  9g. persisted window -> a new process puts a new session on the override
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -105,7 +108,7 @@ echo "== 9. free model capped -> its own fallback, source untouched =="
 : > "$TEST/mock.jsonl"
 : > "$TEST/plugin.log"
 run "t9: freecap on the free model" --agent free-exec > "$TEST/t9.out"
-grep -q "free model capped" "$TEST/plugin.log" || { echo "FAIL: cap not recorded"; exit 1; }
+grep -q "model capped: mockgo/beam-free" "$TEST/plugin.log" || { echo "FAIL: cap not recorded"; exit 1; }
 grep -q "switchModel .*mockds/deepseek-flash" "$TEST/plugin.log" || { echo "FAIL: session not moved to the fallback"; exit 1; }
 if grep -q "limit hit: mockgo degraded" "$TEST/plugin.log"; then
   echo "FAIL: a free model's cap degraded the paid source"; exit 1
@@ -118,7 +121,7 @@ sleep 3
 echo "== 9b. the cap lifts on its own =="
 : > "$TEST/mock.jsonl"
 run "t9b: after the cap expired" --agent free-exec > "$TEST/t9b.out"
-grep -q "free model fallback lifted" "$TEST/plugin.log" || { echo "FAIL: fallback window not lifted"; exit 1; }
+grep -q "model fallback lifted: mockgo/beam-free" "$TEST/plugin.log" || { echo "FAIL: fallback window not lifted"; exit 1; }
 [ "$(hits_model 18081 beam-free)" -ge 1 ] || { echo "FAIL: free binding did not come back"; exit 1; }
 grep -q "OK-FREE" "$TEST/t9b.out" || { echo "FAIL: free model did not answer after the cap"; exit 1; }
 echo "   ok: free binding restored once the provider's reset passed"
@@ -130,7 +133,7 @@ mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
 : > "$TEST/plugin.log"
 ZEN_FAILOVER_MAP="mockgo/beam-free=mockds/sol#max" \
   run "t9c: freecap with a per-model override" --agent free-exec > "$TEST/t9c.out"
-grep -q "free model capped" "$TEST/plugin.log" || { echo "FAIL: cap not recorded"; exit 1; }
+grep -q "model capped: mockgo/beam-free" "$TEST/plugin.log" || { echo "FAIL: cap not recorded"; exit 1; }
 grep -q "switchModel .*mockds/sol#max" "$TEST/plugin.log" || { echo "FAIL: override target or variant not used"; exit 1; }
 if grep -q "switchModel .*mockds/deepseek-flash" "$TEST/plugin.log"; then
   echo "FAIL: rule fallback used instead of the per-model override"; exit 1
@@ -145,9 +148,9 @@ mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
 : > "$TEST/mock.jsonl"
 : > "$TEST/plugin.log"
 run "t9d: upstream outage on the free model" --agent free-exec > "$TEST/t9d.out"
-grep -q "free model upstream unavailable" "$TEST/plugin.log" || { echo "FAIL: outage not recorded"; exit 1; }
+grep -q "model upstream unavailable: mockgo/beam-free" "$TEST/plugin.log" || { echo "FAIL: outage not recorded"; exit 1; }
 grep -q "switchModel .*mockds/deepseek-flash" "$TEST/plugin.log" || { echo "FAIL: session not moved to the fallback"; exit 1; }
-if grep -q "free model capped" "$TEST/plugin.log"; then
+if grep -q "model capped: mockgo/beam-free" "$TEST/plugin.log"; then
   echo "FAIL: an upstream outage was recorded as a quota cap"; exit 1
 fi
 if grep -q "limit hit: mockgo degraded" "$TEST/plugin.log"; then
@@ -164,7 +167,7 @@ mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
 : > "$TEST/mock.jsonl"
 : > "$TEST/plugin.log"
 run "t9e: upstream-blip on the free model" --agent free-exec > "$TEST/t9e.out"
-if grep -q "free model upstream unavailable" "$TEST/plugin.log"; then
+if grep -q "model upstream unavailable: mockgo/beam-free" "$TEST/plugin.log"; then
   echo "FAIL: a single blip recorded an outage"; exit 1
 fi
 if grep -q "switchModel .*beam-free" "$TEST/plugin.log"; then
@@ -173,6 +176,42 @@ fi
 [ "$(hits_model 18081 beam-free)" -ge 2 ] || { echo "FAIL: the blip was not retried"; exit 1; }
 grep -q "OK-FREE" "$TEST/t9e.out" || { echo "FAIL: retried turn did not finish on the free model"; exit 1; }
 echo "   ok: a single 5xx was retried without switching"
+
+echo "== 9f. billed model with a per-model override -> only it moves =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+ZEN_FAILOVER_MAP="mockgo/spark=mockds/sol#max" \
+  run "t9f: upstream outage on the mapped billed model" --agent spark-exec > "$TEST/t9f.out"
+grep -q "model upstream unavailable: mockgo/spark" "$TEST/plugin.log" || {
+  echo "FAIL: outage not recorded for the billed model"; exit 1
+}
+grep -q "switchModel .*mockds/sol#max" "$TEST/plugin.log" || {
+  echo "FAIL: session not moved to the per-model override"; exit 1
+}
+if grep -q "limit hit: mockgo degraded" "$TEST/plugin.log"; then
+  echo "FAIL: one unavailable billed model degraded the whole source"; exit 1
+fi
+[ "$(hits_model 18081 spark)" -ge 2 ] || { echo "FAIL: the outage was not retried on the billed model"; exit 1; }
+[ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: override target did not serve the turn"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t9f.out" || { echo "FAIL: outage turn did not finish on the override target"; exit 1; }
+echo "   ok: sustained 5xx moved only the mapped billed model, source untouched"
+
+echo "== 9g. a new process keeps the billed model on its override =="
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+ZEN_FAILOVER_MAP="mockgo/spark=mockds/sol#max" \
+  run "t9g: new session while the billed model is out" --agent spark-exec > "$TEST/t9g.out"
+grep -q "model fallbacks: mockgo/spark" "$TEST/plugin.log" || {
+  echo "FAIL: persisted model window not applied at startup"; exit 1
+}
+[ "$(hits_model 18081 spark)" -eq 0 ] || {
+  echo "FAIL: the agent binding was not moved off the billed model"; exit 1
+}
+[ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: override target did not serve the new session"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t9g.out" || { echo "FAIL: new session did not finish on the override target"; exit 1; }
+echo "   ok: the persisted window moved the agent binding for new sessions"
 
 echo "== 4. fresh ChatGPT-style limit =="
 rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"

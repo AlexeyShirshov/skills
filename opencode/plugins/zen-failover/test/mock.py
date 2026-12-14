@@ -3,9 +3,10 @@
 
 Port 18081 (mockgo): every paid chat completion returns HTTP 429 with a
 transient rate-limit wording (a plan with quota left can answer like this).
-A free model returns HTTP 503 "Upstream request failed" when the prompt
-contains "upstream" (scenario 9d) — or only on its first request when the
-prompt contains "upstream-blip" (scenario 9e).
+A free model — or the billed `spark` with a per-model override — returns HTTP
+503 "Upstream request failed" when the prompt contains "upstream" (scenarios
+9d, 9f) — or only on its first request when the prompt contains
+"upstream-blip" (scenario 9e).
 Port 18083 (mockai): HTTP 429 with an exhausted-quota wording — or the
 transient wording when the prompt contains "transient" (scenario 5).
 Port 18082 (mockds): streams a minimal OpenAI-compatible completion.
@@ -99,13 +100,15 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
         port = self.server.server_address[1]
         record(port, self.path, body)
-        free = str(body.get("model") or "").endswith("-free")
+        model = str(body.get("model") or "")
+        free = model.endswith("-free")
         messages = [m for m in (body.get("messages") or []) if isinstance(m, dict)]
 
-        # Scenario 9d/9e: a free model's upstream is unavailable. A plain
-        # "upstream" prompt always fails; "upstream-blip" fails only once, so
-        # the runtime's retry succeeds and no outage is recorded.
-        if port == 18081 and free:
+        # Scenario 9d/9e/9f: the upstream is unavailable. A plain "upstream"
+        # prompt always fails; "upstream-blip" fails only once, so the runtime's
+        # retry succeeds and no outage is recorded. `spark` is billed: it fails
+        # only through its per-model override (scenario 9f).
+        if port == 18081 and (free or model == "spark"):
             text = "\n".join(str(m.get("content") or "") for m in messages)
             if "upstream" in text and ("upstream-blip" not in text or self.first_blip()):
                 self._send(503, UPSTREAM_UNAVAILABLE)

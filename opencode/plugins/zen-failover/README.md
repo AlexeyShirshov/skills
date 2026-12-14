@@ -9,8 +9,10 @@ again.
   default model, and the session that hit the limit.
 - **No false positives on bursts**: a bare per-minute `429` is retried; only an
   explicit quota wording or a `402` degrades a subscription.
-- **Free-pool outages**: a sustained provider-side `5xx` on a free model moves
-  it to its fallback for a short window instead of spending the retry allowance.
+- **Model-level outages**: a sustained provider-side `5xx` on one model moves
+  just that model to its fallback for a short window instead of spending the
+  retry allowance — a free pool by its source rule, a billed model (such as
+  Spark) through its per-model override. The subscription stays healthy.
 - **Availability probe**: while degraded, the plan is asked once every five
   minutes — once per process, not once per loaded copy; the first successful
   answer restores the original bindings.
@@ -24,7 +26,9 @@ again.
 | `openai` (ChatGPT Plus/Pro token sharing) | `opencode/<id>` — the same Sol/Codex model on Console, `-fast` stripped |
 
 Per-model overrides: `opencode-go/muse-ember-1.1-free` →
-`opencode-go/deepseek-v4.1-flash#max` (the paid Go twin at max effort).
+`opencode-go/deepseek-v4.1-flash#max` (the paid Go twin at max effort), and
+`opencode-go/muse-spark-1.3-contributor` → `opencode-go/subq-savant-1.4-free` (the
+orchestrator's free twin).
 
 **Free models are exempt.** A model that costs nothing (every price tier is 0) or whose id ends in
 `-free` is never switched off a degraded source, a limit it hits itself never degrades the source,
@@ -40,24 +44,28 @@ override (falling back to the source's fallback), and retries at once. Nothing i
 on the fallback until they end. Tune the threshold with `ZEN_FAILOVER_FREE_CAP_MIN_MS` (default
 60000) and the longest recorded cap with `ZEN_FAILOVER_FREE_CAP_MAX_MS` (default 24 h).
 
-**An upstream outage is not a cap.** When the provider itself fails a free model with a
+**An upstream outage is not a cap.** When the provider itself fails a model with a
 server-side `5xx` (the gateway reports `Upstream request failed: Endpoint is unavailable.`),
 the runtime's automatic retries only spend its allowance and still fail. Two such failures
 from the same model within five minutes record a short fallback window, move the affected
-session and every agent bound to it onto the model's fallback, and retry at once. The source
-stays healthy; after the window (`ZEN_FAILOVER_UPSTREAM_TTL_MS`, default 5 min, `0` disables)
-the free binding returns on its own, so a recovered upstream is used again without a restart.
+session and every agent bound to it onto the model's fallback, and retry at once. For a free
+model that fallback is the source rule; a billed model only moves when it has a per-model
+override (`ZEN_FAILOVER_MAP`), so one unavailable model never degrades the subscription. The
+source stays healthy; after the window (`ZEN_FAILOVER_UPSTREAM_TTL_MS`, default 5 min, `0`
+disables) the original binding returns on its own, so a recovered upstream is used again
+without a restart. Spark (`opencode-go/muse-spark-1.3-contributor`) uses this path to move to
+its free twin while the contributor endpoint is down.
 
 ## What it switches
 
-1. **Every agent** whose model belongs to the degraded source, via a live agent
-   transform.
+1. **Every agent** whose model belongs to the degraded source — or to a model
+   under a fallback window — via a live agent transform.
 2. **The default model**, if it belongs to that source.
-3. **The session that hit the limit** via `session.switchModel`. Sessions already
-   pinned to the source switch on their first limit error (the plugin API has no
-   session enumeration).
-4. The decision is persisted per source and re-applied on the next OpenCode
-   start, so a restart does not silently go back.
+3. **The session that hit the limit or the outage** via `session.switchModel`.
+   Sessions already pinned to the source switch on their first limit error (the
+   plugin API has no session enumeration).
+4. The decision is persisted per source and per model-level window, and
+   re-applied on the next OpenCode start, so a restart does not silently go back.
 5. **Availability probe**: while a source is degraded, every
    `ZEN_FAILOVER_PROBE_MS` (default 5 min) the plugin creates a throwaway
    session on one of the source's original models, asks for one word, and
@@ -92,7 +100,7 @@ untouched, and vice versa.
 | --- | --- |
 | rules | `opencode-go=deepseek/deepseek-flash;openai=opencode/<id>` |
 | quota-only sources | `openai` (bare 429 is transient there) |
-| free upstream window | `5 min` (`ZEN_FAILOVER_UPSTREAM_TTL_MS`; `0` disables) |
+| model upstream window | `5 min` (`ZEN_FAILOVER_UPSTREAM_TTL_MS`; `0` disables) |
 | availability probe | every `5 min` while degraded (one request per process); also once at start (max 5s wait) |
 | cooldown per source | `7d` (backstop); `ZEN_FAILOVER_RESET_<SOURCE>` = `5h`, `7d`, `month` |
 
@@ -138,7 +146,7 @@ opencode/plugins/zen-failover/test/run.sh
 ```
 
 Two mock subscription providers (Go on 18081, ChatGPT on 18083) answer `429`;
-a mock fallback (18082) streams a reply. Ten scenarios:
+a mock fallback (18082) streams a reply. Twelve scenarios:
 
 1. fresh Go limit → agents + session switched, retry answered by the fallback;
 2. new process with the persisted state → first request goes straight to the
@@ -150,11 +158,15 @@ a mock fallback (18082) streams a reply. Ten scenarios:
    and the free binding comes back once the reset passes;
 6. free model's upstream is down (`5xx`) → two failures move it to the fallback
    for a short window, source untouched; a single blip is retried, not switched;
-7. fresh ChatGPT-style limit → switches to its own fallback, Go untouched;
-8. transient `429` on a quota-only source → retried, not switched;
-9. the plan answers again → the startup probe restores the original bindings,
-   and the next turn reaches the subscription;
-10. probe deduplication across plugin copies.
+7. billed model with a per-model override (`spark`) whose upstream is down →
+   only that model moves to its override, the source is not degraded;
+8. the persisted window moves the agent binding for a new session in a new
+   process;
+9. fresh ChatGPT-style limit → switches to its own fallback, Go untouched;
+10. transient `429` on a quota-only source → retried, not switched;
+11. the plan answers again → the startup probe restores the original bindings,
+    and the next turn reaches the subscription;
+12. probe deduplication across plugin copies.
 
 The test never uses real providers or the real session database. Point it at a
 candidate build with `ZEN_FAILOVER_PLUGIN=/path/to/plugin`.
