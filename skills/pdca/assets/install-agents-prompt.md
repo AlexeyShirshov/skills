@@ -18,8 +18,7 @@ the host knows which ids it offers.
 Hand the fenced prompt below to a session that may write host configuration (a `build` primary on
 OpenCode, the main session on Claude Code or Codex), with the values in `Context` filled in. It
 copies the files idempotently, binds models by tier, makes backups, and stops on anything it cannot
-verify. The base `pdca` skill runs the same check before its first dispatch: when a role does not
-resolve, it stops and points here instead of substituting an agent.
+verify. The base `pdca` skill hands you this prompt for confirmed missing or misconfigured roles.
 
 ## Context (fill before sending)
 
@@ -30,6 +29,7 @@ SCOPE=<global | project>
 PROJECT=<project root, only for SCOPE=project>
 PROFILE=<opencode profile that holds the agents block; empty = do not touch bindings>
 MODELS=<cheap=<model>, medium=<model>, strong=<model> | ask>
+REPAIR=<affected roles and confirmed differences, or full install>
 ```
 
 `MODELS` means the host's own model ids: `provider/model` on OpenCode, an alias or full id on Claude
@@ -49,13 +49,18 @@ SCOPE=<global | project>
 PROJECT=<...>
 PROFILE=<...>
 MODELS=<...>
+REPAIR=<...>
 
 0. Resolve the paths and show the plan (files, target directory, backups, bindings) before writing.
+   - For a repair, apply the steps only to the reported differences. Preserve unrelated bindings,
+     stricter local policy and unaffected agents. If the host uses a managed snapshot, prepare
+     changes in its authorized source and follow its deployment rules. Never bypass a denial.
    - Source files are the host's own shipped set — OpenCode `assets/opencode-agents/*.md`,
      Claude Code `assets/claude-agents/*.md`, Codex `assets/codex-agents/*.toml`, Antigravity (`agy`)
      `assets/agy-agents/*.json`. If the coder or
-     .NET overlay is installed (pdca-coder / pdca-dotnet), take pdca-security-auditor from that
-     skill's same directory; the six shared roles always come from pdca.
+     .NET overlay needs pdca-security-auditor, use the selected overlay's version (pdca-coder
+     or pdca-dotnet). If both are
+     installed and the target is ambiguous, ask. The six shared roles always come from pdca.
    - Target by host:
      opencode : <config>/agents (global, normally ~/.config/opencode/agents) or
                 <PROJECT>/.opencode/agents (project)
@@ -138,7 +143,9 @@ MODELS=<...>
      unbound and say so in the report. An unbound role silently inherits the invoking primary's
      model, which defeats the tier split.
    - Only ids the host actually offers. If you cannot confirm an id, ask instead of writing it.
-5. Restart the host so the agents load, then verify: every role the skill dispatches resolves —
+5. After the host loads the changes, repeat role preflight in the affected project and profile.
+   Compare effective instruction bodies, permissions, model bindings and available tier mappings
+   against the intended roles. Report unresolved checks separately. Verify each role resolves —
    pdca-scout, pdca-planner, pdca-executor, pdca-check, pdca-escalate, pdca-orchestrator (and
    pdca-security-auditor where installed) — the delegation setting sits in the place this host build
    actually reads, and each role runs on the model its binding names.

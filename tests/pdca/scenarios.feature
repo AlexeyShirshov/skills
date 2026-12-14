@@ -310,6 +310,29 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/SKILL.md §Control modes
       # source: skills/pdca/SKILL.md §Phase contracts
 
+    @H3 @uncovered
+    Scenario: H3 A project override shadows a correct global installation
+      Given the active profile lists every role but the effective planner body differs from the shipped body
+      When the primary checks the project before delegating
+      Then it reports the mismatch and offers the packaged repair prompt before any dispatch
+      And it does not overwrite the profile or launch a test task
+      # source: skills/pdca/SKILL.md §Roles and host requirements
+
+    @H4 @uncovered
+    Scenario: H4 Names are visible but bindings are not
+      Given the host exposes only role names and denies access to effective bindings
+      When the primary checks the required agents
+      Then it reports a permission blocker without treating the agents as missing or offering installation
+      # source: skills/pdca/SKILL.md §Roles and host requirements
+
+    @H5 @uncovered
+    Scenario: H5 A changed profile invalidates the prior independence check
+      Given the prior record confirms distinct models for the executor and judge
+      When the resumed profile resolves both aliases to one model with different effort settings
+      Then the primary holds the affected dispatch before work and preserves counters
+      And after repair CHECK still verifies the actual producer and judge
+      # source: skills/pdca/SKILL.md §Roles and host requirements
+
   Rule: Recovery is from the record, evidence beats assertion
 
     @I1 @uncovered
