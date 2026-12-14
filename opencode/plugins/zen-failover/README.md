@@ -21,8 +21,8 @@ again.
 | `opencode-go` (Go plan) | `deepseek/deepseek-flash` |
 | `openai` (ChatGPT Plus/Pro token sharing) | `opencode/<id>` — the same Sol/Codex model on Console, `-fast` stripped |
 
-Per-model overrides: `opencode-go/gemini-4-argon` (and the older
-`-contributor` id) → `opencode/gemini-4-argon`, `opencode-go/kimi-k3` → `moonshotai/kimi-k3`.
+Per-model overrides: `opencode-go/muse-ember-1.1-free` →
+`opencode-go/deepseek-v4.1-flash#max` (the paid Go twin at max effort).
 
 **Free models are exempt.** A model that costs nothing (every price tier is 0) or whose id ends in
 `-free` is never switched off a degraded source, a limit it hits itself never degrades the source,
@@ -32,8 +32,8 @@ working while the plan is exhausted.
 **But a free pool has its own cap.** When a free model answers `429` with a `retry-after` of a minute
 or more (a daily quota — 17 hours was observed on `opencode-go/beam-free`), waiting it out stalls the
 lane: the runtime honours up to 15 minutes per attempt. The plugin records the model as capped until
-the provider's reset, moves the affected session and every agent bound to it onto the source's
-fallback, and retries at once. Nothing is marked degraded — the source's allowance was never touched
+the provider's reset, moves the affected session and every agent bound to it onto its per-model
+override (falling back to the source's fallback), and retries at once. Nothing is marked degraded — the source's allowance was never touched
 — and when the cap expires the free binding returns on its own. Sessions already moved keep running
 on the fallback until they end. Tune the threshold with `ZEN_FAILOVER_FREE_CAP_MIN_MS` (default
 60000) and the longest recorded cap with `ZEN_FAILOVER_FREE_CAP_MAX_MS` (default 24 h).
@@ -86,7 +86,7 @@ untouched, and vice versa.
 | cooldown per source | `7d` (backstop); `ZEN_FAILOVER_RESET_<SOURCE>` = `5h`, `7d`, `month` |
 
 Env overrides: `ZEN_FAILOVER_RULES`, `ZEN_FAILOVER_MAP`
-(`src/model=dst/model,...`), `ZEN_FAILOVER_QUOTA_ONLY` (comma list, default
+(`src/model=dst/model[#variant],...`), `ZEN_FAILOVER_QUOTA_ONLY` (comma list, default
 `openai`), `ZEN_FAILOVER_PROBE_MS` (`0` disables), `ZEN_FAILOVER_PROBE_ON_START`,
 `ZEN_FAILOVER_PROBE_START_WAIT_MS`, `ZEN_FAILOVER_MIN_HITS`,
 `ZEN_FAILOVER_WINDOW_MS`, `ZEN_FAILOVER_RESET_<SOURCE>`, `ZEN_FAILOVER_RESET_AT`

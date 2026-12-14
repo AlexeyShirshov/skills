@@ -36,6 +36,7 @@ run() {
       XDG_CONFIG_HOME="$TEST/config" XDG_DATA_HOME="$TEST/data" \
       XDG_STATE_HOME="$TEST/state" XDG_CACHE_HOME="$TEST/cache" \
       ZEN_FAILOVER_RULES="mockgo=mockds/deepseek-flash;mockai=mockds/<id>" \
+      ZEN_FAILOVER_MAP="${ZEN_FAILOVER_MAP:-}" \
       ZEN_FAILOVER_QUOTA_ONLY="mockai" \
       ZEN_FAILOVER_PROBE_MS="${ZEN_FAILOVER_PROBE_MS:-600000}" \
       ZEN_FAILOVER_PROBE_ON_START="${ZEN_FAILOVER_PROBE_ON_START:-0}" \
@@ -119,6 +120,22 @@ grep -q "free model cap lifted" "$TEST/plugin.log" || { echo "FAIL: cap not lift
 [ "$(hits_model 18081 beam-free)" -ge 1 ] || { echo "FAIL: free binding did not come back"; exit 1; }
 grep -q "OK-FREE" "$TEST/t9b.out" || { echo "FAIL: free model did not answer after the cap"; exit 1; }
 echo "   ok: free binding restored once the provider's reset passed"
+
+echo "== 9c. per-model override wins for a capped free model =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+ZEN_FAILOVER_MAP="mockgo/beam-free=mockds/sol#max" \
+  run "t9c: freecap with a per-model override" --agent free-exec > "$TEST/t9c.out"
+grep -q "free model capped" "$TEST/plugin.log" || { echo "FAIL: cap not recorded"; exit 1; }
+grep -q "switchModel .*mockds/sol#max" "$TEST/plugin.log" || { echo "FAIL: override target or variant not used"; exit 1; }
+if grep -q "switchModel .*mockds/deepseek-flash" "$TEST/plugin.log"; then
+  echo "FAIL: rule fallback used instead of the per-model override"; exit 1
+fi
+[ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: override target did not serve the turn"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t9c.out" || { echo "FAIL: capped turn did not finish on the override target"; exit 1; }
+echo "   ok: capped free model moved to its per-model override"
 
 echo "== 4. fresh ChatGPT-style limit =="
 rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
