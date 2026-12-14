@@ -9,6 +9,8 @@ again.
   default model, and the session that hit the limit.
 - **No false positives on bursts**: a bare per-minute `429` is retried; only an
   explicit quota wording or a `402` degrades a subscription.
+- **Free-pool outages**: a sustained provider-side `5xx` on a free model moves
+  it to its fallback for a short window instead of spending the retry allowance.
 - **Availability probe**: while degraded, the plan is asked once every five
   minutes — once per process, not once per loaded copy; the first successful
   answer restores the original bindings.
@@ -37,6 +39,14 @@ override (falling back to the source's fallback), and retries at once. Nothing i
 — and when the cap expires the free binding returns on its own. Sessions already moved keep running
 on the fallback until they end. Tune the threshold with `ZEN_FAILOVER_FREE_CAP_MIN_MS` (default
 60000) and the longest recorded cap with `ZEN_FAILOVER_FREE_CAP_MAX_MS` (default 24 h).
+
+**An upstream outage is not a cap.** When the provider itself fails a free model with a
+server-side `5xx` (the gateway reports `Upstream request failed: Endpoint is unavailable.`),
+the runtime's automatic retries only spend its allowance and still fail. Two such failures
+from the same model within five minutes record a short fallback window, move the affected
+session and every agent bound to it onto the model's fallback, and retry at once. The source
+stays healthy; after the window (`ZEN_FAILOVER_UPSTREAM_TTL_MS`, default 5 min, `0` disables)
+the free binding returns on its own, so a recovered upstream is used again without a restart.
 
 ## What it switches
 
@@ -82,6 +92,7 @@ untouched, and vice versa.
 | --- | --- |
 | rules | `opencode-go=deepseek/deepseek-flash;openai=opencode/<id>` |
 | quota-only sources | `openai` (bare 429 is transient there) |
+| free upstream window | `5 min` (`ZEN_FAILOVER_UPSTREAM_TTL_MS`; `0` disables) |
 | availability probe | every `5 min` while degraded (one request per process); also once at start (max 5s wait) |
 | cooldown per source | `7d` (backstop); `ZEN_FAILOVER_RESET_<SOURCE>` = `5h`, `7d`, `month` |
 
@@ -89,7 +100,8 @@ Env overrides: `ZEN_FAILOVER_RULES`, `ZEN_FAILOVER_MAP`
 (`src/model=dst/model[#variant],...`), `ZEN_FAILOVER_QUOTA_ONLY` (comma list, default
 `openai`), `ZEN_FAILOVER_PROBE_MS` (`0` disables), `ZEN_FAILOVER_PROBE_ON_START`,
 `ZEN_FAILOVER_PROBE_START_WAIT_MS`, `ZEN_FAILOVER_MIN_HITS`,
-`ZEN_FAILOVER_WINDOW_MS`, `ZEN_FAILOVER_RESET_<SOURCE>`, `ZEN_FAILOVER_RESET_AT`
+`ZEN_FAILOVER_WINDOW_MS`, `ZEN_FAILOVER_UPSTREAM_TTL_MS`,
+`ZEN_FAILOVER_RESET_<SOURCE>`, `ZEN_FAILOVER_RESET_AT`
 (tests, overrides all), `ZEN_FAILOVER_LOG`, `ZEN_FAILOVER_DEBUG=1`.
 
 Log: `/tmp/opencode/zen-failover.log` (override with `ZEN_FAILOVER_LOG`).
@@ -136,11 +148,13 @@ a mock fallback (18082) streams a reply. Ten scenarios:
    served by the subscription;
 5. free model capped by its own pool → moved to the fallback, source untouched,
    and the free binding comes back once the reset passes;
-6. fresh ChatGPT-style limit → switches to its own fallback, Go untouched;
-7. transient `429` on a quota-only source → retried, not switched;
-8. the plan answers again → the startup probe restores the original bindings,
+6. free model's upstream is down (`5xx`) → two failures move it to the fallback
+   for a short window, source untouched; a single blip is retried, not switched;
+7. fresh ChatGPT-style limit → switches to its own fallback, Go untouched;
+8. transient `429` on a quota-only source → retried, not switched;
+9. the plan answers again → the startup probe restores the original bindings,
    and the next turn reaches the subscription;
-9. probe deduplication across plugin copies.
+10. probe deduplication across plugin copies.
 
 The test never uses real providers or the real session database. Point it at a
 candidate build with `ZEN_FAILOVER_PLUGIN=/path/to/plugin`.

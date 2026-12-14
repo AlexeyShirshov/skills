@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Mock providers for the zen-failover test.
 
-Port 18081 (mockgo): every chat completion returns HTTP 429 with a transient
-rate-limit wording (a plan with quota left can answer like this).
+Port 18081 (mockgo): every paid chat completion returns HTTP 429 with a
+transient rate-limit wording (a plan with quota left can answer like this).
+A free model returns HTTP 503 "Upstream request failed" when the prompt
+contains "upstream" (scenario 9d) — or only on its first request when the
+prompt contains "upstream-blip" (scenario 9e).
 Port 18083 (mockai): HTTP 429 with an exhausted-quota wording — or the
 transient wording when the prompt contains "transient" (scenario 5).
 Port 18082 (mockds): streams a minimal OpenAI-compatible completion.
@@ -17,6 +20,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = os.environ.get("MOCK_LOG", "/tmp/opencode/zen-failover-test/mock.jsonl")
 lock = threading.Lock()
+BLIP = {"seen": False}
+UPSTREAM_UNAVAILABLE = {
+    "type": "error",
+    "status": 503,
+    "code": "server_error",
+    "message": "Upstream request failed: Endpoint is unavailable.",
+    "error": {
+        "type": "server_error",
+        "code": "server_error",
+        "message": "Upstream request failed: Endpoint is unavailable.",
+        "param": None,
+    },
+}
 
 
 def record(port, path, body):
@@ -50,6 +66,14 @@ class Handler(BaseHTTPRequestHandler):
         flip = os.environ.get("MOCK_FLIP")
         return bool(flip and os.path.exists(flip))
 
+    def first_blip(self):
+        """Only the first request of scenario 9e fails; the retry succeeds."""
+        with lock:
+            if BLIP["seen"]:
+                return False
+            BLIP["seen"] = True
+            return True
+
     def _send(self, status, payload, headers=None):
         data = json.dumps(payload).encode()
         self.send_response(status)
@@ -77,6 +101,15 @@ class Handler(BaseHTTPRequestHandler):
         record(port, self.path, body)
         free = str(body.get("model") or "").endswith("-free")
         messages = [m for m in (body.get("messages") or []) if isinstance(m, dict)]
+
+        # Scenario 9d/9e: a free model's upstream is unavailable. A plain
+        # "upstream" prompt always fails; "upstream-blip" fails only once, so
+        # the runtime's retry succeeds and no outage is recorded.
+        if port == 18081 and free:
+            text = "\n".join(str(m.get("content") or "") for m in messages)
+            if "upstream" in text and ("upstream-blip" not in text or self.first_blip()):
+                self._send(503, UPSTREAM_UNAVAILABLE)
+                return
 
         # Scenario 9: the free pool itself is capped. Any free model that sees a
         # "freecap" prompt answers 429 and asks for a two-second reset, so the

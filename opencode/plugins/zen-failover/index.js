@@ -25,6 +25,12 @@
 // at once. The source itself stays healthy: nothing is marked degraded, and
 // when the cap expires the free binding comes back on its own.
 //
+// A provider-side 5xx on a free model ("Upstream request failed: Endpoint is
+// unavailable.") is not a quota: the upstream behind the free pool is down.
+// The runtime's retries only delay the lane until its allowance is spent, so
+// two such failures within the same window move the model onto its fallback
+// for a short window; after it the free binding is tried again.
+//
 // Sources listed in ZEN_FAILOVER_QUOTA_ONLY (default: openai) must name an
 // exhausted quota in the error text: a subscription answers a transient
 // per-minute 429 with the same status, and switching the whole server off the
@@ -95,6 +101,9 @@ const PROBE_START_WAIT_MS = Number(process.env.ZEN_FAILOVER_PROBE_START_WAIT_MS 
 // than a burst hiccup, and the longest a cap may keep a model off the free pool.
 const FREE_CAP_MIN = Number(process.env.ZEN_FAILOVER_FREE_CAP_MIN_MS ?? 60 * 1000)
 const FREE_CAP_MAX = Number(process.env.ZEN_FAILOVER_FREE_CAP_MAX_MS ?? 24 * 60 * 60 * 1000)
+// A provider-side outage names no reset, so a free model moves to its fallback
+// for this window and is tried on the free pool again afterwards. 0 disables.
+const UPSTREAM_TTL = Number(process.env.ZEN_FAILOVER_UPSTREAM_TTL_MS ?? 5 * 60 * 1000)
 const PROBE_PROMPT = "Reply with the single word OK."
 const STORAGE_KEY = "zen-failover"
 const STORAGE_VERSION = 3
@@ -111,6 +120,7 @@ let restoreRegistration = null
 let probeTimer = null
 let probeInFlight = false
 const recentHits = new Map()
+const recentUpstream = new Map()
 // Zero-cost models are exempt from failover: degrading a subscription must not
 // take away a model that never touches its paid allowance.
 let freeModels = new Set()
@@ -281,6 +291,16 @@ function targetFor(state, degraded, source, ref) {
 }
 
 /**
+ * A provider-side 5xx (the inference gateway reports "Upstream request
+ * failed"), as opposed to a limit the provider names. The session error keeps
+ * the provider's status, and a gateway may only expose the internal type.
+ */
+function isUpstreamError(error) {
+  if (!error) return false
+  return error.type === "provider.internal" || Number(error.status) >= 500
+}
+
+/**
  * A quota-only source (a subscription plan) must spell out that the plan is
  * exhausted: its transient per-minute 429 carries the same status and a
  * "rate limit" wording. `402` stays an immediate signal for every source.
@@ -304,6 +324,18 @@ function sustainedLimit(source, error) {
   const hits = (recentHits.get(source) ?? []).filter((at) => now - at < HIT_WINDOW)
   hits.push(now)
   recentHits.set(source, hits)
+  return hits.length >= MIN_HITS
+}
+
+/**
+ * A single 5xx can be a blip the runtime retries on its own; only a sustained
+ * run of upstream failures from the same free model is an outage worth moving.
+ */
+function sustainedUpstream(key) {
+  const now = Date.now()
+  const hits = (recentUpstream.get(key) ?? []).filter((at) => now - at < HIT_WINDOW)
+  hits.push(now)
+  recentUpstream.set(key, hits)
   return hits.length >= MIN_HITS
 }
 
@@ -364,6 +396,16 @@ function track(map, session, source) {
   if (session?.model?.providerID === source && !map[session.id]) {
     const id = modelID(session.model)
     map[session.id] = { id, providerID: source, variant: session.model.variant }
+  }
+}
+
+async function switchSession(ctx, sessionID, model, target) {
+  if (!target) return
+  try {
+    await ctx.session.switchModel({ sessionID, model: target })
+    log(`switchModel ${sessionID}: ${modelLabel(model)} -> ${modelLabel(target)}`)
+  } catch (error) {
+    debug(`switchModel ${sessionID} failed: ${error?.message ?? error}`)
   }
 }
 
@@ -428,29 +470,47 @@ async function ensureDegraded(ctx, source, sessionID, model) {
 }
 
 /**
- * Record that a free model's own pool refused it until the provider's reset,
- * so agents and sessions bound to it move to the source's fallback. The source
- * is not degraded: its paid allowance was never touched, and when the cap
- * expires the free binding returns on its own.
+ * Record a temporary fallback for a free model, so agents and sessions bound
+ * to it move to the source's fallback. The source is not degraded: its paid
+ * allowance was never touched, and when the window expires the free binding
+ * returns on its own. An existing longer window is never shortened.
  */
-async function ensureFreeCapped(ctx, source, model, error) {
-  const duration = capDuration(error)
-  if (duration === null) return null
+async function recordFreeFallback(ctx, source, model, until, reason) {
   const fallback = freeFallbackFor(source, model)
   const key = freeKey(source, model)
   if (!fallback || !key) return null
   const state = await loadState(ctx)
-  const until = Date.now() + duration
   const existing = state.free[key]
   if (existing && existing.until >= until && existing.fallback) return existing.fallback
-  state.free[key] = { until, cappedAt: Date.now(), fallback }
+  state.free[key] = { until, cappedAt: Date.now(), fallback, reason }
   await saveState(ctx, state)
   log(
-    `free model capped: ${key} until ${new Date(until).toISOString()} -> ` +
+    `free model ${reason}: ${key} until ${new Date(until).toISOString()} -> ` +
       `${modelLabel(fallback)}`,
   )
   await registerTransforms(ctx)
   return fallback
+}
+
+/** A free model's own pool refused it until the provider's reset. */
+async function ensureFreeCapped(ctx, source, model, error) {
+  const duration = capDuration(error)
+  if (duration === null) return null
+  return recordFreeFallback(ctx, source, model, Date.now() + duration, "capped")
+}
+
+/**
+ * The upstream behind a free model is unavailable. The provider names no
+ * reset, so the binding returns after a short window instead of a quota reset.
+ */
+async function ensureFreeUnavailable(ctx, source, model) {
+  return recordFreeFallback(
+    ctx,
+    source,
+    model,
+    Date.now() + UPSTREAM_TTL,
+    "upstream unavailable",
+  )
 }
 
 async function registerTransforms(ctx) {
@@ -715,7 +775,7 @@ async function resetIfExpired(ctx) {
   for (const [key, entry] of Object.entries(state.free ?? {})) {
     if (Date.now() < entry.until) continue
     delete state.free[key]
-    log(`free model cap lifted: ${key}`)
+    log(`free model fallback lifted: ${key} (${entry.reason ?? "capped"})`)
     changed = true
   }
   if (changed) {
@@ -792,23 +852,41 @@ export default {
         // stall the whole lane, so move just this session to the source's
         // fallback and continue the turn immediately.
         try {
+          if (isUpstreamError(event.error)) {
+            if (!(Number.isFinite(UPSTREAM_TTL) && UPSTREAM_TTL > 0)) {
+              debug(`upstream error ${source}/${model?.id}: outage fallback disabled`)
+              return
+            }
+            // The upstream behind the free pool is down. Retrying it spends
+            // the runtime's whole allowance and still fails, so a sustained
+            // run of 5xx marks a short outage and moves the session at once.
+            const key = freeKey(source, model)
+            if (!key || !sustainedUpstream(key)) {
+              debug(
+                `upstream error ${source}/${model?.id}: ` +
+                  `below ${MIN_HITS}/${HIT_WINDOW}ms; retrying`,
+              )
+              return
+            }
+            recentUpstream.delete(key)
+            const target = await ensureFreeUnavailable(ctx, source, model)
+            if (!target) {
+              debug(`upstream error ${key}: no fallback for the free model`)
+              return
+            }
+            await switchSession(ctx, event.sessionID, model, target)
+            if (event.attempt <= 10) event.decision = { retry: true, delay: 0 }
+            return
+          }
           const target = await ensureFreeCapped(ctx, source, model, event.error)
           if (!target) {
             debug(`limit hit ${source}/${model?.id}: free model, no cap signal; not degrading`)
             return
           }
-          try {
-            await ctx.session.switchModel({ sessionID: event.sessionID, model: target })
-            log(
-              `switchModel ${event.sessionID}: ${modelLabel(model)} -> ` +
-                `${modelLabel(target)}`,
-            )
-          } catch (error) {
-            debug(`switchModel ${event.sessionID} failed: ${error?.message ?? error}`)
-          }
+          await switchSession(ctx, event.sessionID, model, target)
           if (event.attempt <= 5) event.decision = { retry: true, delay: 0 }
         } catch (error) {
-          log(`free cap failed: ${error?.stack ?? error}`)
+          log(`free failover failed: ${error?.stack ?? error}`)
         }
         return
       }
