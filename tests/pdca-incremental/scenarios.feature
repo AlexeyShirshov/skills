@@ -222,6 +222,7 @@ Feature: The pdca-incremental campaign under pressure
       When unreachable is claimed
       Then evidence shows why no remaining route can satisfy the goal within bounds
       And it is never declared from fatigue
+      And a missing authorization alone cannot establish unreachable
       # source: skills/pdca-incremental/SKILL.md §Stop
 
     @E4 @pinned
@@ -243,6 +244,17 @@ Feature: The pdca-incremental campaign under pressure
       And the planner continues the same campaign using comparable retained rows rather than measuring all six again
       And the reduced denominator is recorded separately from the original seven
       # source: skills/pdca-incremental/SKILL.md §Scope withdrawal
+
+    @E6 @uncovered
+    Scenario: E6 A resumed campaign reveals a weakened constraint
+      Given the original rule permits one use per process and the handoff says one use at a time
+      When the goal requires sequential uses and the planner has only a paraphrase
+      Then PLAN requests the exact clause before a probe or new step
+      And if the rule still forbids the result ACT preserves the PLAN reason and records stopped
+      And an applicable exception allows re-entry with prior credit and counters intact
+      And the exception alone earns no acceptance
+      # source: skills/pdca-incremental/SKILL.md §Stop
+      # source: skills/pdca/references/plan.md §Key assumptions and early probes
 
   Rule: Commit and effort are authorized, not assumed
 

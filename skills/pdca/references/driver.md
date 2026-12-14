@@ -40,11 +40,12 @@ A fresh dispatch carries `contract: pdca`, `form: UNDECIDED` and no persisted pl
    the batch; do not become its owner, spawn a second orchestrator or widen the allowlist. A decided
    **campaign** is adopted as `campaign-control`, reuses the entry choice for its first step, and
    follows `pdca-incremental` for preparation/baseline without inventing at preparation.
-7. `plan_handoff`, `preparation_handoff` and resume are never re-planned: a named plan ref in the
-   existing brief or status is enough.
+7. `plan_handoff`, `preparation_handoff` and resume are never re-planned: use the named plan ref.
+   Hold affected work on changed or conflicting rules; route both versions to PLAN in the same cycle.
 
 ## Dispatch transport
 
+Quote governing clauses and exceptions inline to PLAN with sources. Flag paraphrases as unverified; relay requests for originals to the caller or scout.
 **Worktree-local dispatch.** Before preparation or DO, root the unit's dispatch session in the authorized worktree that owns its `.pdca/`.
 In OpenCode the authorized caller can start it there or use `opencode.session.move`; confirm the new location on the next turn. An executor's shell `workdir` does not set a checker's location.
 For candidate or ACT retrospective, confirm the receiving session resolves the receipt in that worktree. After a wrong-root dispatch, reconcile its handle and resend the unchanged reference only from the correct location.

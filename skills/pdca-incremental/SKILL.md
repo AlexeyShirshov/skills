@@ -279,7 +279,7 @@ handoff. A pause follows the campaign invariant instead of closing the invocatio
 |---|---|---|
 | Whole-goal CHECK verifies the accepted state against every original mandatory requirement | `met` | Final result, remainder and evidence; the only campaign `done` |
 | New explicit user instruction revises scope and final CHECK verifies it | `limited` | Instruction verbatim, revised scope and original unmet/unverified remainder; no mode or plan approval can narrow the input |
-| Evidence proves the original goal infeasible within bounds | `unreachable` | Remaining routes, why they cannot suffice and proof, including unavailable prerequisites if decisive |
+| Evidence proves the original goal infeasible independently of missing permission | `unreachable` | Remaining routes, why they cannot suffice and proof, including unavailable prerequisites if decisive |
 | External blocker or comparable measurement shown unavailable after entry | `blocked` | Cause, evidence and affected goals; no silent re-methoding |
 | the current step's DO cannot finish under the contract | `blocked` | cause, evidence, residual requirements; no accepted increment, no auto-replan |
 | Verified stop condition, safety/permission boundary or explicit cancellation | `stopped` | Done, remaining and authorized resume point if any |
@@ -287,7 +287,11 @@ handoff. A pause follows the campaign invariant instead of closing the invocatio
 On DO inability, the step is **not credited**; the campaign is **blocked** with that residual work.
 The failure neither reboots the step, nor erases history, nor earns an increment, nor advances to the next step.
 A base terminal `PLAN → ACT` keeps its exact cause and invents no execution or CHECK. At entry retain
-the terminal PLAN outcome without opening a campaign runtime. In an open campaign, infeasibility
+the terminal PLAN outcome without opening a campaign runtime. In an open campaign classify
+by cause first. If a governing rule forbids the required result, record `stopped` even when
+PLAN says `infeasible under the stated constraints`. Preserve the exact rule, residual work
+and permission needed for re-entry. This also applies to older reports without a cause tag.
+An unavailable external resource is `blocked`. Only independently proven infeasibility
 projects to `unreachable`, unmeasurability to `blocked`, and undetermined criteria to `blocked` or
 `stopped` as the evidence warrants. An `already-established` PLAN is not a whole-goal CHECK or a
 campaign PASS: if ending an open campaign with `met` is proposed, use the whole-goal CHECK route.

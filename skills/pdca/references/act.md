@@ -36,6 +36,11 @@ withdrawal instead of the retrospective dispatch below. This exception does not 
 The status file states the phase actually reached and names a check that did not happen as absent
 instead of reconstructing a history. Accepted and incomplete outcomes stay visibly distinct.
 
+Keep the original verdict and its cause separate. For an authorization conflict, record the
+governing clause, affected requirement and exact decision needed to resume. Relay it through
+the driver to the primary. In an open campaign the permission boundary takes precedence
+over the generic infeasibility label (`pdca-incremental` §Stop).
+
 **When STOP is the outcome.** STOP is an outcome of ACT, never a phase or a path beside it: it is
 finalized only once the **originating phase** confirms that no permitted continuation remains — an
 unresolved consultation, a PLAN that cannot determine the criteria, proves the goal unmeasurable or
