@@ -31,7 +31,7 @@ EXPECTED_IDS = (
     *(f"E{i}" for i in range(1, 3)),
     *(f"F{i}" for i in range(1, 3)),
     *(f"G{i}" for i in range(1, 4)),
-    *(f"H{i}" for i in range(1, 3)),
+    *(f"H{i}" for i in range(1, 6)),
     *(f"I{i}" for i in range(1, 3)),
     *(f"J{i}" for i in range(1, 3)),
     *(f"M{i}" for i in range(1, 5)),

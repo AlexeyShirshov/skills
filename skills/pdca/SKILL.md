@@ -18,7 +18,7 @@ Keep these constraints traceable to their source. A phase's own choices are not 
 
 ## Entry: one PLAN decides the form
 
-Send the unchanged task to `pdca-planner`. One PLAN determines form, applicable specialization
+Pass §Preflight — roles before work, then send the unchanged task to `pdca-planner`. One PLAN determines form, applicable specialization
 and acceptance. A user-named form or overlay is a constraint. Return missing facts via
 `pdca-scout` or one bounded decision probe to that same pending PLAN. Follow the returned
 selection; host auto-selection flags never forbid the base PLAN from selecting one.
@@ -112,9 +112,36 @@ alone proves nothing. Record the basis with the verdict. If identical or unknown
 pending as a resource blocker until independent review is possible. This concerns product
 acceptance, not retrospective analysis.
 
-**Preflight — roles before work.** Before the first dispatch, confirm every needed role resolves as an
-agent; lookup only, never a probe task, dummy step or probe edit. On `agy`, register via `references/adapters.md` §Dynamic subagent host first. If one is missing, **stop before any
-work**, then **read**
+**Preflight — roles before work.** The primary checks the active project and profile before
+the first dispatch, including delegation to the driver. Use authorized lookup only, never a probe task,
+dummy step or probe edit. On `agy`, use `references/adapters.md` §Dynamic subagent host first.
+Check the five non-driver roles above and the chosen driver route. Apply the optional controller
+fallback below. Check specialists only when selected; use the overlay's permitted alternative
+if an optional specialist is unavailable.
+
+1. Confirm the caller can dispatch each required agent along the intended route, including
+   nested calls. Compare the effective role instructions against the matching shipped body
+   (base for shared roles, selected overlay for specialists). Ignore host wrappers, binding
+   fields and line-ending differences. Compare full bodies or their trusted digests.
+   Check required capabilities and forbidden grants against the role boundary.
+   A file on disk or a matching name alone is insufficient.
+2. Resolve each effective model including overrides, inheritance and active fallback.
+   Compare with the host's tier mapping when exposed. Report an unavailable mapping;
+   that gap alone does not block. Never infer tier from a model name. Confirm distinct
+   producer and judge models **before starting**, resolving aliases to the underlying model.
+   Apply this to candidate work only. Keep the independent run-time check above.
+3. Pass the driver a compact record: project/profile, required roles, instruction and permission
+   checks, effective models, tier results and evidence source. Use trusted host metadata or
+   a current host attestation for the same configuration. The driver requests missing checks
+   from the primary, never by dispatching a scout. Refresh on resume or configuration changes;
+   after failover recheck affected roles against actual producers before proceeding.
+   Preserve pending work and counters.
+
+On entry failure **stop before any work** or delegation. Later, hold affected work. Report role, expected
+and observed values, source and smallest correction. A denied lookup or dispatch is a permission blocker;
+unverified required evidence is a resource blocker. Request the missing evidence, not a reinstall.
+For a confirmed missing or misconfigured required agent (including stale instructions,
+wrong tier or identical producer and judge), **read**
 `assets/install-agents-prompt.md` — the path is relative to this `SKILL.md` — and hand the user its
 fenced prompt **verbatim**, filling only its `Context` block. Do not paraphrase or summarise; never
 reconstruct it from memory. Role files are in `assets/opencode-agents/` (`claude-agents/`, `codex-agents/`,
@@ -441,9 +468,12 @@ same-defect threshold follow §State machine and counters, not a work quota.
 
 ### Recovery
 
+For a model change with intact state, repeat the affected role checks only. Hold dispatch
+until the primary confirms a valid route. A scout recovers lost cycle state, never host bindings.
+
 After compaction, restart or loss of the current task, criterion or position:
 
-1. Pause new work. Obtain the assigned status via `pdca-scout`: task and criteria, phase,
+1. Pause new work. Refresh role preflight before dispatch. Obtain the assigned status via `pdca-scout`: task and criteria, phase,
    `N/r/n`, unit or step states, decisions, defect history, evidence refs and latest events.
 2. Reconcile pending operations by handle and check the next allowed transition against
    §Phase contracts and §Red flags. Prefer the durable record over recollection.

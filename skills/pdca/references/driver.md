@@ -45,7 +45,7 @@ A fresh dispatch carries `contract: pdca`, `form: UNDECIDED` and no persisted pl
 
 ## Dispatch transport
 
-Quote governing clauses and exceptions inline to PLAN with sources. Flag paraphrases as unverified; relay requests for originals to the caller or scout.
+Require the primary's current role preflight record before dispatch; return gaps to the primary. Quote governing clauses and exceptions inline to PLAN with sources. Flag paraphrases as unverified; relay requests for originals to the caller or scout.
 **Worktree-local dispatch.** Before preparation or DO, root the unit's dispatch session in the authorized worktree that owns its `.pdca/`.
 In OpenCode the authorized caller can start it there or use `opencode.session.move`; confirm the new location on the next turn. An executor's shell `workdir` does not set a checker's location.
 For candidate or ACT retrospective, confirm the receiving session resolves the receipt in that worktree. After a wrong-root dispatch, reconcile its handle and resend the unchanged reference only from the correct location.
@@ -89,7 +89,7 @@ Only after confirmed failure and transient-cause resolution, retry unchanged onc
 ## Read scope
 
 This section is the single owner of the driver's own reads; base §Roles and §Escalation only point here, and no other file restates the list.
-- loaded base/form/PLAN-selected overlays by exact ID through the host skill mechanism; use their loaded contents only, never open an installation-path file;
+- loaded base/form/PLAN-selected overlays by exact ID through the host skill mechanism; use their loaded contents only, never open an installation-path file to load a contract. For role preflight only, the primary may compare matching role assets relative to the loaded skills;
 - `references/driver.md` in full on entry, §Dispatch transport on resume; `references/adapters.md` for elected packet/event/wait operations or managed child dispatch;
 - CHECK and retrospective contracts are packaged by the executor; no driver read is needed;
 - `references/escalate.md`, opened only to build an ESCALATE brief before that dispatch;

@@ -237,9 +237,12 @@ self-contained. None of the four carries a model (§8).
 `assets/install-agents-prompt.md` (once installed: `<skills-root>/pdca/assets/install-agents-prompt.md`),
 so it travels with `npx skills add` and needs no checkout. Hand it to a session that may write host
 configuration; it copies the host's set unchanged, then performs §8 — the tier bindings — and
-verifies both. The
-skill's own preflight hands the user exactly that prompt when a role does not resolve (§1, §10), so
-no file has to be copied by hand.
+verifies both. Before dispatch, the primary checks the active project's roles, permissions,
+instruction bodies and effective models, including producer and judge independence.
+It checks tiers when the host exposes a mapping. If it confirms a missing or misconfigured
+role, use the bundled prompt to repair only the reported differences. If the host hides
+required metadata, provide a current host verification for that project and profile instead.
+Repeat preflight after repair or on resume.
 
 > The prompt is a prompt, not an installer script, because of §8: model ids live in the host profile,
 > a commented JSONC file merged from several places, and may only be ids the host actually offers.
