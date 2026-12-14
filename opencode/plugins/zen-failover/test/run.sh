@@ -15,6 +15,7 @@
 #  9f. billed + MAP    -> a sustained 5xx on one model with a per-model override
 #                         moves just that model, the source is not degraded
 #  9g. persisted window -> a new process puts a new session on the override
+#  9h. cap body-only   -> retry-after only inside the JSON error body counts
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -141,6 +142,25 @@ fi
 [ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: override target did not serve the turn"; exit 1; }
 grep -q "OK-FALLBACK" "$TEST/t9c.out" || { echo "FAIL: capped turn did not finish on the override target"; exit 1; }
 echo "   ok: capped free model moved to its per-model override"
+
+echo "== 9h. cap retry-after only in the JSON body -> still recorded =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+run "t9h: freecap-body on the free model" --agent free-exec > "$TEST/t9h.out"
+grep -q "model capped: mockgo/beam-free" "$TEST/plugin.log" || {
+  echo "FAIL: body retry-after was not parsed as a cap"; exit 1
+}
+grep -q "switchModel .*mockds/deepseek-flash" "$TEST/plugin.log" || {
+  echo "FAIL: session not moved to the fallback"; exit 1
+}
+if grep -q "limit hit: mockgo degraded" "$TEST/plugin.log"; then
+  echo "FAIL: a free model's cap degraded the paid source"; exit 1
+fi
+[ "$(hits_model 18082 deepseek-flash)" -ge 1 ] || { echo "FAIL: fallback did not serve the turn"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t9h.out" || { echo "FAIL: capped turn did not finish on the fallback"; exit 1; }
+echo "   ok: retry-after from the JSON body recorded the cap and moved the session"
 
 echo "== 9d. free model upstream unavailable -> its own fallback, source untouched =="
 rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"

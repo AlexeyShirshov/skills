@@ -41,8 +41,11 @@ lane: the runtime honours up to 15 minutes per attempt. The plugin records the m
 the provider's reset, moves the affected session and every agent bound to it onto its per-model
 override (falling back to the source's fallback), and retries at once. Nothing is marked degraded — the source's allowance was never touched
 — and when the cap expires the free binding returns on its own. Sessions already moved keep running
-on the fallback until they end. Tune the threshold with `ZEN_FAILOVER_FREE_CAP_MIN_MS` (default
-60000) and the longest recorded cap with `ZEN_FAILOVER_FREE_CAP_MAX_MS` (default 24 h).
+on the fallback until they end. The wait is taken from the runtime's `retryAfterMs` or, when the
+gateway sends it only inside the JSON error body (`headers.retry-after`, as opencode-go does), from
+that body: a daily cap is still a cap without an HTTP `Retry-After` header. Tune the threshold with
+`ZEN_FAILOVER_FREE_CAP_MIN_MS` (default 60000) and the longest recorded cap with
+`ZEN_FAILOVER_FREE_CAP_MAX_MS` (default 24 h).
 
 **An upstream outage is not a cap.** When the provider itself fails a model with a
 server-side `5xx` (the gateway reports `Upstream request failed: Endpoint is unavailable.`),
@@ -159,7 +162,8 @@ a mock fallback (18082) streams a reply. Twelve scenarios:
 4. free model (`beam-free`) on a degraded source → keeps its binding and is
    served by the subscription;
 5. free model capped by its own pool → moved to the fallback, source untouched,
-   and the free binding comes back once the reset passes;
+   and the free binding comes back once the reset passes; a cap whose retry-after
+   arrives only inside the JSON error body is recorded the same way;
 6. free model's upstream is down (`5xx`) → two failures move it to the fallback
    for a short window, source untouched; a single blip is retried, not switched;
 7. billed model with a per-model override (`spark`) whose upstream is down →

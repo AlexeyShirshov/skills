@@ -249,10 +249,45 @@ function hasModelOverride(source, ref) {
   return Boolean(key && MODEL_MAP.has(key))
 }
 
+/** `retry-after-ms` / `retry-after` (seconds or HTTP date) from a header map. */
+function retryAfterFromHeaders(headers) {
+  if (!headers || typeof headers !== "object") return null
+  const lower = {}
+  for (const [name, value] of Object.entries(headers)) lower[name.toLowerCase()] = value
+  const ms = Number(lower["retry-after-ms"])
+  if (Number.isFinite(ms)) return Math.max(0, Math.ceil(ms))
+  const raw = lower["retry-after"]
+  if (raw === undefined || raw === null) return null
+  const seconds = Number(raw)
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds * 1000))
+  const at = Date.parse(String(raw))
+  if (!Number.isNaN(at)) return Math.max(0, at - Date.now())
+  return null
+}
+
+/**
+ * The wait a provider asked for. The runtime exposes `retryAfterMs` only when
+ * the HTTP response itself carried a `Retry-After` header; the opencode-go
+ * gateway puts it inside the JSON error body instead (`headers.retry-after`),
+ * so read that as a fallback or a daily cap looks like a burst hiccup.
+ */
+function retryAfterOf(error) {
+  const direct = Number(error?.retryAfterMs)
+  if (Number.isFinite(direct) && direct >= 0) return direct
+  const raw = error?.response?.body
+  if (typeof raw !== "string" || raw === "") return null
+  try {
+    const body = JSON.parse(raw)
+    return retryAfterFromHeaders(body?.headers ?? body?.error?.headers)
+  } catch {
+    return null
+  }
+}
+
 /** A provider that asked for at least a minute: a cap, not a burst hiccup. */
 function capDuration(error) {
-  const wait = Number(error?.retryAfterMs)
-  if (!Number.isFinite(wait) || wait < FREE_CAP_MIN) return null
+  const wait = retryAfterOf(error)
+  if (wait === null || wait < FREE_CAP_MIN) return null
   return Math.min(wait, FREE_CAP_MAX)
 }
 
