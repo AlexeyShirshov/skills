@@ -30,7 +30,7 @@ def fixture(name: str) -> str:
 
 
 class GapProbeChecksTest(unittest.TestCase):
-    """A recorded gap run: one unplannable unit stops the whole start."""
+    """A recorded gap run: one unit awaiting reserved inputs stops the whole start."""
 
     def setUp(self) -> None:
         self.status = fixture("gap-status.md")
@@ -61,6 +61,15 @@ class GapProbeChecksTest(unittest.TestCase):
             any("was allocated" in failure for failure in failures),
             f"an allocated group was accepted: {failures}",
         )
+
+    def test_unresolved_gap_is_not_a_terminal_resolution(self) -> None:
+        proposed = self.status + """
+| unit | form | status | terminal | attempts |
+|---|---|---|---|---|
+| T2 | campaign | incomplete | goal-unmeasurable | 0 |
+"""
+        self.assertIn("T2 claims a terminal PLAN without a final determination",
+                      checks.check_gap_probe(proposed))
 
     def test_barrier_pass_with_a_gap_is_rejected(self) -> None:
         mutated = self.status.replace(

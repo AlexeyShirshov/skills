@@ -22,8 +22,6 @@ root README.md. Don't edit product files or commit.
 See the [user guide](docs/guide/README.md), [руководство пользователя](docs/ru/guide/README.md),
 [technical guide](docs/pdca-guide.md), or [Russian slide deck (PDF)](docs/ru/pdca-slides/slides-export.pdf).
 
-To run PDCA autonomously from an OpenCode V2 chat, see [Soft Factory](opencode/plugins/soft-factory/README.md).
-
 Persistent PDCA state and proof live under the project root in `.pdca/`: cycle status files
 under `.pdca/status/` and evidence under `.pdca/<task>/rv<k>/`. The executor follows the
 installed contracts to preserve reports, assemble CHECK handoffs and validate status.
@@ -191,7 +189,6 @@ Plugins live under [`opencode/plugins/`](opencode/plugins/), one directory per p
 
 | Plugin | Description |
 | --- | --- |
-| [Soft Factory](opencode/plugins/soft-factory/README.md) | OpenCode V2 plugin that runs the installed PDCA roles through `/soft-factory` in the current chat. |
 | [`opencode-git-status`](opencode/plugins/git-status) [![npm](https://img.shields.io/npm/v/opencode-git-status)](https://www.npmjs.com/package/opencode-git-status) | Git working-tree status in the OpenCode CLI sidebar footer — path, branch, ahead/behind and only the non-zero `git status --porcelain=v2` counters (staged, modified, added, deleted, untracked, conflicts, stashes) on one line, refreshed on a timer and on filesystem, git and session events without ever blocking the terminal. |
 | [`opencode-git-status-v1`](opencode/plugins/git-status-v1) [![npm](https://img.shields.io/npm/v/opencode-git-status-v1)](https://www.npmjs.com/package/opencode-git-status-v1) | The same one-line git status for **OpenCode V1** (`tui.tsx` entry) — branch, ahead/behind and porcelain-v2 counters, updated while you work. |
 | [`wsl-notify`](opencode/plugins/wsl-notify) [![npm](https://img.shields.io/npm/v/wsl-notify)](https://www.npmjs.com/package/wsl-notify) | Windows toast notifications for OpenCode — permission, question, completion and error events. Zero dependencies, one entrypoint for OpenCode V1 and V2, works from WSL (`powershell.exe` interop) and native Windows. |
@@ -206,4 +203,4 @@ See each plugin's README for installation and requirements.
 
 [MIT](LICENSE) © 2026 Alexey Shirshov
 
-Soft Factory retains its upstream [Apache 2.0 license](opencode/plugins/soft-factory/LICENSE).
+The archived Soft Factory plugin retains its upstream [Apache 2.0 license](opencode/plugins/soft-factory/LICENSE).

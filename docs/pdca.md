@@ -60,7 +60,7 @@ creates no agents and assigns no models.
 | PLAN | Classifies the form and overlay, preserves the task and supplied criteria, defines acceptance, decides revisions | `pdca-planner` | medium |
 | DO | Edits files, runs commands, gathers evidence, writes the cycle status file | `pdca-executor` | cheap |
 | CHECK | Chooses the verification method per criterion and renders the independent verdict | `pdca-check` | medium |
-| ESCALATE | Expert review of a difficult or disputed decision; advises, never decides for the phase | `pdca-escalate` | strong |
+| ESCALATE | Diagnoses an impasse and provides concrete instructions, new facts or a decisive check | `pdca-escalate` | strong |
 | DRIVER | Coordinates dispatches, handoffs and state; decides and judges nothing | cheap primary, or `pdca-orchestrator` in autonomous mode | cheap |
 
 Five rules keep the table honest.
@@ -69,12 +69,13 @@ Five rules keep the table honest.
    evidence into context, pick verification methods or render verdicts. In normal mode the primary is
    the driver; in autonomous mode it delegates coordination to `pdca-orchestrator`.
 2. **PLAN always belongs to `pdca-planner`.** Both the first plan and every revision are formulated
-   there. `pdca-orchestrator` never reclassifies a task, re-chooses a form or rewrites a plan.
+   there. The planner only reads `plan.md`, so the driver includes the exact inputs and their
+   source references in the brief, even on a revision. DO chooses the implementation.
 3. **Only `pdca-executor` writes and runs.** That includes the status file. The planner, check,
    escalate and driver have no file write permissions by design, so there is exactly one writer.
-4. **CHECK is independent of the author.** It did not produce the result and does not take the
-   executor's report as evidence. It may read the cycle's evidence artefacts directly, within its
-   scoped permission, but never the product itself as the sole proof.
+4. **CHECK is independent of the author.** The driver confirms that the producer and judge use
+   different models, including after failover. If the models coincide or their identity cannot
+   be established, acceptance stays pending. CHECK assesses evidence, not the author's opinion.
 5. **Tiers are cost, not authority.** `pdca-escalate` is strong but read-only; `pdca-executor` is
    cheap yet owns edits and commands; planner and check are medium but default-deny. The host profile
    binds a model to the tier; the permission rules bind what the role may do.
@@ -224,10 +225,10 @@ it is not invented away.
 `pdca-escalate` is an **additional expert review**, not a phase. It is called for a substantive
 judgment that remains low-confidence or disputed: an ambiguous requirement, a counter that no longer
 lets the cycle pass, a risky or irreversible implementation decision, an acceptance needing a risk
-assessment, or a PLAN/DO decision still uncertain after a targeted gather. It returns reasoning, the
-facts it relied on, residual uncertainty and a recommended disposition — never a menu, an
-implementation or a product verdict. PLAN and CHECK keep their decisions; the expert waives no gate
-and widens no permission.
+assessment, or an impasse after targeted investigation. When DO and CHECK cannot resolve a
+failure, the expert examines prior attempts and supplies concrete instructions, new evidence
+or a way to distinguish rival explanations. DO applies the instructions within its authority;
+CHECK judges the result. The consultation cannot grant permissions or extra attempts.
 
 The cycle has deliberate limits. A plan can be formally complete and still weak; the contract checks
 presence and evidence, not expertise. A criterion can remain `unverified`; that blocks acceptance

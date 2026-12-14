@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -13,9 +14,8 @@ class OptionalSemanticToolContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.skill = SKILL.read_text(encoding="utf-8")
-        start = cls.skill.index("### Semantic tooling for C# symbols")
-        end = cls.skill.index("\n### Specialists and extra skills", start)
-        cls.section = " ".join(cls.skill[start:end].split())
+        _, body = cls.skill.split("### Semantic tooling for C# symbols\n", 1)
+        cls.section = " ".join(re.split(r"(?m)^#{1,3} ", body, maxsplit=1)[0].split())
 
     def test_roslyn_is_not_a_dependency_or_sole_resolver(self) -> None:
         self.assertIn("Roslyn is one possible method", self.section)

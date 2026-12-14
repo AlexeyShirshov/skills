@@ -117,6 +117,34 @@ class PlanDoesNotChooseActionsTest(unittest.TestCase):
         self.assertIn("no field and no instruction in this file names a verification procedure", plan)
         self.assertIn("DO chooses the implementation", plan)
 
+    def test_output_does_not_ask_plan_to_choose_the_solution(self) -> None:
+        output = read(PLAN_REF).split("## Output contract", 1)[1].split("\n## ", 1)[0]
+        self.assertNotRegex(output.lower(), r"minimal solution|alternatives with the chosen one")
+        self.assertIn("stable ID and source", output)
+        self.assertIn("never contains a unit decomposition", output)
+        check = norm(read(BASE / "references/check.md"))
+        self.assertIn("Accept equivalent solutions on equally strong evidence", check)
+        self.assertIn("binding constraint; cite its source", check)
+
+    def test_author_and_judge_require_independent_models(self) -> None:
+        base = norm(read(SKILL))
+        check = norm(read(BASE / "references/check.md"))
+        self.assertIn("differs from its producer(s)", base)
+        self.assertIn("after substitution or failover", base)
+        self.assertIn("If identical or unknown, keep CHECK pending", base)
+        self.assertIn("distinct producer and judge models", check)
+        self.assertIn("return a resource blocker without a verdict", check)
+
+    def test_expert_can_unblock_execution_but_does_not_approve(self) -> None:
+        expert = norm(read(ASSETS / "pdca-escalate.md"))
+        self.assertIn("concrete instructions, new sourced data", expert)
+        self.assertIn("how to tell if it worked", expert)
+        contract = norm(read(BASE / "references/escalate.md"))
+        self.assertIn("DO executes permitted instructions", contract)
+        self.assertIn("CHECK evaluates the actual result independently", contract)
+        self.assertIn("proving actions, rounds and outcomes", contract)
+        self.assertIn("same PLAN revision and counters", contract)
+
     def test_do_handoff_carries_no_frozen_verification_procedure(self) -> None:
         skill = norm(read(SKILL))
         self.assertIn("no frozen verification procedure", skill)

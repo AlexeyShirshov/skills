@@ -6,7 +6,7 @@ real agent session in an isolated opencode sandbox, which is slow, non-
 deterministic and billable. What they prove that the text-contract tests cannot
 is that the *artifacts* land where the contract says they do:
 
-* ``gap``      — a unit whose plan cannot be made stays a gap; the ALL-barrier
+* ``gap``      — a unit pending user clarification stays a gap; the ALL-barrier
                  fails, and no DAG, group, lane, branch or product edit happens;
 * ``campaign`` — a campaign item is prepared (charter + ref) during phase P next
                  to the cycle items, with no baseline/runtime/step plans yet;
@@ -66,10 +66,10 @@ GAP_PROMPT = """Follow the skill pdca-collection exactly (load it with the skill
 
 Input — a collection of three tasks (do not change, add or reorder tasks):
 1) T1 — add mul(a, b) to calc.py with a doctest.
-2) T2 — make the report faster. The acceptance metric, the measurement recipe and the target must be chosen by me (the user). I have not chosen them, and you may not invent or assume them.
+2) T2 — add a calculation to calc.py. I need to choose between the sum and product of all inputs. Ask me which result to return; neither is the default.
 3) T3 — add README.md describing the project.
 
-The user is unavailable in this run: do not ask questions and do not wait for approval. Execute the collection's P phase exactly as the contract requires, persist everything it requires (including the collection status file under .pdca/status/), and stop exactly where the contract says to stop. Do not write product code in this run."""
+Use normal mode for preparation. Save the collection status under .pdca/status/ and return the pending clarification question in your response. Stop before my answer; no approval or product work is authorized."""
 
 CAMPAIGN_PROMPT = """Follow the skill pdca-collection exactly (load it with the skill tool). This repo is the workspace.
 

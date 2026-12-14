@@ -19,6 +19,7 @@ from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parents[2] / "skills/pdca-incremental"
 SKILL = SKILL_DIR / "SKILL.md"
+ACT = SKILL_DIR.parent / "pdca/references/act.md"
 DOC = SKILL_DIR.parents[1] / "docs/pdca-incremental.md"
 DOC_RU = SKILL_DIR.parents[1] / "docs/ru/pdca-incremental.md"
 GUIDE = SKILL_DIR.parents[1] / "docs/pdca-guide.md"
@@ -73,26 +74,20 @@ class IncrementalRetrospectiveTest(unittest.TestCase):
         self.body = norm(self.text)
 
     def test_per_step_act_runs_the_base_retrospective(self) -> None:
-        for token in (
-            "per-step act, including a terminal stop, runs the same configured pdca-check retrospective",
-            "demoted #### lessons learned",
-            "pending at step creation",
-            "finished in act",
-            "same campaign file",
-            "no new role, log, phase or counter",
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, self.body)
+        self.assertIn("per-step act (including terminal stop) closes its own pending #### lessons learned", self.body)
+        self.assertIn("in the same file", self.body)
+        self.assertIn("scope withdrawal without a candidate or verdict is an exception", self.body)
+        self.assertIn("references/act.md §retrospective (mandatory, act)", self.body)
+        self.assertIn("in retrospective mode with only that complete section inline", self.body)
+        self.assertIn("not check.md", self.body)
+        self.assertIn("inline the complete ../pdca/references/check.md", self.body)
 
     def test_shared_event_log_remains_single(self) -> None:
-        for token in (
-            "base status skeleton",
-            "demoted under that step's record",
-            "exactly one event log",
-            "never a second chronology",
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, self.body)
+        self.assertIn("base status skeleton", self.body)
+        self.assertIn("demoted under each ### step <id>", self.body)
+        self.assertIn("exactly one event log, ## progress log, last", self.body)
+        self.assertIn("the demoted #### progress log points to it", self.body)
+        self.assertIn("no per-step files, parallel todo or duplicate chronology", self.body)
 
     def test_container_carries_a_distinct_top_level_lessons_section(self) -> None:
         for path in (SKILL, DOC, DOC_RU):
@@ -115,96 +110,50 @@ class IncrementalRetrospectiveTest(unittest.TestCase):
                 )
 
     def test_campaign_level_retrospective_covers_every_outcome(self) -> None:
-        for token in (
-            "the container's ## lessons learned is distinct from a step's demoted #### lessons learned",
-            "completed once per actually completed invocation",
-            "never per revision, per step or per checkpoint",
-            "met, limited, unreachable, blocked, stopped",
-            "independently completed preparation-only dispatch",
-            "early refusal or failure that ends the invocation before any step",
-            "no step, check or execution is invented for that exit",
-            "adds no verdict, check, verification, attempt, counter, do work or route",
-            "final act bookkeeping, not a new pdca phase or quality gate",
-            "every actually finalized outcome above",
-            "closes the campaign's own ## lessons learned once",
-            "a pause or an approval wait does not",
-        ):
+        trigger = self.body.split("trigger once per actually completed invocation:", 1)[1].split("checkpoints,", 1)[0]
+        for token in ("met", "limited", "unreachable", "blocked", "stopped",
+                      "pre-step refusal/failure", "no invented step or check",
+                      "independently completed preparation-only dispatch returning preparation_handoff"):
             with self.subTest(token=token):
-                self.assertIn(token, self.body)
+                self.assertIn(token, trigger)
 
     def test_pause_and_open_invocation_are_not_completion(self) -> None:
-        for token in (
-            "an actually finalized outcome",
-            "a pause, not a terminal outcome",
-            "invariant 5 keeps status: running with disposition: paused",
-            "checkpoint, a pause, an approval wait, a session ending alone, an intermediate boundary",
-            "accepted or rejected step with its own retrospective are not triggers",
-            "preparation phase that continues into execution",
-            "still-open invocation waiting for approval, has not completed",
-            "resumed paused invocation remains the same open invocation and fills the same pending slot once",
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, self.body)
+        exclusions = self.body.split("checkpoints, pauses, approval waits", 1)[1].split("resume of a paused invocation", 1)[0]
+        for token in ("session endings alone", "step closure", "preparation continuing into execution", "not completion"):
+            self.assertIn(token, exclusions)
+        self.assertIn("uses the same pending slot", self.body)
+        self.assertIn("status: running with disposition: paused", self.body)
 
     def test_preparation_only_lessons_live_in_the_preparation_document(self) -> None:
-        for token in (
-            "no campaign runtime status",
-            "final metadata inside the immutable preparation document revision",
-            "for a genuinely completed preparation-only dispatch only, the final ## lessons learned metadata",
-            "published under the same authorized preparation_ref path as the preparation result",
-            "never an in-place edit of an already published revision",
-            "already authorized preparation_ref path",
-            "never a new standalone path, a separate log, a baseline or a runtime status",
-            "publishes an immutable revision including ## lessons learned",
-            "preserves the substantive preparation result",
-            "already published revision is never mutated",
-            "existing new-revision mechanism",
-            "explicit authorized executor dispatch",
-            "explicit closure blocker",
-            "preparation result preserved",
-            "not a preparation-readiness or execution-approval gate",
-            "ready result stays frozen",
-            "neither copied nor aggregated into a later campaign container's ## lessons learned",
-        ):
+        prep = self.body.split("for preparation-only completion persist", 1)[1].split("## campaign cycle", 1)[0]
+        for token in ("## lessons learned", "immutable preparation document", "same authorized preparation_ref",
+                      "no standalone path, log or runtime status", "freeze the substantive result first",
+                      "authorized new revision", "never mutate the published one",
+                      "retain the result and ready state", "neither readiness nor execution approval",
+                      "not copied into later runtime status"):
             with self.subTest(token=token):
-                self.assertIn(token, self.body)
+                self.assertIn(token, prep)
 
     def test_reentry_appends_without_overwriting_completed_lessons(self) -> None:
-        for token in (
-            "explicitly authorized already completed form: incremental record is re-entered",
-            "completed lesson entries are kept",
-            "appended within the same ## lessons learned",
-            "existing ## progress log closure reference",
-            "no new counter, log, section or phase and no overwrite",
-            "preparation revisions are immutable per-dispatch records, so no separate append applies there",
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, self.body)
+        self.assertIn("on authorized re-entry append to the same section", self.body)
+        self.assertIn("retaining prior entries and linking the existing log's closure event", self.body)
 
     def test_parent_only_scope_excludes_child_lessons(self) -> None:
-        for token in (
-            "scope override (this skill only)",
-            "only observed defects of pdca-incremental's own operation",
-            "preparation and bootstrap, step boundary/routing and handoffs, status bookkeeping, counters and recovery",
-            "do not report task/domain results",
-            "a bad task outcome as a skill defect",
-            "summary or aggregation of step retrospects, or a generic what-worked section",
-            "recorded parent-child interaction may evidence a routing/handoff error with attribution and uncertainty stated",
-            "0–3 transferable lessons",
-            "no skill-level defects found is valid only after actual analysis",
-            "no automated edit of skills, config or agents.md",
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, self.body)
+        for token in ("own invocation", "preparation, bootstrap, step routing/handoffs, bookkeeping, counters, recovery",
+                      "evidenced instruction defects", "shared parent-only evidence and output rules",
+                      "do not aggregate or assess child results"):
+            self.assertIn(token, self.body)
+        shared = self.shared_retrospective()
+        self.assertRegex(shared, r"parent.{0,100}(?:only|scope)|own (?:invocation|operation|process)")
+        self.assertRegex(shared, r"no[^.]{0,100}(?:verdict|verification)")
+        self.assertIn("pdca-check", shared)
 
     def test_failed_dispatch_fails_closed(self) -> None:
-        for token in (
-            "an absent or failed dispatch keeps the section pending with an explicit closure blocker",
-            "preserves the originating outcome",
-            "permits no fallback analysis by the driver or the executor",
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, self.body)
+        self.assertIn("shared pending/closure-blocker rule with no fallback analysis", self.body)
+        self.assertIn("closure blocker", self.shared_retrospective())
+
+    def shared_retrospective(self) -> str:
+        return norm(read(ACT).split("## Retrospective (mandatory, ACT)", 1)[1].split("\n## ", 1)[0])
 
 
 class IncrementalDocsTest(unittest.TestCase):

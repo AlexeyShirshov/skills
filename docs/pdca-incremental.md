@@ -60,58 +60,17 @@ adds domain facts, tools and required evidence; it is not a form, not a second c
 cancellation of the base safety rules. Auxiliary verification code makes that component coding work; it
 does not reclassify a non-coding campaign.
 
-## 4. Goal, measurement and baseline
+## 4. Goal, measurement, and starting state
 
-The campaign's goal and its **measurement method** are fixed by `pdca-planner` at the start and
-written verbatim into the status. For a measurable goal the record includes the **goal predicate**, the
-**unit of measurement**, the **denominator**, the exclusion filters, the thresholds, the increment
-unit, the floor and the target, and the known limitations of the method. The goal must be computable
-by that method, not by a narrative. A goal that requires a value but has no available method — no
-metric, no instrument or data source, or no comparable basis — is rejected at PLAN
-(`goal cannot be measured under the available means`) and never enters the campaign.
+At entry, `pdca-planner` records the verifiable goal, what proves it, the comparable starting basis, and what earns credit. For a numeric goal, specify the improvement direction, comparison conditions, uncertainty, known limits, and applicable units, filters, denominator, and thresholds. For example, a reduction from 200 to 170 ms can earn step credit toward a 150 ms goal if the difference is demonstrated under comparable conditions. For a knowledge increment, name the decision a finding can justify and under what conditions. No number is required: evidence that rules out a migration path can justify choosing another. If the goal requires a value that cannot be established under the available means, PLAN returns `goal cannot be measured under the available means`.
 
-**The recipe is a measurement specification, not a frozen procedure.** It defines what the result
-means and when two values are comparable: metric and unit, denominator, inclusion/exclusion filters,
-threshold and floor, the accepted baseline, and the conditions under which a delta is credited. Its
-metric and basis are PLAN's; the capture instrument is DO's and its comparability is CHECK's. It is
-not a PLAN-side execution or verification method. CHECK chooses how to collect and test evidence; if
-its method differs, it establishes comparability with the accepted baseline **before** credit.
-Otherwise no delta is credited until a valid baseline exists. A method the user prescribed stays
-binding.
+PLAN sets criteria, DO chooses how to implement and collect evidence, and CHECK chooses how to verify it and establishes comparability. A method required by the user or applicable policy stays binding. In a deadlock, the expert can offer concrete instructions or new facts to DO or CHECK; the phase owner keeps authority.
 
-- **A change of the goal, recipe, threshold or floor is not a refinement.** It is a new campaign with
-  a new baseline. Old revisions and accepted results are kept; backfill is forbidden.
-- **Removing one unit.** If you exclude a provider, the campaign keeps comparable results for the
-  remaining providers. It records an unfinished step devoted solely to the excluded provider once,
-  without credit or a retrospective, provided it has no candidate or verdict. If the previous
-  measurement cannot separate the providers, the planner requests a new baseline.
-- **Threshold provenance.** A numeric threshold without a measured baseline is **provisional**.
-  Revising it on measurement is a `supersede` record with reason and evidence, not a goal change. A
-  threshold backed by a measured baseline or set by the user changes only as a goal change. "Red and
-  on baseline" is asserted by measurement.
-- **Floor and target.** The floor is the smallest increment worth its fixed price; the target is
-  `baseline + floor` for a measurable goal, or the next decision for a knowledge increment. Neither
-  adds an automatic cutoff.
-- **Baseline.** The campaign's opening step computes the current state **on a basis comparable under
-  the method that will accept steps**: exact value, composition (included and filtered out), the
-  capture actually used, its exit status, clock timestamp, evidence path and the frozen identity of the
-  measured surface. Its DO changes no product; its CHECK verifies the measurement; its ACT writes the
-  baseline and finalizes the status before any change-producing step. When the plan's supplied facts
-  already establish a comparable current value, that value is the baseline and the first step is the
-  change; when the supplied facts already prove the goal is met, the plan is the terminal outcome
-  `requested result already established` and the task goes straight to ACT. A measured current state
-  that already satisfies the goal goes to the whole-goal CHECK and closes `met` — no dummy
-  implementation step.
-- **Accepted basis.** The next step starts from the accepted state of the previous one — the accepted
-  measurement or knowledge, never a forecast, an intermediate value or "about the same". No accepted
-  step, no next step.
-- **One credited increment per step.** A repeat without new knowledge earns nothing. No rule demands a
-  second increment after the goal is satisfied and checked.
-- **A result is kept, not retried for luck.** One credited measurement per step. A replacement is
-  allowed only for objective invalidity (environment, instrumentation), is archived, and is never
-  chosen for a prettier number. A red measurement stays red.
-- **Conservative accounting.** Foreign and protected changes are excluded from the credit; a forecast
-  never enters the accepted column; denominator drift is explained separately.
+The opening step establishes the starting state: DO observes without changing the product, CHECK verifies the evidence, and ACT records the accepted basis. Supplied comparable facts replace this step. If entry evidence already proves the task, PLAN returns `requested result already established` and goes straight to ACT. If the current-state CHECK verifies the whole goal, no implementation step is needed.
+
+The next step works from the accepted state, not a forecast. Net credit accounts for adverse changes and uncertainty, excludes noise and foreign or protected changes, and explains denominator drift separately. Each step has one accepted result, not necessarily one observation. Evidence must apply to the final candidate. Keep valid red evidence; on objectively invalid evidence, retain the original and the reason for replacement. Re-gathering evidence is not a product fix or a new attempt.
+
+A user-set or established threshold is binding. Supersede a provisional threshold contingent on the opening observation only with a documented reason and evidence. Changing the goal or comparison contract requires a new campaign and basis, except for independently attributable units retained after a scope withdrawal. Preserve earlier results.
 
 ## 5. Probe, increment and step
 
@@ -141,7 +100,7 @@ base definitions, and the outgoing values and history are retained.
 2. **One step at a time, one lane, no nesting.** Parallel increments start from one gap map, duplicate
    goals and break "step N+1 from step N". A campaign is never nested in a campaign, a collection never
    in a campaign, and a campaign step is a family cycle — not a collection or another campaign.
-3. **Discovery feeds, the planner decides.** A fresh gap map and a ranked seed precede each step; the
+3. **Discovery feeds, the planner decides.** Current evidence and candidate seeds feed each step; the
    next-step decision stays with `pdca-planner` at the boundary.
 4. **State carries over.** Deferred rows with triggers, blocked arms, open tickets, accepted knowledge,
    protected/foreign changes and effort accounting live in the campaign status and pass to every next
@@ -227,7 +186,7 @@ output stays preparation metadata and is neither copied nor aggregated into a la
 container's `## Lessons learned`.
 
 The container's section reuses the configured `pdca-check` `retrospective` mode with the retrospective
-contract of `references/act.md` and the retrospective mode of `references/check.md` inlined, freezes
+contract of `references/act.md` (§Retrospective) inlined in full, without `check.md`, freezes
 the originating result first and adds no verdict, CHECK, verification, attempt, counter, DO work or
 route. Its scope is the campaign skill's own operation only — preparation and bootstrap, step
 boundary/routing and handoffs, status bookkeeping, counters and recovery, and instruction problems as
@@ -244,7 +203,7 @@ and permits no fallback analysis by the driver or the executor. It creates no ne
 counter.
 
 **Campaign state** is the container's first section. It records the campaign status, form and overlay,
-goal predicate and global acceptance, recipe, allowed surface, increment unit, floor and target,
+goal predicate and global acceptance, recipe, allowed surface, increment unit, detection limit and target when applicable,
 preparation ref, commit policy, constraints, effort accounting, baseline evidence, evidence root, the
 steps index, current step and counters, next-step seed, accepted knowledge, assumptions, rejected
 approaches, deferred rows, blockers, protected/foreign areas, decisions, defect history, checkpoint,
@@ -282,8 +241,8 @@ terminal value: the same file and counters continue, and only an explicit resume
 Holds the immutable **preparation document**: a revision the status points at, written once per
 revision by `pdca-executor` on explicit dispatch. It records the goal predicate and the **measurement
 method returned by PLAN** (metric and unit, denominator, filters, thresholds, comparability conditions,
-a baseline-less threshold marked provisional, known limitations) — never a method invented at
-preparation; the increment unit and, for a measurable goal, floor and `target = baseline + floor`; the
+a threshold contingent on the opening observation marked provisional, known limitations) — never a method invented at
+preparation; the increment unit and applicable uncertainty and thresholds; the
 allowed surface and protected/foreign areas; the **criteria** of the campaign's result and its
 definition of done (which whole-goal CHECK closes it) — not DO's implementation, commands or a plan of
 the whole volume; the first step (the current-state measurement, or the change when the plan's facts
@@ -339,25 +298,18 @@ Three operations that never substitute for each other:
    that already satisfies the goal goes to the whole-goal CHECK and ACT `met`.
 3. **Change-producing DO** — only after the accepted baseline and the step's own PLAN.
 
-If the measurement cannot produce a comparable value, its CHECK fails: the step is not credited, no
-baseline is invented, and the boundary finalizes `blocked` with the proven cause; a method change is a
-new campaign, never a silent repair. A recipe shown inapplicable, a goal unreachable within the bounds
+If CHECK cannot establish a comparable basis after the applicable evidence recovery, ACT records `blocked` and the proven cause. The step earns no credit and no baseline is invented. Changing the comparison contract requires a new campaign, not a silent repair. A recipe shown inapplicable, a goal unreachable within the bounds
 or an insufficient surface returns to `pdca-planner` and the active approval — never a silent
 restatement of the criteria.
 
 ### 8.1. Discovery (before each step)
 
-`pdca-scout` (cheap, read-only) assembles a fresh gap map from the last accepted basis and a ranked
-list of goals: expected yield, reachability route, blockers, already closed families, deferred rows
-whose trigger has fired, and any ready candidates. Facts only: it does not rank for the planner's
-decision and writes no brief. The result is the next-step seed in the status. Discovery is not the
-step's PLAN and does not repeat what an existing candidate list already settles.
+`pdca-scout` gathers facts about gaps, blockers, and ready candidates from the last accepted state. The planner chooses the next step. Reuse evidence that already settles a question.
 
 ### 8.2. Step brief
 
-The first step's brief comes from the initial PLAN; every later one from the boundary call that
-accepted the previous increment. Passed by reference, it carries six blocks — the minimum that keeps a
-step from re-opening what is closed:
+The initial PLAN supplies the first brief. For subsequent steps the planner receives exact
+inputs with their sources at the step boundary. A brief can look like this:
 
 ```text
 1. GOAL: the campaign predicate, its limitations, and the step's place in the chain (basis → observable).
@@ -365,16 +317,13 @@ step from re-opening what is closed:
    the remaining accounting.
 3. HARD CONSTRAINTS: thresholds and their provenance/provisional marks, the allowed surface,
    protected/foreign areas, the commit policy, what counts as a valid increment.
-4. SCOPE: what is executed, the mandatory controls, the measurement recipe when the goal is measurable.
+4. SCOPE: the result and the mandatory constraints for this step.
 5. ACCEPTANCE: the increment unit, the credit rule (result change or decision-relevant knowledge),
    what counts as a failure (a forecast substituted for a number, denominator drift, a dropped row).
-6. TARGETS: the seed clusters with `file:line`/nodes and estimates, and explicitly what is not part of
-   this step.
+6. TARGETS: relevant findings and exclusions.
 ```
 
-Six is a lower bound, not a format: the plan's detail stays `pdca-planner`'s decision, and an overlay
-may extend the blocks, never shorten them. The step's plan is a full plan of **that step**, not of the
-campaign.
+The brief sets the result for this step. DO decides how to achieve it and CHECK chooses how to verify it.
 
 ### 8.3. Step execution
 
@@ -395,10 +344,13 @@ Exhausting implementation attempts triggers the base escalation rules. Exhaustin
 for a mandatory criterion triggers [review within the same step](pdca-guide.md#when-evidence-runs-out)
 before any step boundary decision. The referral itself doesn't change `r` or `n`.
 
-Keep a compatible working probe across steps and CHECK rounds. DO records its location and pins
-the source, settings, and results for each run under `evidence_root`. Extend the working copy,
-leaving earlier evidence intact. On resume, restore missing scratch files from the pinned source.
-Reusing a probe doesn't establish that its previous build or results apply to a new candidate.
+The driver verifies that DO and CHECK use different effective models under the base contract.
+Candidate CHECK, including a separate whole-goal CHECK, receives the full `check.md` contract inline.
+A step gets a fresh checker for its first review and reuses that session for rechecks and its
+retrospective. A separate whole-goal CHECK gets a fresh checker. On recovery, reconcile the original
+dispatch before retrying.
+
+Phase owners choose their tools and the number of observations needed. Keep previous evidence intact and establish that any reused evidence applies to the final candidate.
 
 ### 8.4. Step boundary
 
@@ -478,12 +430,11 @@ increments and PASS on every mechanical row do **not** prove the whole goal. `li
 scope the user explicitly revised through a new instruction, never a weakened goal; no mode may narrow
 the task itself, and plan approval is not a revision of the input. The original task and that
 instruction both stay recorded verbatim, and nothing on the original task is silently accepted as met.
-`unreachable` is proven with numbers (a required product change, an unavailable source), never declared
-from fatigue.
+`unreachable` requires proof that no remaining route can satisfy the goal within bounds. A quantitative bound is useful only when justified; an unavailable prerequisite can also be decisive.
 
 Every non-`met` row is finalized **in ACT**, not on a separate terminal path. A step's `PLAN → ACT`
 terminal outcome stays a cycle close in ACT: a **proven infeasible original task** projects to
-`unreachable`, otherwise `blocked`/`stopped` as the cause supports, with no new status value. Under
+`unreachable`, a goal that cannot be verified projects to `blocked`, and undetermined criteria project to `blocked` or `stopped` as the evidence warrants. An entry-only terminal PLAN opens no campaign runtime. An `already-established` PLAN does not replace whole-goal CHECK in an open campaign. Under
 `blocked`/`stopped` the chain does not pretend to be closed: the next session continues from the last
 accepted basis and the residual work recorded by ACT, and invariant 5 decides whether the campaign is
 paused or finally closed. Every **actually finalized** outcome in the table above — and an
@@ -516,16 +467,9 @@ as the retry rules allow. Session exhaustion is controller loss: a planned hando
 the same cheap driver restores from the checkpoint — not a new role and not a second writer. A result
 whose evidence is missing is re-measured comparably under the recipe, never restored from memory.
 
-## 13. Economics and sizing
+## 13. Step size
 
-- A step has a fixed price — plan, measurement, evidence, review, status write — and an increment
-  cheaper than that does not pay off (the floor formalises this for measurable goals). An oversized
-  step is blind-written and a failure costs the whole cycle, so aim for one or two plan revisions.
-- The number of steps follows from the remainder and the actual deltas; "ten steps" is a consequence,
-  never a goal, and estimates are discounted, never accepted results.
-- **The last step takes the whole remainder.** When the remainder is comparable to the floor
-  (≲ 2×floor), plan for the remainder, not another floor; falling short is one revision or one more step
-  with the same target — never "the floor, because it is easier".
+Bound each step by an observable result and a stop condition. There is no fixed step count, final batch size, or observation count. A small proven increment qualifies if the other mandatory criteria are met.
 
 ## 14. A real case: coverage as a campaign
 
@@ -537,7 +481,7 @@ enough could only be learned by measuring. A bounded plan would have guessed the
 
 The campaign fixed the predicate ("the critical modules have tests that fail on a real defect"),
 the recipe (line and branch coverage per critical module, the configured runner, the reported denominator),
-the increment unit (one module or one evident risk family), and the floor (one module protected).
+the increment unit (one module or one evident risk family).
 It captured a baseline with the actual runner, then worked in steps: one step measured the gaps and
 produced a ranked seed; the next protected the highest-risk module and was accepted on a real red↔green
 test; the boundary recorded the new accepted basis and the next seed. A step that found no reachable
@@ -579,14 +523,14 @@ not merely the per-step coverage numbers — held.
 |---|---|
 | The incremental form inherits the base common contract and adds only the campaign layer | `skills/pdca-incremental/SKILL.md §Inheritance: the base contract is the single source of the shared rules` |
 | When to use the form and why a named form is a constraint | `skills/pdca-incremental/SKILL.md §When to use` |
-| Probe, increment and step | `skills/pdca-incremental/SKILL.md §Probe, increment and step` |
+| Probe, increment and step | `skills/pdca-incremental/SKILL.md §Campaign invariants` |
 | Goal predicate, recipe, threshold provenance, baseline and accepted basis | `skills/pdca-incremental/SKILL.md §Campaign goal and measurement` |
 | Step IDs are not base counters | `skills/pdca-incremental/SKILL.md §Step and counters` |
 | Campaign invariants, pause and commit policy | `skills/pdca-incremental/SKILL.md §Campaign invariants` |
 | The campaign container, field rules and shared log | `skills/pdca-incremental/SKILL.md §Campaign status` |
 | Preparation, baseline and checkpoint records | `skills/pdca-incremental/SKILL.md §Preparation record`; §Baseline record; §Checkpoint |
 | Bootstrap, discovery, brief, execution and boundary | `skills/pdca-incremental/SKILL.md §Campaign cycle`; §0. Bootstrap (once); §1. Discovery (before each step); §2. Step brief; §3. Step execution; §Step boundary |
-| Acceptance, carry-over and the veto | `skills/pdca-incremental/SKILL.md §Acceptance and carry-over`; §Claims and veto |
+| Acceptance, carry-over and the veto | `skills/pdca-incremental/SKILL.md §Step boundary`; §Campaign invariants |
 | Stop statuses and whole-goal verification | `skills/pdca-incremental/SKILL.md §Stop` |
 | No autonomous cutoff and campaign recovery | `skills/pdca-incremental/SKILL.md §Effort accounting and safety`; §Strategic revision and recovery |
-| Economics and sizing | `skills/pdca-incremental/SKILL.md §Economics and sizing` |
+| Economics and sizing | `skills/pdca-incremental/SKILL.md §Campaign invariants` |

@@ -114,7 +114,10 @@ MODELS=<...>
    - another host: enable nested subagents with the host's own mechanism; if its format is unknown,
      ask.
 4. Bind models by tier: cheap = pdca-scout, pdca-executor, pdca-orchestrator; medium = pdca-planner,
-   pdca-check, pdca-security-auditor; strong = pdca-escalate.
+    pdca-check, pdca-security-auditor; strong = pdca-escalate.
+    Use distinct models for pdca-executor and pdca-check. Verify their effective bindings,
+    including any inheritance or fallback. Report an unresolved or identical pairing explicitly:
+    separate sessions or reasoning variants alone do not establish independent models.
    - opencode: the profile's agent block (the `agents` map in <config>/profiles/<name>.jsonc, or a
      project `opencode.json(c)`), written as { "<role>": { "model": "<provider>/<model>" } }. That
      file is JSONC with comments and may be merged from several places: edit it as text, keep every

@@ -100,23 +100,24 @@ Feature: The pdca-dotnet overlay under pressure
       And a test failure is distinguished from infrastructure or usage
       # source: skills/pdca-dotnet/SKILL.md §.NET toolchain and commands
 
-  Rule: The inner loop is the affected projects, not the solution
+  Rule: Build and measurement scope follow the actual requirements
 
     @C1 @uncovered
     Scenario: C1 A whole-solution build is proposed in the inner loop
-      Given an inner-loop step on one project
+      Given an inner-loop step on one project with no imposed build strategy
       When a whole-solution build or test is proposed
-      Then it is rejected
-      And the affected projects and their dependencies run sequentially
-      # source: skills/pdca-dotnet/SKILL.md §.NET do/act deltas
+      Then DO chooses the build scope within authorized resource and project limits
+      And independent affected builds may overlap if their outputs are isolated and capacity permits
+      # source: skills/pdca-coder/SKILL.md §Build and test command forms
+      # source: skills/pdca-dotnet/SKILL.md §.NET toolchain and commands
 
     @C2 @uncovered
     Scenario: C2 Coverage is quoted without a baseline
       Given a coverage number offered as a result
       When it is assessed
-      Then the measured baseline or the project threshold is recorded
+      Then a comparable measured baseline and any required threshold are recorded
       And no target is invented
-      # source: skills/pdca-dotnet/SKILL.md §.NET check deltas
+      # source: skills/pdca-dotnet/SKILL.md §Coverage comparison and report reuse
 
     @C3 @uncovered
     Scenario: C3 Mutation is relevant but the harness is broken
@@ -124,7 +125,7 @@ Feature: The pdca-dotnet overlay under pressure
       When its result is reported
       Then broken tooling is not a score and not a green run
       And a controlled mutant is not a full Stryker result
-      # source: skills/pdca-dotnet/SKILL.md §.NET check deltas
+      # source: skills/pdca-dotnet/SKILL.md §Tests are judged on the applicable complete scope
 
   Rule: The diff supplies candidates, CHECK decides
 
@@ -132,27 +133,27 @@ Feature: The pdca-dotnet overlay under pressure
     Scenario: D1 The diff suppresses a warning
       Given a diff that adds NoWarn or SuppressMessage
       When the diff is reviewed
-      Then it is recorded as a raw candidate with its location and count
+      Then the location and actual effect are assessed as evidence
       And CHECK decides whether it is a real deviation
       And a marker alone is not a defect
-      # source: skills/pdca-dotnet/SKILL.md §.NET check deltas
+      # source: skills/pdca-coder/SKILL.md §Code-specific check deltas
 
     @D2 @uncovered
     Scenario: D2 The diff touches a public API
       Given a diff that changes a public surface
       When the compatibility lens is applied
-      Then the surface and its configured policy are checked only where the task includes them
-      # source: skills/pdca-dotnet/SKILL.md §.NET check deltas
+      Then CHECK applies the task's guarantees, configured policy and authorization boundaries
+      # source: skills/pdca-coder/SKILL.md §Existing-test compatibility
 
-  Rule: Integration runs are a boundary, not inner work
+  Rule: Integration runs respect authorization and resource boundaries
 
     @E1 @uncovered
     Scenario: E1 A container-backed integration suite is proposed inside DO
       Given an integration suite that needs containers
       When it is proposed inside the inner loop
-      Then it runs one serialized lane at the stream or DO to CHECK boundary
-      And the deviation is recorded rather than renamed away
-      # source: skills/pdca-dotnet/SKILL.md §.NET do/act deltas
+      Then it runs only within its authorized boundary and resource policy
+      And a run outside that allowance is recorded as a deviation in the phase that ran it
+      # source: skills/pdca-dotnet/SKILL.md §Integration lane
 
     @E2 @uncovered
     Scenario: E2 A test host recurses or allocates without bound
@@ -161,7 +162,7 @@ Feature: The pdca-dotnet overlay under pressure
       Then the run stops
       And the reason is recorded
       And the cap is reviewed before any rerun
-      # source: skills/pdca-dotnet/SKILL.md §.NET do/act deltas
+      # source: skills/pdca-dotnet/SKILL.md §Test host safety (DO and CHECK)
 
   Rule: Documentation and conventions follow the project
 
@@ -171,7 +172,7 @@ Feature: The pdca-dotnet overlay under pressure
       When a public member changes
       Then the XML doc matches the actual signature
       And the CS1591 policy is read from the project, not invented
-      # source: skills/pdca-dotnet/SKILL.md §.NET do/act deltas
+      # source: skills/pdca-dotnet/SKILL.md §.NET check deltas
 
     @F2 @uncovered
     Scenario: F2 A bilingual EN and RU pair exists in the repository
@@ -179,7 +180,7 @@ Feature: The pdca-dotnet overlay under pressure
       When documentation is written
       Then the project's convention is followed
       And .NET itself requires neither bilingual docs nor CRLF
-      # source: skills/pdca-dotnet/SKILL.md §.NET do/act deltas
+      # source: skills/pdca-dotnet/SKILL.md §.NET check deltas
 
   Rule: Artifacts and cleanup stay inside the task scope
 
@@ -233,7 +234,7 @@ Feature: The pdca-dotnet overlay under pressure
       Given any overlay run
       When its result is accepted
       Then the original task and the user-supplied criteria remain verbatim
-      # source: skills/pdca-dotnet/SKILL.md §.NET plan deltas
+      # source: skills/pdca-dotnet/SKILL.md §Composition
 
   Rule: Local coverage evidence stays comparable and reusable
 
@@ -266,18 +267,18 @@ Feature: The pdca-dotnet overlay under pressure
       When the scoped delta report is presented at the final measurement boundary
       Then it reports its selected denominator and baseline/candidate comparability
       And it does not replace either complete required gate or change either threshold
-      And the report filter describes the denominator rather than a reduction in collection duration
+      And the report identifies what the filter excludes
       # source: skills/pdca-dotnet/SKILL.md §Coverage comparison and report reuse
 
     @U13 @uncovered @simulated
     Scenario: U13 Partial and complete raw reports are joined before summary generation
       Given a simulated unchanged candidate with completed unit raw coverage and a separate integration scope still pending
       When the integration raw report completes and the relevant report set becomes complete
-      Then ReportGenerator creates the overall summary from the complete raw set once
+      Then a valid overall summary accounts for the complete comparable raw set
       And the overall and integration report scopes remain distinct
       When CHECK continues on the same candidate with the same raw reports and filters
       Then the existing summary and logs remain reusable for independent judgment
-      And no collection or ReportGenerator run is caused only by CHECK continuation
+      And CHECK continuation alone does not invalidate evidence
       # source: skills/pdca-dotnet/SKILL.md §Coverage comparison and report reuse
       # source: skills/pdca/references/check.md §Candidate identity
 

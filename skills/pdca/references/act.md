@@ -1,10 +1,7 @@
 # ACT: closing, status and handoff
 
-Reference for the ACT phase and the durable cycle status file. Read it when the status file is
-**created or updated**, not only in ACT: §Status file holds the one fixed skeleton that
-`pdca-executor` renders. The transitions, the acceptance rule and the counters stay in
-`../SKILL.md` (§State machine and counters, §Phase contracts → ACT, §Workspace and durable status,
-§Recovery); this file does not restate them.
+Reference for the ACT phase and `pdca-executor`. Use §Status file at creation, the affected fields on updates and §Closing
+order in ACT. The base `../SKILL.md` owns transitions, counters, acceptance and recovery.
 
 ## Closing order
 
@@ -15,40 +12,17 @@ tests or changes a product, test or checked artifact.
 For an unfinished campaign step wholly withdrawn by the user, apply `pdca-incremental` §Scope
 withdrawal instead of the retrospective dispatch below. This exception does not close the campaign.
 
-1. **Retrospective (mandatory)** — a short evidence-grounded retrospective via `pdca-check` in
-   `retrospective` mode, recorded by `pdca-executor` in `## Lessons learned`: what worked, what did
-   not, what to do differently next time, 0–3 transferable lessons, categories, evidence pointers,
-   limits and uncertainty, and the completion signal. `No new lessons` is valid after actual analysis
-   and still records the evidence reviewed, analysis coverage and limits. It is analysis of the closed
-   cycle, not a CHECK verdict: it never overrides the originating outcome, acceptance, security, the
-   no-4th rule or approvals, and it creates no new counter, attempt or verification. Use existing
-   reports/evidence only; no independent proving or research.
-
-   **Single-writer completion.** The driver routes the raw retrospective report to `pdca-executor` as
-   a source input; the executor persists it verbatim or by exact reference and only then marks ACT
-   completed. An absent or failed retrospective dispatch leaves the record open with an explicit
-   closure blocker, preserves the originating accepted/STOP outcome without a fake CHECK, and permits
-   no fallback analysis by the driver or the executor.
+1. **Retrospective (mandatory)** — freeze the originating outcome, keep ACT open and return
+   the §Retrospective handoff to the driver for `pdca-check`. An accepted verdict cannot serve
+   as the retrospective. This creates no new counter, attempt or verification.
 2. **Durable lesson (optional, beyond status)** — 0–2 transferable conclusions promoted only where the
    host already provides durable memory writable within the current permissions: reusable beyond this
    workspace, no product effect, no new write permission. Distinct from the mandatory status
    retrospective in `## Lessons learned`: promotion beyond the status file is optional and
    permission-bound; a no-op is normal, and no repository or host-config edit is required or
    implied by closing.
-3. **Status file — finalized by `pdca-executor`**, always: the driver passes the reports of the phases
-   that actually ran (PLAN's returns, DO's results, CHECK's verdict) **as returned** — each complete
-   original in its own language, or an exact reference to a complete persisted artefact the executor
-   can read, never a digest or translation — and the executor records the outcome, the criteria
-   outcome and the handoff — or, for a non-accepted outcome, the cause, evidence, residual
-   `unmet`/`unverified` requirements, counters and defect history, with no `PASS` and no `done`.
-4. **Lifetime** — finalized and **kept**, never deleted: the record of a closed flow and the input to
-   any later PLAN. Cycle `N` is finalized in ACT; a further cycle is a separate authorized PLAN under
-   §State machine and counters, never an automatic reopening.
-
-Work discovered while finalizing is never slipped in under ACT: before the result is accepted and
-finalized it goes through the existing phase contracts (an implementation change → DO and a final
-CHECK; a contract defect → the CHECK finding that routes it to PLAN). ACT adds no transition of its
-own.
+3. **Status file** — record the applicable outcome below and complete the single-writer
+   handoff. Retain the closed file and source reports for recovery and any future cycle.
 
 **Per route, ACT only writes down what the phase determined:**
 
@@ -86,10 +60,6 @@ way to proceed:
 - Approve the specific change needed for the requested result. Name the public API or behavior
   and any existing tests whose edits need consent; ask only for authorization still missing.
 
-For example: “To deliver [result], we need to change [behavior] because [reason]. Would you rather
-keep the current behavior and revise the task, or approve [specific change] and continue? That
-change also requires updating [existing test]; please confirm whether to update it.”
-
 ## Retrospective (mandatory, ACT)
 
 Except for the scope withdrawal in §Closing order, every closure runs a short evidence-grounded retrospective through `pdca-check` in `retrospective`
@@ -111,15 +81,29 @@ after actual analysis. Partial evidence and limits are transparent, especially f
 verification, proving or research: use existing reports and evidence. Do not reopen accepted work,
 add DO work, auto-edit AGENTS/skills/config, create an audit gate or alter the frozen result.
 
-**Dispatch.** The executor includes the complete retrospective contract (this section of
-`act.md`) inline in the ready handoff together with the complete `check.md`; a
-driver that cannot load them whole raises an explicit blocker before dispatch. The same role and
-effective tier as normal CHECK (medium). The driver routes the raw report; only `pdca-executor`
-persists it into `## Lessons learned` and the completion signal, and ACT is not completed until that
-report is recorded.
+**Parent-only scope.** On a completed campaign or collection invocation, assess its own
+orchestration and instructions once, using the parent's status and observed interactions.
+Instead of the cycle analysis, report only evidenced process defects with impact, proposed
+change, uncertainty and 0–3 lessons. Do not aggregate child lessons or judge task results.
+`No skill-level defects found` requires actual analysis. A pause or child closure alone
+does not trigger this report. On authorized re-entry append the new report to the same
+section with its closure reference; keep prior entries.
+
+**Dispatch.** For `mode: retrospective`, include only this complete section inline plus the
+applicable scope and inputs. `pdca-check` (medium, read-only) uses the supplied `.pdca/**`
+handoff and accessible evidence, returns the report and completion signal, and issues no verdict.
+
+**Single-writer completion.** The driver routes the raw retrospective report to `pdca-executor`
+as source input. The executor persists it verbatim or by exact reference in `## Lessons learned`
+and only then marks ACT completed. Missing dispatch, report or permitted destination leaves
+the slot pending with an explicit closure blocker, preserves the originating accepted/STOP
+outcome and permits no fallback analysis by the driver or executor.
 
 
 ## Status file
+
+At creation, use §Cycle record. On every status write, apply §Updates and the affected
+fields. Read §Optional handoff only for election or recovery of that capability.
 
 ### Optional handoff
 
@@ -157,6 +141,8 @@ in the outgoing step's ACT record, and `Disposition: open` and one `Resume: …`
 Read these markers from the actual completed records. Preserve the adapter's checkpoint comment
 and shared log. A pending handoff owns its transition exclusively until delivery or reconciliation;
 other status updates resume afterward. Manual records need no new fields.
+
+### Cycle record
 
 Default path `.pdca/status/<task>-<N>.md`: `<task>` a kebab slug, `<N>` the task's cycle number
 (`../SKILL.md` §State machine and counters). Written only by `pdca-executor`, in the same turn as the
@@ -198,8 +184,8 @@ the user-supplied criteria if any. Never a summary, translation or reconstructio
 
 ### r1
 
-`not reached: no PLAN yet` — or the planner's **complete** returned report, verbatim, in its original
-language: record its immutable file reference per `handoff.md`. A revision appends `### r<new>` with its own reference and
+`not reached: no PLAN yet` — or just the immutable file reference to the complete original per
+`handoff.md`. Keep the report and its headings in that file. A revision appends `### r<new>` with its own reference and
 keeps every earlier `### r<k>` block byte-identical; a later block never replaces an earlier one.
 
 ## Approval record
@@ -210,14 +196,15 @@ stop-at-estimate choice. Never fabricated.
 
 ## DO result
 
-`not reached: no DO yet` — or what was completed, the candidate, unit states and evidence pointers
+`not reached: no DO yet` — or the DO report reference, candidate, unit states and evidence pointers
 (exit status, key numbers, log path). A candidate is not a verdict.
 
 ## CHECK record
 
 `not run: <reason>` (for example `PLAN → ACT`, `DO → ACT`) — or the independent report as returned:
 verdict, per-criterion matrix `met | unmet | unverified`, findings, evidence pointers, plus its
-source reference. Record that reference rather than transcribing the matrix. The driver does not rewrite it.
+source reference and the host basis for distinct producer and judge models. Record the reference
+rather than transcribing the matrix. The driver does not rewrite it.
 
 ## ACT record
 
@@ -227,7 +214,7 @@ verdict, and no `PASS` for a check that did not run.
 
 ## Lessons learned
 
-`pending: retrospective not yet conducted` — or the retrospective recorded in ACT: what worked, what
+`pending: retrospective not yet conducted` — or the reference to the retrospective recorded in ACT: what worked, what
 did not, what to do differently next time, lessons (0–3), categories, evidence pointers, limits and
 uncertainty, and the retrospective completion signal. `No new lessons` is valid after actual analysis.
 A missing source is recorded as missing; the retrospective never creates a verdict, criteria result,
@@ -258,9 +245,7 @@ append-only, one row per event, never edited retroactively:
 `<UTC time> | <phase> | revision r | attempt n | <event> | <evidence pointer>`
 ````
 
-A phase that has not happened stays `pending`/`not reached` with its reason: a `PLAN → ACT` outcome
-fabricates no ready plan, criteria, approval or CHECK, a `DO → ACT` outcome records `CHECK: not run`,
-and no `PASS` is ever written for a check that did not run.
+### Updates
 
 1. **Creation** — as PLAN finishes, before the start signal. Initialize the file as the skeleton and
    record the PLAN as returned. The file is created as soon as there is something to record, so it
@@ -272,7 +257,10 @@ and no `PASS` is ever written for a check that did not run.
 3. **Replan** (`CHECK → PLAN`) — the file records the genuine revised contract and the resulting
    counters per §State machine and counters; an unchanged plan is not a revision. The outgoing attempt
    is recorded first, then `Replanned: <reason> (r <old>→<new>)`, in the same file.
-4. **Finalization** — in ACT, per the closing order.
+4. **Finalization** — keep `record: open` through preparation. Publish `completed` in the same
+   status update as the final ACT record, Lessons learned and closure event. Even after an
+   interruption, a reader must never see completion with a missing retrospective reference
+   or closure event. For scope withdrawal, publish the specified exception instead of a reference.
 
 **Progress log** — append-only, one row per event, never edited retroactively, in exactly the row
 format shown in the skeleton above (§Progress log); earlier rows are never rewritten. The time is the
@@ -294,7 +282,7 @@ cycle record: a form-owned container's explicitly defined outer sections do not 
 the cycle skeleton nested and demoted inside them, and the standalone bounded cycle needs no
 containing frame. The template above is unchanged.
 
-**Durable state** — explicit fields, restored from this file alone:
+### Durable state
 
 - **Counters** — `Current cycle N`, `Plan revision r`, `Attempt n`; §State machine and counters is the
   sole source for their definitions and effects. Where a contract names an `rv`, it is the identity of
@@ -308,56 +296,29 @@ containing frame. The template above is unchanged.
   §State machine and counters), and never to a STOP of its own — STOP is an ACT outcome, not a defect
   decision.
 
-**Content — a brief handoff, not a report.** The skeleton fixes the shape; every obligation lands in
-its own section:
+- **§PLAN record** — preserve deferred requirements and their reopening triggers.
+- **§DO result** — record DO execution units with IDs, dependencies, criteria and replacements.
+  Include active units and blockers in Current state.
+- **§CHECK record** — retain the chosen methods and evidence with the verdict. A task can
+  pass with no file change.
 
-- **§Current state** — phase, counters, active units, known blockers; form and specialized skill.
-- **§Original task** — the user's task and any user-supplied criteria verbatim, in their language,
-  with the source pointer.
-- **§PLAN record** — the planner's complete report per revision; constraints, assumptions, declared
-  risks and stop conditions, including the bound access and resources the cycle relied on; in normal
-  mode the PLAN's effort estimate (recorded, never a cutoff); decisions made and why, accepted
-  limitations and deferred work with the signal that revives it.
-- **§DO result** — what was done, the candidate and its evidence pointers; the **DO execution units**
-  only when the work was split: ID | state | criteria covered | dependency or
-  `superseded → replacement` pointer (`../SKILL.md` §DO, execution units); never a verdict.
-- **§CHECK record** — only where CHECK actually ran: acceptance criteria with their IDs where the
-  criteria were determined, its outcome and the verification methods it chose with the evidence each
-  produced (nothing frozen before DO); an absent CHECK is stated as absent, never filled with invented
-  results.
-- **§ACT record** — the handoff: actual outcome and reasons, completed and unfinished work, remaining
-  `unmet`/`unverified` requirements, known issues and constraints, the recovery step and the next
-  authorized action — not a future implementation plan and not a mandate for a new session.
-- **§Lessons learned** — the record's retrospective slot: `pending: retrospective not yet conducted`
-  until the same-role `pdca-check` retrospective report is returned, then the completed handoff
-  persisted by `pdca-executor`; §Retrospective (mandatory, ACT) and §Closing order are the protocol, and
-  the slot adds no verdict, counter, attempt or verification of its own.
-- **§Revision history / §Defect history** — append-only, per the fields above.
-- **§Changed files** — the **pointers** (`file:line` evidence, approvals, open questions) and the
-  task-owned artefacts, without retelling content. `none` is a legitimate value when the task produces
-  no file change: no source edit is required for a `PASS`.
-- **§Git state** — the ledger below.
-- **§Progress log** — the append-only lines above.
+### Git ledger
 
-**Durable on disk is not Git-tracked.** The default path is a durable record because it persists on
-disk and a fresh session reads it back — not because Git tracks it. A written status file may
-legitimately end `untracked`; adding, staging or committing it needs an explicit user instruction or a
-recorded policy (a contract's explicit commit mode included), never the word "durable" alone. `## Git
-state` records the status path, whether it was created or modified in this cycle, its
-tracked/untracked state, and whether task changes are pending commit — never claimed as indexed — from
-the baseline the cycle supplied at creation (and the same-cycle touched-file ledger at the ACT
-handoff), refreshed only for paths the cycle knows it touched; with no baseline, inspect once and
-record unknown attribution honestly instead of claiming untracked names. Work outside the task's own
-delta stays untouched and unclaimed.
+Use the cycle baseline and same-cycle touched-file ledger. Check only task-owned changes;
+record unknown attribution honestly. The status file may remain untracked. Outside Git,
+record `not applicable` and retain the evidence without repository operations.
 
-**Autocommit.** Treat `autocommit`, `автокомит`, or `автокоммит` in the original user request as
-explicit authorization to commit the accepted task's own changes in its authorized scope.
+**Autocommit.** Require an affirmative instruction or authorized policy covering the accepted
+changes. Record its source and scope. A mention of `autocommit` or `автокоммит`, an example,
+a quotation or a negated request grants no permission. On ambiguity leave changes uncommitted.
 Follow the selected form's commit policy, if any. For an ordinary cycle, do this in accepted ACT
 after independent CHECK; keep ACT with the executor if a commit is still due. Record the commit
 hash or the blocker in `## Git state`, and reuse a verified existing commit on recovery. A commit
 request does not authorize a push or add PDCA records to the commit scope.
 
-**Approval slots (normal mode only).** The slots exist only when a ready plan exists and an approval
+### Approval slots (normal mode only)
+
+The slots exist only when a ready plan exists and an approval
 was actually requested; a `PLAN → ACT` outcome has no pending ref, since there is no DO to authorize.
 `Pending approval ref` (§Approval record) binds the stable task/`cycle_id`, cycle `N`, plan revision
 `r` and the criteria set; the recorded approval stores the approval against that same identity

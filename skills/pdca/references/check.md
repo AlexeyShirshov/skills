@@ -7,8 +7,8 @@ file holds what CHECK receives, how it verifies, and what its verdict carries.
 ## How this reference reaches you
 
 The executor packages this file's **complete contents inline** in every
-`pdca-check` dispatch file — the first CHECK, a recheck after DO, a campaign step and a collection item
-alike. Read the `.pdca/**` handoff named by the driver through its end marker (continue partial reads).
+`pdca-check` dispatch file for a candidate — first CHECK, recheck, step, item or integration.
+Read the `.pdca/**` handoff named by the driver through its end marker (continue partial reads).
 CHECK has no permission to read the installed reference. If the complete text is absent,
 truncated or visibly incomplete, CHECK returns an explicit blocker and no verdict; it does not judge
 from the agent prompt alone.
@@ -24,6 +24,9 @@ observed revisions/attempts, applied fix count, last outcome); and, on a loop-ba
 report and the finding it routed. CHECK takes none of these as established: it assesses the task and
 criteria itself, verifies the result against them, and treats the author's restatement as no evidence.
 
+Require a host basis for distinct producer and judge models. If they coincide or the basis
+is missing, return a resource blocker without a verdict. Different sessions alone do not suffice.
+
 CHECK is read-only and judges; it runs no proving action and delegates nothing. Its file reads
 are limited to `.pdca/**` for task records and evidence.
 An observation or run its chosen method needs is requested through the driver, which has
@@ -33,8 +36,9 @@ CHECK is acceptance against the recorded criteria, not a general code review. Fo
 criterion, judge the evidence that demonstrates it (for example, the build exit status or a
 validator's coverage and findings). Verify software behavior with tests or direct execution of the
 program or API through `pdca-executor`; source text and a successful build alone do not prove
-behavior. Implementation choices are not acceptance requirements unless the user made them
-requirements. If the requested result itself is not behavior (for example, documentation),
+behavior. Accept equivalent solutions on equally strong evidence. Reject a method only for a
+demonstrated failure or a binding constraint; cite its source. If the requested result itself
+is not behavior (for example, documentation),
 `pdca-scout` can make a targeted observation in place and report the criterion-specific finding.
 
 ## Evidence packaging
@@ -54,20 +58,12 @@ exit status, failure counts, a bounded set of actionable examples, and a pointer
 Read specific report sections only where needed to judge the criterion. Sampling is not proof of
 full coverage when the criterion requires it; use a full machine check or mark it unverified.
 
-A broken or missing link to an optional artifact unused by every chosen method is diagnostic only: it
-does not delay the verdict or justify a packaging-only DO round. When a chosen method genuinely needs
-evidence that is absent or inconsistent, CHECK names the affected criteria, exact missing items and
-proving action, consolidating the needed evidence into one request per round. Reuse usable results.
-If applicability depends on the candidate, specify how to identify the affected cases and what to
-verify for each in the same round. An inventory of affected cases does not prove their behavior.
-Before requesting another execution, name the observation missing from the applicable results.
-If only the summary lacks detail, inspect the relevant records or request extraction from existing
-logs first. If a rerun is necessary, request only the missing or invalidated cases where separable.
-If existing tests cannot exercise the required behavior, request an executable probe for the named
-case, identifying any reusable harness. DO may write and
-run a temporary verification probe on the frozen candidate without changing the deliverable.
-Retain the probe evidence. If CHECK confirms that required behavior or a test required as part
-of the deliverable is missing, route corrective DO to implement it.
+Missing optional evidence unused by the chosen methods is diagnostic only. For a real gap,
+consolidate requests by round: name the criteria, missing observations and proving actions,
+including relevant variants. A case inventory is not evidence of behavior. Reuse applicable
+logs and results; request only missing or invalidated cases where separable. DO may write and
+run a temporary verification probe on the frozen candidate. Preserve its evidence. If a required
+behavior or a test required as part of the deliverable is missing, route corrective DO.
 
 ## Candidate identity
 
@@ -99,22 +95,16 @@ or added by PLAN. Acceptance requires `met` for each criterion. Missing coverage
 an unjudgeable criterion is a criteria defect for PLAN, not a reason to judge the result against a
 weaker reading. One failed candidate is not proof that a criterion is unachievable.
 
-Criteria are the single source of truth: compare the handoff with their exact source (the original task
-for user-supplied criteria, the saved canonical plan for PLAN-derived criteria) and refer to criteria
-by their stable IDs, without creating a second wording. If the incoming dispatch has a typo, alias or
-other transport distortion while the source is intact, the driver restores the exact source before
-CHECK judges; a report's paraphrase is not a new criterion. This is not a PLAN revision or counter
-change. A substantive defect in the saved contract
-(meaning, coverage, contradiction or judgeability) follows the existing CHECK → PLAN rules. User-supplied
-criteria remain verbatim and change only on explicit user instruction.
+Compare the handoff with the exact sources by stable ID. If only transport distorted an
+intact original, request correction through the driver before judging. This changes no
+revision or counter. Only explicit user input changes supplied criteria.
 
 A pre-existing observation outside the explicit cycle scope is diagnostic; it does not expand a scoped
 criterion. An original-task/global mandatory criterion still binds every cycle and is not waived by a
 narrow local scope.
 
-A campaign step's numeric criterion **restates the recipe's floor**: a criterion that reads a forecast
-of achievable volume, a quota of work or a share of the campaign target is a criteria defect for
-PLAN, not a result defect, and it is never used to refuse an increment.
+A campaign step follows the agreed credit rule. A forecast or work quota substituted for
+the threshold is a criteria defect for PLAN, not a failure of the candidate.
 
 **Verify all mandatory requirements in scope.** A checkable requirement referenced directly in PLAN
 is part of acceptance without a separate criterion. Route a genuine coverage defect to PLAN, which
@@ -139,11 +129,10 @@ original task prescribes a method, source or tool, that constraint is respected;
 is its own and never inherited as binding from PLAN. A successful check establishes only what its
 method examined, so a criterion is judged on that, not on the report about it.
 
-Where accepting a risky result needs a risk assessment CHECK cannot make confidently from the
-evidence it has, it may consult `pdca-escalate`. The opinion returns to CHECK, which keeps the
-verdict and the responsibility; the expert is not a final arbiter. The consultation protocol lives
-in the base contract's §Escalation — expert review (`pdca-escalate`), which the driver manages: CHECK
-reads no escalation reference itself and none is loaded on a routine CHECK.
+If the evidence leaves a substantive dispute or DO and CHECK cannot resolve a failure, ask
+the driver for expert diagnosis, new facts or concrete instructions under the base contract's
+§Escalation — expert review (`pdca-escalate`). Evaluate that input independently. You retain
+the verdict. Missing evidence alone follows the gathering rules.
 
 ## Recorded exceptions
 
@@ -173,16 +162,10 @@ assessment (coverage, contradiction, judgeability), the verification limits — 
 and what remains unknown — the next authorized transition and its reason, and the confidence and
 gaps: what is verified and what remains an assumption.
 
-**A campaign step is never refused for being small.** With an attributed net delta at or above the
-campaign's floor or a decision-relevant knowledge increment, and every other mandatory requirement
-met, the verdict is `accepted` **whatever the size of the increment** — even when it is far below the
-plan's forecast or the campaign target. `not accepted` needs a ground that is not size: an unmet
-non-volume requirement (a red test, build, convention, an un-itemized regression or a double count),
-no attributed net delta (`≤ 0`) and no decision-relevant knowledge, an invalid or missing measurement,
-or a criteria defect routed to PLAN. "Below the forecast" and "not enough to reach the target" are not
-grounds: reachability is the campaign boundary's question, not a verdict on an increment, and the
-target is never a per-step criterion. The increment stays local — `accepted` here never implies the
-whole goal.
+**A campaign step is never refused for being small.** Accept supported progress in the agreed
+direction meeting the applicable floor after uncertainty and adverse effects, or new
+decision-relevant knowledge, when every other step requirement is met. A forecast is never a
+threshold. This verdict covers only the checked scope.
 
 - **→ DO** — corrective work for a confirmed implementation defect, or a re-gather to obtain
   required evidence. Name the exact missing evidence and the proving action; the driver routes
@@ -254,29 +237,5 @@ criterion.
 
 ## Retrospective mode (ACT)
 
-When the driver dispatches `pdca-check` for ACT, it runs in `retrospective` mode: a short
-evidence-grounded analysis of the closed cycle, **not** a CHECK of a candidate. It produces no
-verdict, no criteria matrix, no routing and no acceptance, and it never overrides the originating
-outcome, acceptance, security, the no-4th rule or approvals. It creates no new check counter or
-attempt and reuses the same role and effective tier (medium) as normal CHECK.
-
-**Invocation discriminator.** The dispatch is marked `mode: retrospective` (or an equivalent explicit
-marker) and carries the complete retrospective contract from `references/act.md` — this section or
-the whole file — inlined in the ready handoff, together with the complete `check.md`. A driver that cannot
-load either whole raises an explicit blocker before dispatch.
-
-**Inputs.** The original task and cycle scope; the phase reports that actually ran — PLAN return(s),
-DO result, the CHECK report where CHECK ran, and any terminal/STOP payload — each complete or by
-exact reference, with absent evidence marked absent; counters and defect history; status, history and
-evidence pointers. No CHECK is required for `PLAN → ACT` or `DO → ACT`; a missing CHECK is recorded
-as `CHECK: not run`, never reconstructed. Preserve raw reports; mark absent evidence.
-
-**Analysis.** What worked, what did not, what to do differently next time; 0–3 useful lessons is a
-reasonable editorial default; transferable actionable conclusions; distinguish observed fact from
-uncertain inference. `No new lessons` is valid after actual analysis. Partial evidence and limits
-are transparent, especially for `STOP`. No new verification, proving or research; use existing
-reports and evidence. Do not reopen accepted work, add DO work, or alter the frozen result.
-
-**Output.** Lessons (0–3), categories, evidence pointers, limits and uncertainty, and a retrospective
-completion signal. Not `accepted`/`not accepted`, no criteria verdict, no transition authority.
-The driver routes; `pdca-executor` alone persists the result into `## Lessons learned`.
+An ACT retrospective produces no verdict. Its full contract is the inline retrospective
+section of `act.md`, not this candidate procedure.

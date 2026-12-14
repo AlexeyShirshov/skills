@@ -49,7 +49,7 @@ Feature: The pdca-incremental campaign under pressure
       # test: tests/pdca-incremental/test_standalone_contract.py::MeasurementFirstTest.test_unmeasurable_goal_is_rejected_at_plan
 
     @A3 @pinned
-      Scenario: A3 The goal is already met
+    Scenario: A3 The goal is already met
       Given supplied facts that already prove the goal is met
       When PLAN evaluates them
       Then the plan is the terminal outcome requested result already established
@@ -71,7 +71,7 @@ Feature: The pdca-incremental campaign under pressure
       # test: tests/pdca-incremental/test_standalone_contract.py::InheritanceLoadTest.test_the_form_declares_inheritance_and_direct_load
       # test: tests/pdca-incremental/test_standalone_contract.py::InheritanceLoadTest.test_no_local_common_contract_copy
 
-  Rule: Probes are free, credit is attributed
+  Rule: In-step investigations do not add gates; credit is attributed
 
     @B1 @uncovered
     Scenario: B1 A bounded probe runs inside a step
@@ -79,29 +79,31 @@ Feature: The pdca-incremental campaign under pressure
       When a bounded probe is run
       Then it starts no new PLAN
       And it owes no per-probe CHECK
-      And it is bounded by the decision it investigates, not by a minute cap
+      And the step retains its observable result and stop condition
       And it waives no approval
-      # source: skills/pdca-incremental/SKILL.md §Probe, increment and step
+      # source: skills/pdca-incremental/SKILL.md §Campaign invariants
 
     @B2 @pinned
-    Scenario: B2 A positive increment is far below the campaign target
-      Given an attributed net delta at or above the recipe floor
+    Scenario: B2 A decrease is a positive increment even when the goal is still open
+      Given a demonstrated reduction from 200 ms to 170 ms toward a 150 ms goal, under comparable conditions
+      And the improvement exceeds uncertainty and the agreed floor, with all other step requirements met
       When CHECK assesses the step
       Then the increment is accepted whatever its size
       And a step is never refused because it is small
-      And sizing the work by the goal still forbids designing minimal steps
-      # source: skills/pdca-incremental/SKILL.md §Probe, increment and step
+      And the campaign remains open until the whole goal is verified
+      # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
       # source: skills/pdca-incremental/SKILL.md §Campaign invariants
       # test: tests/pdca-incremental/test_standalone_contract.py::PositiveIncrementTest.test_no_positive_increment_is_refused_for_its_size
 
-    @B3 @uncovered
+    @B3 @pinned
     Scenario: B3 The gate metric wobbles on one frozen package
       Given a metric whose run-to-run wobble appears on one frozen package
       When the delta is counted
       Then the wobble is neither credit nor debit
       And only an attributed result change or decision-relevant knowledge counts
-      And the verdict counts a net delta
-      # source: skills/pdca-incremental/SKILL.md §Probe, increment and step
+      And the verdict accounts for adverse changes and uncertainty
+      # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
+      # test: tests/pdca-incremental/test_standalone_contract.py::MeasurementFirstTest.test_credit_requires_comparability_and_not_cherry_picking
 
     @B4 @pinned
     Scenario: B4 A forecast is quoted as if it were a threshold
@@ -112,13 +114,23 @@ Feature: The pdca-incremental campaign under pressure
       # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
       # test: tests/pdca-incremental/test_standalone_contract.py::PositiveIncrementTest.test_a_forecast_is_never_a_threshold
 
-    @B5 @uncovered
+    @B5 @pinned
     Scenario: B5 A step is re-measured for a prettier number
       Given a red measurement on a step
       When a replacement is proposed
       Then it is allowed only for objective invalidity and is archived
       And a red measurement stays red
-      And one credited increment per step is the rule
+      And one accepted result per step is the rule, even if several observations are needed
+      # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
+      # test: tests/pdca-incremental/test_standalone_contract.py::MeasurementFirstTest.test_credit_requires_comparability_and_not_cherry_picking
+
+    @B6 @uncovered
+    Scenario: B6 Knowledge changes the next decision without a numeric delta
+      Given a rejected candidate and separate evidence ruling out its migration route
+      When CHECK evaluates the finding against the step's knowledge criteria
+      Then the finding can earn credit if it justifies the next decision and mandatory criteria are met
+      And the candidate's verdict and the numeric basis remain unchanged
+      And a repetition that adds no decision-relevant knowledge earns no credit
       # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
 
   Rule: The baseline is measured, never invented
@@ -132,7 +144,7 @@ Feature: The pdca-incremental campaign under pressure
       And its ACT writes the baseline and finalizes the status before any change-producing step
       # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
       # test: tests/pdca-incremental/test_standalone_contract.py::MeasurementFirstTest.test_current_state_is_the_first_step
-      # test: tests/pdca-incremental/test_standalone_contract.py::MeasurementFirstTest.test_the_baseline_is_not_described_as_a_pre_step_probe
+      # test: tests/pdca-incremental/test_standalone_contract.py::MeasurementFirstTest.test_current_state_is_independently_accepted_before_change
 
     @C2 @uncovered
     Scenario: C2 The measured package differs from what was built or run
@@ -140,7 +152,7 @@ Feature: The pdca-incremental campaign under pressure
       When the evidence is assessed
       Then it earns no credit
       And it is archived
-      And it is re-taken once on the final package as an evidence re-gather
+      And replacement evidence must bind to the final package as an evidence re-gather
       And it is not a product defect, a new attempt or a failed step
       # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
 
@@ -156,11 +168,11 @@ Feature: The pdca-incremental campaign under pressure
 
     @D1 @uncovered
     Scenario: D1 The next step is planned from a forecast
-      Given a previous step with no accepted measurement
+      Given a previous step with no accepted result
       When the next step is proposed
       Then it does not start
       And the next step starts from the accepted basis, never a forecast or about the same
-      # source: skills/pdca-incremental/SKILL.md §Acceptance and carry-over
+      # source: skills/pdca-incremental/SKILL.md §Step boundary
 
     @D2 @uncovered
     Scenario: D2 A rename, restart or method change occurs
@@ -192,7 +204,7 @@ Feature: The pdca-incremental campaign under pressure
       And every original mandatory requirement must be verified
       And a local step acceptance never clears a global requirement
       # source: skills/pdca-incremental/SKILL.md §Stop
-      # source: skills/pdca-incremental/SKILL.md §Claims and veto
+      # source: skills/pdca-incremental/SKILL.md §Campaign invariants
       # test: tests/pdca-incremental/test_standalone_contract.py::PositiveIncrementTest.test_the_rule_keeps_other_mandatory_requirements
 
     @E2 @uncovered
@@ -208,7 +220,7 @@ Feature: The pdca-incremental campaign under pressure
     Scenario: E3 The remainder is declared unreachable
       Given a remaining target
       When unreachable is claimed
-      Then it is proven with numbers
+      Then evidence shows why no remaining route can satisfy the goal within bounds
       And it is never declared from fatigue
       # source: skills/pdca-incremental/SKILL.md §Stop
 
@@ -249,7 +261,7 @@ Feature: The pdca-incremental campaign under pressure
       When a stop is considered
       Then accounts are accounting, never a stop condition
       And there is no autonomous cutoff
-      And a failed candidate or incomplete evidence returns to the step boundary
+      And a failed candidate or incomplete evidence follows the applicable base recovery route
       # source: skills/pdca-incremental/SKILL.md §Effort accounting and safety
 
   Rule: Revision and recovery preserve the goal
@@ -289,7 +301,7 @@ Feature: The pdca-incremental campaign under pressure
       When the schedule is proposed
       Then one step at a time in one lane is kept
       And parallel increments are refused
-      And a campaign is never nested in a campaign or a collection
+      And a step is never another campaign or collection
       # source: skills/pdca-incremental/SKILL.md §Campaign invariants
 
   Rule: The campaign keeps one status file

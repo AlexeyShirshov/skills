@@ -11,12 +11,15 @@ elected a host adapter for the operation, follow its transport rules instead.
    original task and criterion refs, frozen candidate and evidence pointers, `N/r/n` and defect
    history, previous finding if any, and the applicable form scope and overrides. For retrospective
    mode use the completed phase reports and mark missing phases as not run.
-2. Read the complete base `references/check.md`. For candidate mode copy only the applicable
-   PLAN-selected overlay sections verbatim, from each exact heading through its subheadings up to
-   the next heading of the same or higher level. For retrospective mode copy `references/act.md`
-   §Retrospective (mandatory, ACT) verbatim instead. A missing or ambiguous section blocks the
-   handoff; never summarize it or pass its installed path to CHECK.
-3. Write one fresh Markdown file under `evidence_root`: the full CHECK contract, the selected
+2. Include the complete contract for the assigned mode verbatim:
+   - `candidate`: all of `references/check.md` plus applicable PLAN-selected overlay sections.
+     Include the driver's basis for independent models with the candidate identity, unless
+     the host supplies and verifies it directly at dispatch.
+   - `retrospective`: only `references/act.md` §Retrospective (mandatory, ACT), with the
+     applicable scope and actual reports. Omit `check.md` and proving sections.
+   Extract a section from its exact heading to the next heading of equal or higher level.
+   Missing or ambiguous input blocks dispatch; never summarize or pass an installed path to CHECK.
+3. Write one fresh Markdown file under `evidence_root`: the mode's contract, the selected
    sections, then `## Cycle brief` with `mode: candidate` or `mode: retrospective` and the actual
    brief. Finish with `<!-- end CHECK handoff -->`. Use a name that identifies this boundary and
    input version; reuse it only for the same inputs. Keep published handoffs unchanged.
@@ -26,11 +29,11 @@ elected a host adapter for the operation, follow its transport rules instead.
 
 ## Phase reports
 
-1. Take the complete, unmodified report returned by the host, read the exact completed
-   session/message identified in the brief, or open its complete persisted original. Confirm it is
-   the intended role, turn and workspace. A session ID without a specific identifiable completed
-   return, a partial message, or a summary is insufficient. Request the missing original rather
-   than reconstructing it; never export or persist an entire session to get a report.
+1. Use the complete report supplied in the brief directly. If given only a reference, use the
+   permitted host tool for that exact completed message or open its persisted original. Confirm
+   role, turn and workspace. A bare session ID, partial message or summary is insufficient.
+   Request the missing original from the driver. Never search host storage or environment
+   variables, or export or persist an entire session to get a report.
 2. Preserve the report verbatim in a fresh, write-once file under `evidence_root`, or reuse an
    already-persisted exact original there. Read back the full report and check it against the
    source; finish the same status write with its reference and the actual routing outcome. Keep
