@@ -40,7 +40,12 @@
         "sol": {
           "name": "Mock Sol (direct twin)",
           "limit": { "context": 200000, "output": 32000 },
-          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+            "reasoning": { "supported": true, "effort": ["max"] }
+          }
         }
       }
     },

@@ -44,7 +44,8 @@
 //
 // Env:
 //   ZEN_FAILOVER_RULES         source=fallback rules (see above)
-//   ZEN_FAILOVER_MAP           "src/model=dst/model,..." per-model override
+//   ZEN_FAILOVER_MAP           "src/model=dst/model,..." per-model override;
+//                              it also wins for a capped free model (ember -> Go DeepSeek#max)
 //   ZEN_FAILOVER_QUOTA_ONLY    sources where a bare 429 is not a limit (openai)
 //   ZEN_FAILOVER_PROBE_MS      availability probe interval, 0 disables (300000)
 //   ZEN_FAILOVER_PROBE_ON_START  "0" skips the probe at process start (on)
@@ -68,9 +69,9 @@ const RULES = parseRules(RULES_TEXT)
 const MODEL_MAP = parseMap(
   process.env.ZEN_FAILOVER_MAP ??
     [
-      "opencode-go/gemini-4-argon=opencode/gemini-4-argon",
-      "opencode-go/gemini-4-argon-contributor=opencode/gemini-4-argon",
-      "opencode-go/kimi-k3=moonshotai/kimi-k3",
+      // Ember is a free model: it survives a degraded Go plan, but its own
+      // daily cap moves it to the paid Go DeepSeek twin at max effort.
+      "opencode-go/muse-ember-1.1-free=opencode-go/deepseek-v4.1-flash#max",
     ].join(","),
 )
 const RESET_AT_ENV = process.env.ZEN_FAILOVER_RESET_AT
@@ -170,9 +171,17 @@ async function loadFreeModels(ctx) {
 
 function parseModel(text) {
   const raw = String(text ?? "").trim()
-  const slash = raw.indexOf("/")
-  if (slash <= 0 || slash === raw.length - 1) throw new Error(`zen-failover: bad model "${text}"`)
-  return { providerID: raw.slice(0, slash), id: raw.slice(slash + 1) }
+  const hash = raw.indexOf("#")
+  const ref = hash >= 0 ? raw.slice(0, hash).trim() : raw
+  const variant = hash >= 0 ? raw.slice(hash + 1).trim() : ""
+  const slash = ref.indexOf("/")
+  if (slash <= 0 || slash === ref.length - 1) throw new Error(`zen-failover: bad model "${text}"`)
+  return { providerID: ref.slice(0, slash), id: ref.slice(slash + 1), ...(variant ? { variant } : {}) }
+}
+
+/** A model ref for a transform/switch call, keeping an explicit variant. */
+function targetRef(ref) {
+  return { providerID: ref.providerID, id: ref.id, ...(ref.variant ? { variant: ref.variant } : {}) }
 }
 
 /** `provider/model`, the key a free cap is stored under. */
@@ -182,16 +191,20 @@ function freeKey(providerID, ref) {
 }
 
 /**
- * The fallback a free model moves to while its own pool is capped: the source
- * rule's target. `opencode-go` already points at direct DeepSeek, so a capped
- * free model leaves the subscription without touching its paid allowance.
+ * The fallback a free model moves to while its own pool is capped. A per-model
+ * override wins (`ZEN_FAILOVER_MAP`), otherwise the source rule's target applies.
+ * An override may stay on the same provider (Ember -> the paid Go DeepSeek model),
+ * so a capped free model does not always leave the subscription.
  */
 function freeFallbackFor(source, ref) {
+  const id = modelID(ref)
+  if (!id) return null
+  const hit = MODEL_MAP.get(`${source}/${id}`)
+  if (hit) return targetRef(hit)
   const rule = RULES.get(source)
   if (!rule) return null
-  const id = rule.fallback.id === "<id>" ? modelID(ref) : rule.fallback.id
-  if (!id) return null
-  return { providerID: rule.fallback.providerID, id }
+  const target = rule.fallback.id === "<id>" ? id : rule.fallback.id
+  return { ...targetRef(rule.fallback), id: target }
 }
 
 /** The recorded cap for this free model, while it lasts. */
@@ -225,7 +238,8 @@ function parseMap(text) {
   for (const pair of String(text ?? "").split(",")) {
     const [from, to] = pair.split("=").map((part) => part.trim())
     if (!from || !to) continue
-    map.set(from, parseModel(to))
+    const source = parseModel(from)
+    map.set(`${source.providerID}/${source.id}`, parseModel(to))
   }
   return map
 }
@@ -235,17 +249,23 @@ function modelID(ref) {
   return ref?.id ?? ref?.modelID
 }
 
-/** Map a source model ref to its fallback (variant is dropped). */
+/** `provider/model[#variant]` for logs. */
+function modelLabel(ref) {
+  const id = modelID(ref)
+  return id ? `${ref.providerID}/${id}${ref.variant ? `#${ref.variant}` : ""}` : "-"
+}
+
+/** Map a source model ref to its fallback (an explicit target variant is kept). */
 function fallbackFor(source, ref) {
   const id = modelID(ref)
   if (!id) return null
   if (isFreeModel(source, ref)) return null
   const hit = MODEL_MAP.get(`${source}/${id}`)
-  if (hit) return { providerID: hit.providerID, id: hit.id }
+  if (hit) return targetRef(hit)
   const rule = RULES.get(source)
   if (!rule) return null
   const target = rule.fallback.id === "<id>" ? id.replace(/-fast$/, "") : rule.fallback.id
-  return { providerID: rule.fallback.providerID, id: target }
+  return { ...targetRef(rule.fallback), id: target }
 }
 
 /**
@@ -388,7 +408,7 @@ async function ensureDegraded(ctx, source, sessionID, model) {
       if (!target) continue
       try {
         await ctx.session.switchModel({ sessionID: id, model: target })
-        log(`switchModel ${id}: ${original.providerID}/${original.id} -> ${target.providerID}/${target.id}`)
+        log(`switchModel ${id}: ${modelLabel(original)} -> ${modelLabel(target)}`)
       } catch (error) {
         debug(`switchModel ${id} failed: ${error?.message ?? error}`)
       }
@@ -427,7 +447,7 @@ async function ensureFreeCapped(ctx, source, model, error) {
   await saveState(ctx, state)
   log(
     `free model capped: ${key} until ${new Date(until).toISOString()} -> ` +
-      `${fallback.providerID}/${fallback.id}`,
+      `${modelLabel(fallback)}`,
   )
   await registerTransforms(ctx)
   return fallback
@@ -780,8 +800,8 @@ export default {
           try {
             await ctx.session.switchModel({ sessionID: event.sessionID, model: target })
             log(
-              `switchModel ${event.sessionID}: ${source}/${modelID(model)} -> ` +
-                `${target.providerID}/${target.id}`,
+              `switchModel ${event.sessionID}: ${modelLabel(model)} -> ` +
+                `${modelLabel(target)}`,
             )
           } catch (error) {
             debug(`switchModel ${event.sessionID} failed: ${error?.message ?? error}`)
