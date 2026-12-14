@@ -114,9 +114,32 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(503, UPSTREAM_UNAVAILABLE)
                 return
 
+        # Scenario 9h: the real gateway sends the daily cap's retry-after inside
+        # the JSON body (`headers.retry-after`) with no HTTP Retry-After header,
+        # so the runtime reports no `retryAfterMs` and the plugin has to read it
+        # from the body. Checked first: "freecap-body" also contains "freecap".
+        if port == 18081 and free and any("freecap-body" in str(m.get("content") or "") for m in messages):
+            self._send(
+                429,
+                {
+                    "type": "error",
+                    "status": 429,
+                    "code": "rate_limit_error",
+                    "message": "Rate limit exceeded. Please try again later.",
+                    "error": {
+                        "type": "rate_limit_error",
+                        "code": "rate_limit_error",
+                        "message": "Rate limit exceeded. Please try again later.",
+                    },
+                    "headers": {"retry-after": "2"},
+                },
+            )
+            return
+
         # Scenario 9: the free pool itself is capped. Any free model that sees a
         # "freecap" prompt answers 429 and asks for a two-second reset, so the
-        # plugin records a cap and moves the session to the fallback.
+        # plugin records a cap and moves the session to the fallback. Here the
+        # reset arrives as a real HTTP Retry-After header.
         if port == 18081 and free and any("freecap" in str(m.get("content") or "") for m in messages):
             self._send(
                 429,
