@@ -230,6 +230,12 @@ record and whole-goal stop rules.
 After a step's CHECK you make the decision and emit either the next brief or a STOP **in the same
 turn**; separate DECIDE → brief → STOP turns on unchanged content are a repeated PLAN.
 
+- **Reconcile Git policy**, including on a whole-goal loop-back. Compare a disputed instruction
+  with the original authorization and current project and host rules. A restriction or grant
+  invented by DO or CHECK is not an `authorization conflict`: restore the sourced policy and
+  explain why. Route the decision through the driver for the executor to preserve alongside
+  the original report and reconcile any missed action on the accepted snapshot before the
+  dependent check. This correction alone changes no verdict or counters.
 - **Accept the increment** on a positive independent CHECK (a change of result **or**
   decision-relevant knowledge) → the next step's brief, or STOP when the whole-goal end conditions
   are met; a STOP claiming `done` needs a CHECK of the whole goal — combined with the increment's
@@ -270,8 +276,10 @@ ready plan. A result contract never contains a unit decomposition. For a ready p
   directly referenced requirements. For measurable goals include §Numeric thresholds
   and calibration. For campaign steps include the accepted basis and intended increment.
 - **Constraints.** Identify the governing source and what it permits next. Include prohibitions,
-  access and resources, assumptions, risks, unresolved gaps and stop conditions. For code,
-  record the task-start test baseline reference,
+  access and resources, assumptions, risks, unresolved gaps and stop conditions. For Git work,
+  freeze commit and push permissions separately. For each requested or required action, cite
+  its source, project and host restrictions, scope, destination if applicable and when it is due.
+  For code, record the task-start test baseline reference,
   compatibility mode (default `backward-compatible`) and source and scope of any permission
   to change tests or public behavior. Only the user selects `non-backward-compatible`.
 - **Context.** Identify the input state and any substantive revision with its reason. In

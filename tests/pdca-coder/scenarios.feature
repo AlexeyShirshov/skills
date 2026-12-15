@@ -189,7 +189,8 @@ Feature: The pdca-coder overlay under pressure
       Given a finished unit and a proposed commit
       When the commit is considered
       Then it is refused unless an explicit user authorisation or a recorded task policy covers the named scope
-      And push is never part of the cycle
+      And permission to commit alone leaves the remote untouched
+      # source: skills/pdca/SKILL.md §Git policy
       # source: skills/pdca-coder/SKILL.md §Status, ACT and handoff additions
 
     @G3 @uncovered

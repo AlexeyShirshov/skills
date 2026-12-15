@@ -451,14 +451,14 @@ work). For separate worktrees use `references/driver.md` §Dispatch transport:
   and original reports.
 - **Reference, not repetition.** Persist the task and supplied criteria verbatim once in
   `## Original task` or reference their readable original. Keep constraints, prohibitions and
-  commit policy in the frozen plan (`## PLAN record` or `plan_ref`), or a form-owned
+  Git policy in the frozen plan (`## PLAN record` or `plan_ref`), or a form-owned
   `## Constraints` if defined. Preserve each collection item's original goal in its input.
   Later dispatches carry exact source references (path, section, revision), `evidence_root`
   and phase-specific changes. A summary is not the source; a reference the role cannot reach
   is not a handoff. For PLAN, supply the exact inputs inline with their refs: the planner
   cannot read `.pdca/**`. For CHECK, supply the complete contract for its mode inline.
 - **Git state.** A status write never authorizes staging, committing or pushing. Require explicit
-  authorization for the task's changes. Pass the same-cycle touched-file ledger from DO to ACT.
+  authorization for the task's changes (§Git policy). Pass the same-cycle touched-file ledger from DO to ACT.
   Report the status file's actual tracking state, or `not applicable` outside Git.
 - **No permitted persistent storage →** recorded explicitly as a limitation in the handoff; the state
   is never presented as durable, the task never as verified.
@@ -466,6 +466,18 @@ work). For separate worktrees use `references/driver.md` §Dispatch transport:
   closed flow keeps the file as the closed record. Recovery validates state and evidence from the
   file before acting (§Recovery). **Timestamps** come from the clock (`date -u` or equivalent), never
   written by hand; durations are not derived from status marks when transcript marks exist.
+
+### Git policy
+
+PLAN records the user's instructions and applicable project and host rules for each Git action.
+PDCA itself neither grants nor forbids a push. Push only when an explicit request or standing
+policy covers the destination remote and ref and the applicable rules permit it.
+Commit or merge authorization alone does not authorize a push. A restriction on one action
+does not cancel an independently authorized action.
+
+DO handoffs and CHECK verdicts cannot grant, revoke or suspend these permissions. Preserve the
+reports verbatim and give ACT the frozen policy reference. If a governing rule conflicts with
+a required outcome, CHECK refers it to PLAN.
 
 ### Effort and time policy
 

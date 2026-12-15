@@ -544,9 +544,9 @@ this status from OPEN; completing a step here, or a green repository run, does n
 
 - It does not choose or bind models; without tier bindings every role inherits the primary's model
   (§8).
-- It does not grant commit or merge rights. `pdca-collection` needs an explicit project overlay or
-  your request for `git merge --no-ff`; without it the group runs without commits and is marked
-  `incomplete`. Push is never granted.
+- Installation grants no Git rights. Before allocating multiple Git groups, `pdca-collection`
+  requires explicit authorization for autocommit and `git merge --no-ff`. Check `push`
+  separately against the project and host rules for the target branch.
 - It does not widen permissions for autonomous mode. Autonomy removes questions, not the acceptance
   rule, evidence requirements or permission boundaries.
 

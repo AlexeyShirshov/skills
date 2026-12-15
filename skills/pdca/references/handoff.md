@@ -9,7 +9,9 @@ elected a host adapter for the operation, follow its transport rules instead.
 
 1. Bind the handoff to the brief's worktree, status path, mode and `evidence_root`. Prepare the
    original task and criterion refs, frozen candidate and evidence pointers, `N/r/n` and defect
-   history, previous finding if any, and the applicable form scope and overrides. For candidate
+   history, previous finding if any, and the applicable form scope and overrides. For Git work
+   reference the frozen Git policy. A temporary hold during a re-gather says nothing about
+   permissions after acceptance; never anticipate a verdict in the brief. For candidate
    observations, bind each finding to its criterion, relevant hashes or equivalent input identities,
    conditions and source refs. On recheck include any expert or equivalent-proof decision,
    changed inputs and which evidence was refreshed or reused. Preserve earlier packets. For retrospective

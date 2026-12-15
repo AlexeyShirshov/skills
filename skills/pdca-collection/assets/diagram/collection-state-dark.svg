@@ -484,7 +484,7 @@
 <polyline points="1184,1184 1184,1354 936.0,1354 936.0,1380" fill="none" stroke="#94a3b8" marker-end="url(#arrow)"/>
 <text x="1060.0" y="1347" class="g" fill="#cbd5e1" text-anchor="middle">incomplete/STOP · без очистки</text>
 </g>
-<text x="24" y="1486" class="nt">Одна группа — деградация: worktree и ветви не создаются, работа в текущей ветви, merge --no-ff не нужен; прежние коммиты остаются, авто-rollback нет · push — никогда</text>
+<text x="24" y="1486" class="nt">Одна группа: текущие worktree и ветка, без merge --no-ff и автоотката прежних коммитов · push: действуют правила проекта и хоста для целевой ветки</text>
 <text x="24" y="1502" class="nt">Коммит — только в явно разрешённом autocommit-режиме коллекции; иначе/если запрещено сохраняется патч, коммитов нет и нет цепочки незакоммиченных ветвей (исключение — оверлей проекта, не глобально)</text>
 <text x="24" y="1518" class="nt">≥2: барьер ждёт терминальности ВСЕХ линий (done | incomplete) — готовность, не успех; MERGE только успешные (done) tip, incomplete пропускается; конфликт → abort → pdca-escalate</text>
 <text x="24" y="1534" class="nt">C: re-gather остаётся blocked (нет отчёта) — не дефект, правок нет; STOP корректирующего PDCA ≠ EXIT: ACT финализирует его как unverified; доказательства и результаты incomplete сохранены, очистки нет, ACT чистит DONE/merged</text>

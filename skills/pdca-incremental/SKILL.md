@@ -84,7 +84,7 @@ defect history across steps, revisions and sessions. Only base rules update budg
   user authorization. Under `auto`, stage and commit only accepted step paths, name campaign and step
   in the message and record the tip. Otherwise record `no commit` and why, including failed commits;
   acceptance rests on evidence, not commits. `none` doesn't forbid a separately authorized collection
-  completion commit. No implicit status-file commit; no push.
+  completion commit. The status file needs separate authorization. For pushes, follow base §Git policy.
 
 ## Campaign status
 
@@ -245,6 +245,10 @@ After CHECK, **one** planner call decides and emits the brief or STOP in the sam
 checkpoint and accepted basis. Never promote rejected work, advance by bypass or erase a red result.
 Revised/rejected work retains its step ID. Record actual costs and attempts. If the current-state
 step CHECK meets the goal, the count is two planner calls (initial and boundary).
+
+For a disputed Git action, include the governing clauses and the disputed report in that
+boundary call. Reconcile actions due on the accepted step before any whole-goal CHECK that
+depends on them. Preserve the accepted snapshot and credit on recovery.
 
 For `met`, verify all original requirements on the accepted state; for authorized `limited`, verify
 the revised scope and report the original remainder. Use the step CHECK only if it covers that

@@ -427,8 +427,9 @@ routed through the roles, and if it does not resolve, it ends in ACT as STOP.
 
 The environment's own approvals and permissions stay in force in both modes. Autonomy removes
 questions, not approvals, and never widens a permission. An unavailable approval is a blocker, not a
-silent pass. Auto-commit, where a project policy or the user allows it, is likewise explicit; `push`
-is never part of the cycle.
+silent pass. PLAN records commit and push permissions separately. A project or host rule can
+allow a `push` to a task branch and forbid it elsewhere. A request to commit alone keeps
+the changes local.
 
 ### Run PDCA in OpenCode
 
@@ -633,7 +634,8 @@ Lanes are allocated only after the barrier and the persistent schedule.
 Committing and merging are **not rights of the skill**. A multi-group Git run requires an
 explicitly authorized autocommit for the `collection/**` branches and `merge --no-ff`, granted by a
 project overlay or an explicit user request. Without that authorization, a multi-group Git run does not
-start: that is a preflight blocker, not a silent switch. Push is never part of the model.
+start: that is a preflight blocker, not a silent switch. Check the project and host rules
+separately for each remote branch you want to push.
 
 ### C — integration verification
 
@@ -761,8 +763,9 @@ resets no counter, grants no extra attempts and resumes only on an explicit resu
 **Commit policy.** Auto-commit is not a right of the skill. A project overlay or an explicit user
 request grants it, and the policy is fixed in the status (`Commit policy: auto | none`). Under
 `auto`, after acceptance only the step's paths are committed, the message names the campaign and the
-step, and the tip is part of the evidence. Push — never. `none` forbids the campaign's step commits
-and does not forbid a collection's external outer completion commit.
+step, and the tip is part of the evidence. `none` disables step commits without affecting a separately
+authorized collection completion commit. Neither setting determines push permissions. DO and
+CHECK cannot change the policy in a handoff or verdict.
 
 ## 13. Teaching stories
 

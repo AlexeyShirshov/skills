@@ -262,10 +262,10 @@ _TR_RU = {
     "ACT-finalized · no success cleanup":
         "финализировано ACT · без успешной очистки",
     # footnotes
-    "One group — degradation: no worktree and no branches are created, work in the current "
-    "branch, merge --no-ff is not needed; earlier commits remain, no auto-rollback · push — never":
-        "Одна группа — деградация: worktree и ветви не создаются, работа в текущей ветви, "
-        "merge --no-ff не нужен; прежние коммиты остаются, авто-rollback нет · push — никогда",
+    "One group: use the current worktree and branch, no merge --no-ff or auto-rollback of earlier "
+    "commits · Push: follow project and host rules for the target ref":
+        "Одна группа: текущие worktree и ветка, без merge --no-ff и автоотката прежних коммитов "
+        "· push: действуют правила проекта и хоста для целевой ветки",
     "Commit — only in an explicitly authorized collection autocommit mode; otherwise/if forbidden the patch "
     "is preserved, there are no commits and no uncommitted branch chain (the exception is a project overlay, not global)":
         "Коммит — только в явно разрешённом autocommit-режиме коллекции; иначе/если запрещено "
@@ -1121,8 +1121,8 @@ def render(P, title):
         s.append('</g>')
     _notes = [
         # single-group degradation + no rollback of earlier commits
-        "One group — degradation: no worktree and no branches are created, work in the current "
-        "branch, merge --no-ff is not needed; earlier commits remain, no auto-rollback · push — never",
+        "One group: use the current worktree and branch, no merge --no-ff or auto-rollback of earlier "
+        "commits · Push: follow project and host rules for the target ref",
         # explicit authorized-autocommit prerequisite (the card never grants it)
         "Commit — only in an explicitly authorized collection autocommit mode; otherwise/if forbidden the patch "
         "is preserved, there are no commits and no uncommitted branch chain (the exception is a project overlay, not global)",

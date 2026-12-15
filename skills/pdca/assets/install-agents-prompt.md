@@ -39,9 +39,10 @@ Code, a Codex model name such as `gpt-6-luna` on Codex, or a tier model (`flash_
 ## Prompt
 
 ```text
-You are installing or refreshing the PDCA role agents in this host. Work idempotently, make backups,
-do not commit or push, and stop and ask whenever a value is missing or ambiguous. Use only the files
-named below — do not fetch a different version from the network or from another skill.
+You are installing or refreshing the PDCA role agents in this host. This request grants no Git
+permissions. Follow project and host rules for any separately authorized commit or push.
+Work idempotently, make backups, and stop and ask whenever a value is missing or ambiguous.
+Use only the files named below — do not fetch a different version from the network or from another skill.
 
 SKILL_DIR=<...>
 HOST=<opencode | claude | codex | agy | dsh | custom>

@@ -236,8 +236,9 @@ CHECK judges the result. The consultation cannot grant permissions or extra atte
 The cycle has deliberate limits. A plan can be formally complete and still weak; the contract checks
 presence and evidence, not expertise. A criterion can remain `unverified`; that blocks acceptance
 rather than being rounded up. A task can be infeasible or its criteria undeterminable; the honest
-outcome is then a recorded ACT `STOP`, not a substitute deliverable. And `pdca` does not commit,
-push, merge or widen permissions on its own: those are explicit user or project decisions.
+outcome is then a recorded ACT `STOP`, not a substitute deliverable. PLAN records the user's
+Git instructions and the project and host rules. Permission to commit or merge does not grant
+permission to push to a remote branch.
 
 ## Where to go next
 
