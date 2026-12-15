@@ -29,7 +29,9 @@ A **narrow question**, with the boundaries of what must not change, and the orig
 and role that ask; the criteria it touches; the result; evidence (reused, not re-gathered); what was
 already tried and why it did not work, as pointers; attempts; constraints; the live cycle `N`, plan
 revision `r`, attempt `n/3` and the defect history as it stands — each defect key with its observed
-revisions/attempts and the applied fixes. For a verification impasse, include the actual
+revisions/attempts and the applied fixes. For recurrence identify the key, failed fix and
+confirming CHECK by coordinates and source reference. Return that binding with the conclusion.
+For a verification impasse, include the actual
 proving actions, rounds and outcomes, not just a claim that a criterion is exhausted.
 A missing fact may be gathered by `pdca-scout`
 within existing permissions — not mandatory per consultation. ESCALATE is read-only, may use that

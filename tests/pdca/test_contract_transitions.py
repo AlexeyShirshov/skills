@@ -99,6 +99,19 @@ class StateMachineTest(unittest.TestCase):
 
 
 class PlanDoesNotChooseActionsTest(unittest.TestCase):
+    def test_observability_precedes_freeze_without_selecting_a_method(self) -> None:
+        plan = read(PLAN_REF)
+        rule = norm(plan.split("### Observability before freeze", 1)[1].split("\n### ", 1)[0])
+        self.assertIn("including a directly referenced requirement", rule)
+        self.assertIn("bounded probe through the driver before freezing", rule)
+        self.assertIn("Never freeze an unobservable signal", rule)
+        self.assertIn("CHECK chooses the proof", rule)
+        output = norm(plan.split("## Output contract", 1)[1].split("\n## ", 1)[0])
+        self.assertIn("event, evidence artifact and feasibility basis", output)
+        self.assertIn("observable event and feasible evidence artifact per criterion", norm(read(SKILL)))
+        driver = norm(read(BASE / "references/driver.md"))
+        self.assertRegex(driver, r"observability probe.*?`pdca-executor`.*?`pdca-scout`.*?pending PLAN")
+
     def test_plan_defines_the_result_contract_only(self) -> None:
         skill = norm(read(SKILL))
         self.assertIn(

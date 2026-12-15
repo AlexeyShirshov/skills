@@ -32,9 +32,9 @@ A fresh dispatch carries `contract: pdca`, `form: UNDECIDED` and no persisted pl
 3. The returned plan **is** the initial plan. `pdca-executor` persists it and the same controller
    continues at the **PLAN → DO** boundary of the decided context: no second full PLAN, no fresh
    controller, no new state file.
-4. A bounded choice probe is executed by `pdca-executor`, observed by `pdca-scout`, and refined by
-   the **same** planner while the form stays `UNDECIDED`.
-5. Return missing result, scope or acceptance fields to the same pending PLAN. A method/volume
+4. For a bounded choice or observability probe, route execution to `pdca-executor`, observation to
+   `pdca-scout` and both reports to the **same** pending PLAN. Keep an undecided form `UNDECIDED`.
+5. Return missing result, scope, event or evidence artifact fields to the same pending PLAN. A method/volume
    rationale justifies the form; never demand a solution, a checker or a verification strategy.
 6. A decided **collection** returns to its existing owner, which loads `pdca-collection` and runs
    the batch; do not become its owner, spawn a second orchestrator or widen the allowlist. A decided
@@ -56,7 +56,7 @@ For an authorized new follow-up to an idle direct child, **call `pdca_dispatch_v
 
 **Optional handoff.** For a new incremental step, use `pdca-incremental` §Executor handover. Otherwise, at an authorized autonomous boundary with unchanged loaded contracts and no outstanding gate, piggyback `arm` on an existing executor turn (`act.md` §Optional handoff). Pass a standalone `PDCA-HANDOFF <ticket>` line to the named planner; request a final `PDCA-HANDOFF <ticket> ready` only for a dispatchable plan within that authorization. The adapter routes `ready`; never dispatch DO twice.
 
-**Before DO**, require a judgeable outcome, applicable approvals and a measurement specification for measurable goals. Keep implementation targets and verification choices with their owners.
+**Before DO**, require a judgeable outcome, applicable approvals and a measurement specification for measurable goals. Apply base §State machine and counters → Same-defect recurrence before arming or sending any correction, including on manual dispatch and resume. Pass the key, CHECK ref and any required conclusion ref. Route evidence-only requests separately on the frozen candidate.
 
 Compose a dispatch from the receiving phase's own contract inputs. Include the loaded `pdca` base directory and dialogue language in every executor brief, including recovery.
 

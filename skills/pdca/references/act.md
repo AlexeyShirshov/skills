@@ -294,18 +294,22 @@ containing frame. The template above is unchanged.
   the evidence root/path and is restored from that path — not a separate counter field. A restart or a
   session reset preserves the counters and resets no recorded history; a rejected candidate never
   counts as accepted progress.
-- **Defect history** — one row per stable defect key (a criterion/failure identity, independent of `r`):
-  observed revisions and attempts, applied fix count, evidence pointers, last recurrence and escalation
-  outcome. Outgoing attempts are never erased and an unaccepted attempt never becomes progress. A key
-  that recurs with **no new measure** is not a third fix: it goes to the mandatory escalation (base
-  §State machine and counters), and never to a STOP of its own — STOP is an ACT outcome, not a defect
-  decision.
+- **Defect history** — index each stable failure key across revisions. Link the actual fixes
+  (count, `N/r/n`, DO refs), CHECK findings and expert outcomes to the single progress log. For
+  a confirmed repeat, append separate events in order: recurrence (key, failed fix, confirming
+  `N/r/n` and CHECK ref), consultation handle and exact conclusion ref with disposition for that
+  recurrence, then any authorized corrective `DO started` with that ref and its own coordinates.
+  Return the keyed read-back to the driver. Before editing, compare the brief with these records;
+  hold a missing, stale or mismatched clearance for reconciliation. On resume reuse the recorded
+  conclusion and reconcile any pending handle. Count applied fixes, never proposals or gathers.
 
 - **§PLAN record** — preserve deferred requirements and their reopening triggers.
 - **§DO result** — record DO execution units with IDs, dependencies, criteria and replacements.
   Include active units and blockers in Current state.
-- **§CHECK record** — retain the chosen methods and evidence with the verdict. A task can
-  pass with no file change.
+- **§CHECK record** — retain chosen methods, evidence and any equivalent-proof decision by
+  criterion ID. Link the original planner clarification and independent CHECK assessment.
+  Record evidence-only work with candidate identity, affected observations, old/new refs and
+  proving rounds where applicable. Keep prior reports and the product attempt unchanged.
 
 ### Git ledger
 

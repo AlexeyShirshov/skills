@@ -86,6 +86,14 @@ is the requested result/criterion. Keep the result identity and the evidence it 
 durable pointers for any evidence CHECK needs. Correcting only evidence or packaging keeps the product
 result identity and does not consume an attempt.
 
+For file-backed observations use **relevant hashes** when available: link each finding to its
+criterion, source locations, input paths and digests, including dependencies and conditions
+that could change the finding. Compare those inputs with the new freeze. For a local wording
+change, request fresh quotes and observations only for changed files and dependent claims
+(including cross-file agreement). Reuse the rest by original reference with the equivalence
+basis. A new manifest digest alone invalidates no observation. Never relabel stale quotes:
+unknown dependencies or an unproven match leave the affected claim `unverified`.
+
 ## Assess the criteria
 
 Before judging the result, assess the criteria against the original task: do they cover its
@@ -129,6 +137,15 @@ original task prescribes a method, source or tool, that constraint is respected;
 is its own and never inherited as binding from PLAN. A successful check establishes only what its
 method examined, so a criterion is judged on that, not on the report about it.
 
+**Equivalent proof.** If the target architecture hides the direct signal, assess an exact
+indirect proof before requesting another run. In the criterion row record the deviation:
+direct signal, demonstrated limitation, alternative evidence refs, inference, scope and limits.
+Check that no failing case fits the observations. Respect any required method or artifact;
+a proxy or ambiguous match stays `unverified`. This is a method choice, not an exception or
+a weaker criterion. If the standard needs PLAN clarification, send those facts through the
+driver and independently assess the recorded answer in this cycle. Only a real contract
+change warrants a revision. A preferred artifact format alone never justifies STOP.
+
 If the evidence leaves a substantive dispute or DO and CHECK cannot resolve a failure, ask
 the driver for expert diagnosis, new facts or concrete instructions under the base contract's
 §Escalation — expert review (`pdca-escalate`). Evaluate that input independently. You retain
@@ -153,7 +170,9 @@ establish content correctness.
 
 A finding names the criterion or original requirement it concerns (by ID where one exists), its
 severity, the reason and the concrete evidence, and carries its own status — `confirmed`, `refuted`,
-`unverified` — separately from the criterion status.
+`unverified` — separately from the criterion status. For a confirmed product defect give its
+stable failure key, the checked `N/r/n` and any previous applied fix it refutes. Reuse the key
+across revisions. Distinguish a new failure under the same criterion from a recurrence.
 
 ## Verdict and routing
 
@@ -167,16 +186,19 @@ direction meeting the applicable floor after uncertainty and adverse effects, or
 decision-relevant knowledge, when every other step requirement is met. A forecast is never a
 threshold. This verdict covers only the checked scope.
 
-- **→ DO** — corrective work for a confirmed implementation defect, or a re-gather to obtain
+- **→ DO** — separate corrective work for a confirmed implementation defect from a re-gather to obtain
   required evidence. Name the exact missing evidence and the proving action; the driver routes
-  the request to the executor. Route newly identified proving work even if another action for
-  the same criterion has exhausted its allowance.
+  the request to the executor. Label observation regeneration, receipt repair and rebinding on
+  unchanged product inputs as evidence-only, even on the last attempt.
+  Route newly identified proving work even if another action for the same criterion has
+  exhausted its allowance.
 - **→ PLAN** — a real criteria defect: criteria wrong or incomplete against the original
   requirements, contradictory, unjudgeable, or actually unachievable. A failed implementation or a
-  failed verification method is not such a defect. For a mandatory gap after a spent allowance,
+  failed verification method is not such a defect. Refer a disputed proof standard for clarification
+  under §Verify the result without presuming a revision. For a mandatory gap after a spent allowance,
   apply §Feasibility review even if no criteria defect has yet been established.
 - **→ ACT** — the result is accepted; or the terminal case of the base contract's §CHECK and
-  §Escalation — expert review (`pdca-escalate`): the current revision's attempts are exhausted and
+  §Escalation — expert review (`pdca-escalate`): substantive product failures exhausted the revision and
   the mandatory expert review found no criteria defect, so ACT finalizes `incomplete`/`STOP` with no
   false PASS.
 

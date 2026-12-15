@@ -60,6 +60,12 @@ metrics and configured thresholds. A broken mutation harness yields no score; a 
 can demonstrate a specific assertion but cannot stand in for a required full score. Justify surviving
 mutants against the criterion where mutation is required.
 
+If discovery and results use different identifiers, retain the mapping for the actual build,
+runner, target and selection. An exact transitive join (discovery ID → unique display name →
+TRX result ID) can establish case identity. Show both links and full one-to-one coverage,
+including parameterized cases. Counts alone, collisions or missing links leave those cases
+unverified. A join cannot replace a specifically required native-ID receipt.
+
 ### Coverage comparison and report reuse
 
 Bind baseline and candidate to their respective inputs; source equality is not comparability. Compare

@@ -36,6 +36,8 @@ directory. Manifest fields: `mode`, `brief` (pinned ref), `criteria`, frozen `ca
 `inputs` (workspace path/SHA-256 pairs), `required` (`id`, `criterion`, `ref`), `runs` (`log` slot
 ID, `command`, integer `exit`, same `candidate`), and `sections`. Each ref is `{path,sha256}`.
 Keep observations and logs under the evidence root; product inputs stay in their checkout.
+Put per-observation bindings and reuse reasons in the brief. For changed inputs create a fresh
+manifest and key; update affected observations only. Preserve required digests and original refs.
 `prepare` with a stable `key`, `expect` and `manifest` returns the normal `{path,sha256}` ref.
 Fix a missing declared input before dispatch. Return substantive evidence insufficiency to CHECK.
 For an existing authorized sibling checker, `send` with that same key, manifest, `expect` and
@@ -64,7 +66,9 @@ phase); `candidate` (DO→CHECK), `incomplete` (DO→ACT), `accepted` or `stop` 
 attempt and previous revisions, reset for the new revision). Recording ACT does not close the
 cycle or waive its retrospective. Approval, substantive repair budgets, escalation and final
 closure keep the base procedures. For an unsupported operation use that manual route once, never
-repeat an already projected event.
+repeat an already projected event. Before any corrective dispatch apply the base recurrence
+gate. A transport receipt is not an expert conclusion. Record an equivalent-proof clarification
+in the existing cycle, never as `revised-plan` just to refresh evidence.
 
 ## Wait and take over
 
