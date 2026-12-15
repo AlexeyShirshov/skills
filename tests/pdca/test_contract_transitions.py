@@ -98,6 +98,36 @@ class StateMachineTest(unittest.TestCase):
         self.assertIn("with no `PASS`, no `done` and no credit", skill)
 
 
+class GitPolicyTest(unittest.TestCase):
+    def test_push_scope_is_external_for_every_form_and_overlay(self) -> None:
+        policy = norm(read(SKILL).partition("### Git policy")[2].split("\n### ", 1)[0])
+        self.assertRegex(policy, r"project and host rules.*?push.*?remote and ref")
+        self.assertIn("Commit or merge authorization alone does not authorize a push", policy)
+        act = norm(read(BASE / "references/act.md"))
+        self.assertIn("Push only the authorized tip to the specified remote and ref", act)
+        self.assertIn("reconcile the remote tip before retrying", act)
+        for path in SKILLS.glob("pdca*/SKILL.md"):
+            with self.subTest(skill=path.parent.name):
+                text = norm(read(path)).lower()
+                self.assertNotRegex(text, r"\b(?:push never|never push(?:es)?|no push|push is forbidden)\b")
+                if path.parent.name in (*FORMS, "pdca-coder"):
+                    self.assertIn("§git policy", text)
+
+    def test_phase_reports_do_not_override_git_policy_after_acceptance(self) -> None:
+        handoff = norm(read(BASE / "references/handoff.md"))
+        check = norm(read(BASE / "references/check.md").split("## Verdict and routing", 1)[1])
+        plan = norm(read(PLAN_REF).split("## Step boundary", 1)[1].split("## Output contract", 1)[0])
+        ledger = norm(read(BASE / "references/act.md").split("### Git ledger", 1)[1].split("\n### ", 1)[0])
+        self.assertIn("freeze commit and push permissions separately", norm(read(PLAN_REF)))
+        self.assertIn("frozen Git policy", handoff)
+        self.assertRegex(check, r"commit or push.*?CHECK → PLAN.*?`record-only`")
+        self.assertIn("restore the sourced policy", plan)
+        self.assertIn("not an `authorization conflict`", plan)
+        self.assertIn("preserve the report verbatim", ledger)
+        self.assertIn("apply the frozen policy", ledger)
+        self.assertIn("reuse a verified existing commit on recovery", ledger)
+
+
 class PlanDoesNotChooseActionsTest(unittest.TestCase):
     def test_observability_precedes_freeze_without_selecting_a_method(self) -> None:
         plan = read(PLAN_REF)

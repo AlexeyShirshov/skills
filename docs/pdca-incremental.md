@@ -114,9 +114,9 @@ base definitions, and the outgoing values and history are retained.
    overlay or an explicit user request grants it, and the policy is fixed in the status
    (`Commit policy: auto | none`). Under `auto`, after acceptance only the step's paths are committed
    (`git add <paths>`, not `-A`), the message names the campaign and the step, and the tip is part of
-   the step's evidence. `push` — never. `none` forbids the campaign's step commits and does not forbid
-   a collection's external outer completion commit. Nothing here authorizes committing the status file
-   itself.
+   the step's evidence. `none` disables step commits without affecting a separately authorized
+   collection completion commit. Neither setting authorizes committing the status file or determines whether
+   to push. ACT follows PLAN's recorded policy even if a handoff or verdict says otherwise.
 
 ## 7. One campaign, one status file
 
@@ -451,8 +451,8 @@ cost, revisions, steps and measurement totals are accounting, never a stop condi
 resume budget is revived. Work ends on an accepted whole goal, a verified irreducible blocker for the
 agreed goal, a security/permission boundary or explicit user cancellation; a failed candidate or
 incomplete evidence returns to the step boundary. Normal-mode estimate and stop choice, per-command
-timeouts and safety hold as in the base. The **commit policy** is the only campaign-specific
-permission, and `push` is never part of it.
+timeouts and safety hold as in the base. For `push`, check the project and host rules for
+the destination remote and branch separately from the campaign's **commit policy**.
 
 New facts may require revising the strategy at an explicit safe checkpoint while preserving the goal,
 history, result, knowledge, constraints and unfinished work. Silent in-flight switching and resetting

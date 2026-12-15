@@ -183,5 +183,4 @@ parent cycle. Branch creation, integration and cleanup require authorization; pr
 Apply §Existing-test compatibility. Keep the base defect history and touched-file ledger;
 execution-unit metadata is DO's. Nest unit state, criteria, ownership and evidence in
 `## DO result`. ACT records the outcome and retrospective, not product or documentation work.
-Do not commit or push as a side effect. A commit needs authorization for the named scope;
-the cycle never pushes.
+Apply base §Git policy separately to commits and pushes, including in unit worktrees.

@@ -317,13 +317,23 @@ Use the cycle baseline and same-cycle touched-file ledger. Check only task-owned
 record unknown attribution honestly. The status file may remain untracked. Outside Git,
 record `not applicable` and retain the evidence without repository operations.
 
+**Authority.** On acceptance, apply the frozen policy within current project and host rules.
+If DO or CHECK adds a grant or veto (such as `record-only`), preserve the report verbatim
+and log the discrepancy against the policy source. Only a sourced constraint binds ACT.
+If authority is unclear or has changed, hold the affected action and report the facts to the driver.
+
 **Autocommit.** Require an affirmative instruction or authorized policy covering the accepted
 changes. Record its source and scope. A mention of `autocommit` or `автокоммит`, an example,
 a quotation or a negated request grants no permission. On ambiguity leave changes uncommitted.
 Follow the selected form's commit policy, if any. For an ordinary cycle, do this in accepted ACT
 after independent CHECK; keep ACT with the executor if a commit is still due. Record the commit
-hash or the blocker in `## Git state`, and reuse a verified existing commit on recovery. A commit
-request does not authorize a push or add PDCA records to the commit scope.
+hash or the blocker in `## Git state`, and reuse a verified existing commit on recovery.
+PDCA records need their own authorization for inclusion.
+
+**Push.** Check push authorization separately from commit authorization. When a request or standing
+policy calls for a push, verify the destination and commit against project and host rules.
+Push only the authorized tip to the specified remote and ref. Record the result or blocker
+separately in `## Git state`. On recovery reconcile the remote tip before retrying.
 
 ### Approval slots (normal mode only)
 

@@ -134,7 +134,7 @@ class SourceParityTest(unittest.TestCase):
         # The shared executor brief is domain-neutral; the coder overlay keeps the
         # code-specific duties instead of losing them when the briefs were unified.
         skill = (FAMILY / "pdca-coder/SKILL.md").read_text(encoding="utf-8")
-        for token in ("no TDD ordering", "defect history", "Do not commit or push"):
+        for token in ("no TDD ordering", "defect history", "integration and cleanup require authorization"):
             with self.subTest(token=token):
                 self.assertIn(token, skill)
 

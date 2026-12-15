@@ -481,7 +481,7 @@
 <polyline points="1184,1184 1184,1354 936.0,1354 936.0,1380" fill="none" stroke="#334155" marker-end="url(#arrow)"/>
 <text x="1060.0" y="1347" class="g" fill="#475569" text-anchor="middle">incomplete/STOP · no cleanup</text>
 </g>
-<text x="24" y="1486" class="nt">One group — degradation: no worktree and no branches are created, work in the current branch, merge --no-ff is not needed; earlier commits remain, no auto-rollback · push — never</text>
+<text x="24" y="1486" class="nt">One group: use the current worktree and branch, no merge --no-ff or auto-rollback of earlier commits · Push: follow project and host rules for the target ref</text>
 <text x="24" y="1502" class="nt">Commit — only in an explicitly authorized collection autocommit mode; otherwise/if forbidden the patch is preserved, there are no commits and no uncommitted branch chain (the exception is a project overlay, not global)</text>
 <text x="24" y="1518" class="nt">≥2: the barrier waits for terminality of ALL lanes (done | incomplete) — readiness, not success; MERGE only successful (done) tips, incomplete is skipped; conflict → abort → pdca-escalate</text>
 <text x="24" y="1534" class="nt">C: re-gather stays blocked (no report) — not a defect, no code edits; STOP of the corrective PDCA ≠ EXIT: ACT finalises it as unverified, evidence preserved, no success cleanup; ACT cleans only DONE/merged, incomplete results (branches/patch/pointers) are preserved</text>

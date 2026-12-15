@@ -186,6 +186,11 @@ direction meeting the applicable floor after uncertainty and adverse effects, or
 decision-relevant knowledge, when every other step requirement is met. A forecast is never a
 threshold. This verdict covers only the checked scope.
 
+Judge any required Git outcome on evidence. Neither a DO handoff nor your verdict sets
+commit or push policy. If a governing constraint conflicts with a required action, use
+**CHECK → PLAN** with the clause and affected requirement. Do not attach a new `record-only`
+condition to acceptance. A restriction on push alone does not block a local commit.
+
 - **→ DO** — separate corrective work for a confirmed implementation defect from a re-gather to obtain
   required evidence. Name the exact missing evidence and the proving action; the driver routes
   the request to the executor. Label observation regeneration, receipt repair and rebinding on

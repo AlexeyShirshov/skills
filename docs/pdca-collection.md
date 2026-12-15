@@ -16,7 +16,9 @@ Either form can close in PLAN, before runtime, as `criteria-undetermined`, `goal
 
 - **Non-Git:** If the work produces independent outputs with no product tree edits (for example, separate analyses), each lane uses authorized output and evidence locations. Combine accepted outputs by manifest. No repository operations or commit/merge authorization are required. If work needs a tree edit, stop and replan; do not silently switch modes.
 - **Git, one group:** Use the current worktree and branch where permitted. No extra branches, worktrees, or merge. Commit only if authorized.
-- **Git, multiple groups:** Explicit commit and `merge --no-ff` authorization is required before allocation. Isolate groups in worktrees and use sibling group/task refs. Commit only the item's paths. Wait for all lanes to end; merge only `done` groups, never `incomplete` groups. If authorization is missing or withdrawn, stop safely and preserve work. Never push.
+- **Git, multiple groups:** Explicit commit and `merge --no-ff` authorization is required before allocation. Isolate groups in worktrees and use sibling group/task refs. Commit only the item's paths. Wait for all lanes to end; merge only `done` groups, never `incomplete` groups. If authorization is missing or withdrawn, stop safely and preserve work.
+
+In either Git mode, check the project and host rules for `push` to each remote branch. Permission to commit or merge applies only to those operations.
 
 The primary obtains normal-mode approval against the saved handoff before DO. In autonomous mode, authorized runners may coordinate lanes, or an allowed driver can coordinate them directly without taking over PLAN or CHECK. Each campaign stays in one lane with one driver. A resource pause holds that lane's queue in place, while other ready groups may proceed. A final execution failure stops the group; preserve its worktree, commits, and patches where applicable. A pre-runtime PLAN resolution is not an execution failure.
 

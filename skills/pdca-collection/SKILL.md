@@ -55,7 +55,9 @@ Choose and record integration mode from the planned outputs: **non-Git** when al
 
 Schedule ready lanes in parallel within `lane_cap` (default 4), even with one driver. Lower it only for a demonstrated lane limit; record `cap_reason`. Queue only operations that need a shared resource. Schedule integration of `done` groups only, after all lanes are terminal.
 
-For multiple Git groups requiring lanes, specify a separate worktree and branch per group: `<repo>-worktrees/<collection-id>/<group>` on `collection/<id>/group-<g>`. Require explicit user or policy authorization for autocommit and `merge --no-ff` on `collection/**` before allocation. A single Git lane uses the current tree and branch if permitted, without a merge; commits there are optional and need authorization. Push never.
+For multiple Git groups requiring lanes, specify a separate worktree and branch per group: `<repo>-worktrees/<collection-id>/<group>` on `collection/<id>/group-<g>`. Require explicit user or policy authorization for autocommit and `merge --no-ff` on `collection/**` before allocation. A single Git lane uses the current tree and branch if permitted, without a merge; commits there are optional and need authorization.
+
+For either Git mode apply base §Git policy. Check push authorization separately for each target ref; permission to merge locally does not cover publication.
 
 ### D — infrastructure, tracking, merge
 

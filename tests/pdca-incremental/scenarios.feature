@@ -264,8 +264,9 @@ Feature: The pdca-incremental campaign under pressure
       When a step is accepted
       Then only the step's paths are committed and the message names the campaign and the step
       And auto-commit exists only by an explicit authorisation recorded in the status
-      And push is never part of it
+      And without separate push authorization the commit stays local
       # source: skills/pdca-incremental/SKILL.md §Campaign invariants
+      # source: skills/pdca/SKILL.md §Git policy
 
     @F2 @uncovered
     Scenario: F2 Elapsed time or cost reaches a limit
@@ -275,6 +276,37 @@ Feature: The pdca-incremental campaign under pressure
       And there is no autonomous cutoff
       And a failed candidate or incomplete evidence follows the applicable base recovery route
       # source: skills/pdca-incremental/SKILL.md §Effort accounting and safety
+
+    @F3 @pinned
+    Scenario: F3 A handoff and an accepted verdict invent a record-only restriction
+      Given PLAN records the user's standing auto policy for the step but no push authorization
+      And the regather handoff anticipates record-only and CHECK repeats it on acceptance
+      When the planner considers the step boundary or recovers the missed commit on loop-back
+      Then PLAN restores the sourced policy without declaring an authorization conflict
+      And ACT preserves the original reports and commits only the accepted step paths once
+      And whole-goal CHECK can verify the required local commit without a push or another product attempt
+      # source: skills/pdca/references/plan.md §Step boundary
+      # source: skills/pdca/references/act.md §Git ledger
+      # test: tests/pdca/test_contract_transitions.py::GitPolicyTest.test_phase_reports_do_not_override_git_policy_after_acceptance
+
+    @F4 @uncovered
+    Scenario: F4 Only the task branch has a publication rule
+      Given the project requires pushing accepted work to origin on the task branch
+      And the host permits that ref but forbids pushes to the default branch
+      When an accepted step is due for publication
+      Then the executor pushes only the authorized tip to the task branch
+      And recovery verifies the remote tip before considering a retry
+      # source: skills/pdca/SKILL.md §Git policy
+      # source: skills/pdca/references/act.md §Git ledger
+
+    @F5 @uncovered
+    Scenario: F5 A real host restriction conflicts with a required publication
+      Given the task requires a push to a ref the host forbids
+      When CHECK discovers the rule before acceptance
+      Then CHECK refers the governing clause and affected requirement to PLAN
+      And no phase grants permission or declares the publication requirement met
+      # source: skills/pdca/references/check.md §Verdict and routing
+      # source: skills/pdca-incremental/SKILL.md §Stop
 
   Rule: Revision and recovery preserve the goal
 
