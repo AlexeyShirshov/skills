@@ -76,6 +76,40 @@ class BasePointerTest(unittest.TestCase):
                 self.assertNotIn("references/escalate.md", section(text, start, end))
 
 
+class RecurrenceTest(unittest.TestCase):
+    """The manual path must be able to enforce the gate before an expert is even loaded."""
+
+    def setUp(self) -> None:
+        self.gate = norm(section(read(BASE), "**Same-defect recurrence", "**Dispatch counters"))
+        self.status = norm(section(read(SKILL_DIR / "references/act.md"), "### Durable state", "### Git ledger"))
+
+    def test_hold_record_then_dispatch(self) -> None:
+        self.assertIn("before every corrective dispatch", self.gate)
+        self.assertRegex(self.gate, r"hold that correction.*dispatch the expert.*pin the exact conclusion.*dispatch only the permitted correction")
+        self.assertIn("require independent check on the result", self.gate)
+        self.assertRegex(self.status, r"in order: recurrence .*exact conclusion ref.*corrective do started")
+        driver = norm(read(SKILL_DIR / "references/driver.md"))
+        self.assertIn("before arming or sending any correction", driver)
+        self.assertIn("manual dispatch and resume", driver)
+        executor = norm(read(SKILL_DIR / "assets/opencode-agents/pdca-executor.md"))
+        self.assertIn("hold a repeat without its recorded expert conclusion", executor)
+
+    def test_recovery_reuses_only_the_matching_review(self) -> None:
+        self.assertIn("across revisions", self.gate)
+        self.assertIn("key, failed fix and first confirming check", self.gate)
+        self.assertIn("never for another key or later fix", self.gate)
+        self.assertIn("reuse the recorded conclusion and reconcile any pending handle", self.status)
+        recovery = norm(section(read(BASE), "### Recovery", "### Escalation"))
+        self.assertIn("recurrence and conclusion refs", recovery)
+        self.assertIn("return that binding with the conclusion", norm(read(ESCALATE_REFERENCE)))
+
+    def test_distinguish_first_fixes_and_missing_proof(self) -> None:
+        self.assertIn("a first fix, an independent defect or a missing report alone is not a recurrence", self.gate)
+        findings = norm(section(read(SKILL_DIR / "references/check.md"), "## Matrix and findings", "## Verdict and routing"))
+        self.assertIn("stable failure key", findings)
+        self.assertIn("distinguish a new failure under the same criterion from a recurrence", findings)
+
+
 class ReferenceTest(unittest.TestCase):
     """The reference holds the detailed protocol and its delivery rule."""
 

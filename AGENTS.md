@@ -10,6 +10,12 @@ here (skills repo)  →  ../opencode-config (snapshot)  →  ~/.config/opencode 
 Local checkout of the snapshot: `/home/alex/sources/opencode-config` (`../opencode-config`).
 The host config is `~/.config/opencode`.
 
+## Soft Factory is frozen
+
+`opencode/plugins/soft-factory/` is unsupported. Leave it untouched, including when changing
+PDCA. Implement and verify PDCA behavior in the skills and their tests without relying on
+Soft Factory.
+
 ## Edit here, not downstream
 
 - A skill or plugin is fixed **only in this repo**. Do not edit

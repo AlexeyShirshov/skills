@@ -145,7 +145,7 @@ Feature: The base pdca cycle under pressure
     Scenario: C1 CHECK finds an implementation defect
       Given a completed candidate and its evidence
       When an independent CHECK finds an implementation defect
-      Then the route is CHECK to DO and n increments
+      Then the route is CHECK to DO and n increments when the correction starts
       And a missing report is re-gathered first
       And it is not counted as a defect or an attempt until the facts are in
       # source: skills/pdca/SKILL.md §Phase contracts
@@ -213,14 +213,19 @@ Feature: The base pdca cycle under pressure
   Rule: Repetition and escalation
 
     @E1 @pinned
-    Scenario: E1 The same defect returns after one fix
-      Given one attempt to fix a criterion already failed
-      When the same defect reappears
-      Then pdca-escalate is mandatory before the next fix
-      And this holds even in a new revision
-      And the defect key and its history survive across the revision
+    Scenario: E1 The manual driver intercepts an early request for the last attempt
+      Given no automated adapter and defect D confirmed at N2/r1/n1
+      And the first corrective DO applied fix F at N2/r1/n2
+      When independent CHECK C confirms D again and requests another correction
+      Then the driver holds DO and calls pdca-escalate with D, F and C at N2/r1/n2
+      And the executor records the exact conclusion for D/F/C before any corrective dispatch
+      And only a permitted correction starts n3 and the result goes to independent CHECK
+      And a third substantive failure still requires review and cannot start n4
+      # source: skills/pdca/SKILL.md §State machine and counters
+      # source: skills/pdca/references/act.md §Durable state
       # source: skills/pdca/SKILL.md §Escalation — expert review (`pdca-escalate`)
       # source: skills/pdca/references/escalate.md §Grounds
+      # test: tests/pdca/test_escalation_reference.py::RecurrenceTest.test_hold_record_then_dispatch
       # test: tests/pdca/test_escalation_reference.py::ReferenceTest.test_reference_preserves_the_detailed_contract
       # test: tests/pdca/test_dispatch_reference.py::TransportBoundaryTest.test_the_escalation_brief_carries_the_protocol_and_its_required_inputs
 
@@ -235,6 +240,42 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/references/act.md §Closing order
       # test: tests/pdca/test_contract_transitions.py::StateMachineTest.test_act_finalizes_both_outcomes_and_stop_is_an_act_outcome
       # test: tests/pdca/test_plan_act_dedup.py::ActContractTest.test_exit_and_stop_gates
+
+    @E3 @pinned
+    Scenario: E3 Recovery reconciles a consultation before releasing a manual correction
+      Given no automated adapter and a recorded recurrence D/F/C with a pending expert handle
+      When the driver resumes before the expert replies
+      Then it reconciles the same handle without starting another consultation or correction
+      When the executor records the conclusion and the session restarts before dispatch
+      Then the driver reuses that exact conclusion and sends the permitted correction once
+      And the log orders recurrence, conclusion and corrective DO started with their references
+      # source: skills/pdca/SKILL.md §Recovery
+      # source: skills/pdca/references/driver.md §Dispatch transport
+      # source: skills/pdca/references/act.md §Durable state
+      # test: tests/pdca/test_escalation_reference.py::RecurrenceTest.test_recovery_reuses_only_the_matching_review
+
+    @E4 @pinned
+    Scenario: E4 A revised plan cannot turn a repeat fix into a first fix
+      Given no automated adapter and a conclusion for D/F1/C1 followed by applied fix F2
+      And CHECK C2 confirms D again and also identifies a genuine criteria defect
+      When PLAN revises the criteria and the new approved r2 still needs D corrected
+      Then the driver requires a conclusion for D/F2/C2 before the first corrective DO of r2
+      And it consults pdca-escalate once if that conclusion is missing, ignoring D/F1/C1
+      And it retains the outgoing history and starts the permitted work at r2/n1
+      # source: skills/pdca/SKILL.md §State machine and counters
+      # source: skills/pdca/references/act.md §Durable state
+      # test: tests/pdca/test_escalation_reference.py::RecurrenceTest.test_recovery_reuses_only_the_matching_review
+
+    @E5 @pinned
+    Scenario: E5 Evidence gaps and independent failures are not recurrences
+      Given a fix for D and an unchanged candidate with a missing report
+      When CHECK asks for the missing report
+      Then only evidence is gathered, with no new attempt or expert call
+      When CHECK refutes D but confirms independent defect E under the same criterion
+      Then the first permitted fix for E needs no recurrence consultation
+      # source: skills/pdca/SKILL.md §State machine and counters
+      # source: skills/pdca/references/check.md §Matrix and findings
+      # test: tests/pdca/test_escalation_reference.py::RecurrenceTest.test_distinguish_first_fixes_and_missing_proof
 
   Rule: Counters count revisions and attempts, not effort
 
@@ -496,6 +537,48 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca-coder/SKILL.md §Semantic probes
       # source: skills/pdca-dotnet/SKILL.md §.NET toolchain and commands
       # source: skills/pdca-incremental/SKILL.md §Campaign goal and measurement
+
+    @U13 @pinned @simulated
+    Scenario: U13 A worker exits before the proposed observation
+      Given no automated adapter and a draft criterion for release of session resources
+      And it is unclear whether the host exposes disposal before worker exit
+      When PLAN proposes to require a watcher trace of that event
+      Then the driver routes a bounded probe through executor and scout to the same pending PLAN
+      When the probe shows no observable interval and a pooled socket can stay open
+      Then PLAN records the result and selects no mandatory watcher trace or socket-close proxy
+      And readiness requires an observable event and feasible artifact for each criterion
+      But if the user requires the disposal call itself, zero remaining sessions cannot replace it
+      # source: skills/pdca/references/plan.md §Observability before freeze
+      # source: skills/pdca/references/driver.md §Entry adoption
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_observability_precedes_freeze_without_selecting_a_method
+
+    @U14 @pinned @simulated
+    Scenario: U14 Refresh a local documentation observation at the last product attempt
+      Given no automated adapter and separate observations of EN, RU and their agreement
+      And the final permitted correction at r1/n3 edited EN only, changing the manifest
+      When CHECK sees stale EN quotes but matching RU and runtime input hashes and conditions
+      Then it requests fresh EN observations and a new comparison against the retained RU facts
+      And it reuses unaffected RU and runtime evidence by original reference
+      And the executor returns a new handoff without changing the candidate, r, n or fix count
+      And CHECK still judges the corrected result and leaves unverifiable bindings unverified
+      # source: skills/pdca/references/check.md §Candidate identity
+      # source: skills/pdca/references/handoff.md §CHECK handoff
+      # source: skills/pdca/SKILL.md §State machine and counters
+      # test: tests/pdca/test_evidence_root_dispatch.py::EvidenceOnlyAcceptanceTest.test_refresh_observations_by_dependency_not_manifest
+
+    @U15 @pinned @simulated
+    Scenario: U15 A transitive join proves the same cases ran
+      Given no automated adapter and a requirement to prove execution of all 47 discovered cases
+      And the runner cannot emit a direct native-ID to TRX mapping
+      When discovery IDs and TRX results join one-to-one by unique display names on the same inputs
+      Then PLAN can record the limitation, both links and full coverage as an equivalent proof
+      And CHECK independently validates the mapping and actual outcomes on this candidate
+      And the record retains the deviation without a new revision, attempt or allowance reset
+      But a duplicate name, missing link or explicitly required native receipt prevents that substitution
+      # source: skills/pdca/references/plan.md §Observability before freeze
+      # source: skills/pdca/references/check.md §Verify the result
+      # source: skills/pdca-dotnet/SKILL.md §Tests are judged on the applicable complete scope
+      # test: tests/pdca/test_evidence_root_dispatch.py::EvidenceOnlyAcceptanceTest.test_exact_indirect_proof_preserves_the_requirement
 
     @U6 @uncovered @simulated
     Scenario: U6 A planner dispatch times out, is confirmed failed, then fails again

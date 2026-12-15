@@ -73,6 +73,29 @@ def bullet(text: str, marker: str) -> str:
 
 class EvidenceOnlyAcceptanceTest(unittest.TestCase):
 
+    def test_refresh_observations_by_dependency_not_manifest(self) -> None:
+        identity = section(read(CHECK_REF), "## Candidate identity", "## Assess the criteria")
+        self.assertIn("relevant hashes", identity)
+        self.assertIn("only for changed files and dependent claims", identity)
+        self.assertIn("never relabel stale quotes", identity)
+        self.assertIn("refreshed or reused", norm(read(SKILL_DIR / "references/handoff.md")))
+        counters = section(read(BASE), "### State machine and counters", "### Phase contracts")
+        self.assertIn("increment only when a corrective do actually starts", counters)
+        self.assertIn("repairing receipts is evidence work, even at n=3", counters)
+
+    def test_exact_indirect_proof_preserves_the_requirement(self) -> None:
+        plan = section(read(SKILL_DIR / "references/plan.md"), "### Observability before freeze", "### Key assumptions")
+        self.assertIn("independent check in this cycle", plan)
+        self.assertIn("preserve the frozen report, candidate, revision, attempts and spent allowances", plan)
+        proof = paragraph(read(CHECK_REF), "equivalent proof")
+        self.assertIn("record the deviation", proof)
+        self.assertIn("no failing case fits the observations", proof)
+        self.assertIn("respect any required method or artifact", proof)
+        mapping = paragraph(read(SKILL_DIR.parent / "pdca-dotnet/SKILL.md"), "if discovery and results")
+        self.assertIn("unique display name", mapping)
+        self.assertIn("full one-to-one coverage", mapping)
+        self.assertIn("collisions or missing links", mapping)
+
     def test_behavior_is_accepted_on_execution_not_source(self) -> None:
         rule = paragraph(read(CHECK_REF), "check is acceptance")
         self.assertIn("not a general code review", rule)
@@ -178,6 +201,13 @@ class ExecutorAssetTest(unittest.TestCase):
         for token in ("evidence_root", ".pdca/<task>/rv<k>/"):
             with self.subTest(token=token):
                 self.assertIn(token, inputs)
+
+    def test_powershell_scanner_errors_switch_to_a_file(self) -> None:
+        rule = bullet(self.text, "- **Python in PowerShell.**")
+        for token in (".py", "evidence_root", "'@ | python -", "python -c '", r'\"',
+                      "invalid-structure", "unterminated-quote", "switch to a script file"):
+            with self.subTest(token=token):
+                self.assertIn(token, rule)
 
     def test_full_logs_are_persisted_and_scratch_is_only_scratch(self) -> None:
         for token in (

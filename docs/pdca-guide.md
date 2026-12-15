@@ -344,7 +344,7 @@ movement from marking time.
 |---|---|---|---|
 | `N` | The task's **cycle number**, visible in `.pdca/status/<task>-<N>.md` | Only in ACT, when a further cycle is authorized | Never on a loop-back |
 | `r` | The **plan revision** | Only on a genuine change of the result/criteria contract | Never for a rename, command, method, session or rejected candidate |
-| `n/3` | Execution attempts of revision `r` | `CHECK → DO` | A new revision starts at 1 |
+| `n/3` | Execution attempts of revision `r` | A corrective DO starts on the deliverable | A new revision starts at 1 |
 | `rv` | The **contract revision** in the evidence path | Only when criteria/required rows change | Not an attempt counter |
 
 Subtleties that matter:
@@ -353,6 +353,9 @@ Subtleties that matter:
   clarification, a change of implementation strategy, a verification method or a session restart.
 - **`CHECK → PLAN` does not spend the next revision's attempts.** A genuine new revision starts at
   `n = 1`.
+- **Evidence work preserves `n`.** After a wording fix, refresh observations of the edited files
+  and dependent claims. Reuse observations with matching relevant inputs. Rebinding a receipt
+  to the frozen result costs no further product attempt.
 - **A new revision never erases the defect history.** The same defect returning after one attempted
   fix requires expert review **before the next fix**, even in a new revision.
 - **There is no fourth attempt.** After the third failed substantive CHECK of a revision, the
@@ -381,10 +384,11 @@ When CHECK routes a contract defect, the planner re-examines it with the facts. 
   clarification in normal mode;
 - **a STOP** — no permitted continuation remains.
 
-A **state-dependent criterion** is stated so it is measurable where it matters: condition,
-observable, acceptable outcome. PLAN neither chooses CHECK's evidence source nor runs the probe, but a
-contract-defined bounded evidence probe is authorized through the driver and run by its role. A
-criterion that cannot be made determinate is a PLAN-terminal outcome, never a `ready` placeholder.
+**Observability.** For each criterion, PLAN identifies the event and a feasible evidence artifact.
+If the target environment might hide the event, the driver arranges a bounded probe before PLAN
+freezes the criterion. When direct observation is impossible, PLAN or CHECK records the limitation
+and explains why the alternative rules out failure. CHECK judges that proof independently. An
+equivalent method preserves the requirement and counters. An explicitly required method still binds.
 
 **Re-anchoring at DO entry.** A plan written against an earlier snapshot drifts when sibling work
 lands. Before the first edit the executor re-resolves the plan's anchors. **Cosmetic drift** — moved

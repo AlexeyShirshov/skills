@@ -25,7 +25,7 @@ through the driver before deciding; an inaccessible handoff is not an infeasible
   criterion that identifies its source and preserves its applicability conditions. If the requirement
   is already checkable, you can reference it directly without adding a criterion. Keep supplied and
   derived criteria distinguishable. An incomplete acceptance list is not a blocker when the task
-  already determines the missing outcome. Add no implementation choice or verification detail.
+  already determines the missing outcome. Keep feasibility notes separate from binding criteria.
 - For software behavior, express derived criteria as observable outcomes under relevant
   conditions, not as properties of the source text or an internal implementation choice.
   CHECK decides how to exercise the behavior; PLAN does not prescribe a test or command.
@@ -38,6 +38,33 @@ through the driver before deciding; an inaccessible handoff is not an infeasible
   Include negative conditions and numeric thresholds only when applicable.
 - A criterion that cannot be made determinate is the `acceptance criteria cannot be determined`
   outcome (§Terminal PLAN outcomes) unless §User clarification applies, never a `ready` placeholder.
+
+### Observability before freeze
+
+For **every** criterion, including a directly referenced requirement, record a short feasibility
+note: ID, observable event or state under the target conditions, an attainable evidence artifact
+and why its contents distinguish success from failure. Name any data that must be captured during
+the event and cannot be recovered later. These notes establish feasibility; CHECK chooses the proof.
+
+If observability is uncertain after inspecting supplied facts, **keep PLAN pending**. Request one
+bounded probe through the driver before freezing the criterion. Specify the target host or runner,
+the open question, distinguishing outcomes and limits. Reuse a choice probe if it answers both
+questions. Record the probe result, sources and limits in the feasibility note. Keep the probe
+within existing permissions and pre-approval limits; it changes no deliverable and starts no
+attempt. An unavailable probe is not proof of impossibility. Never freeze an unobservable
+signal as a mandatory standard.
+
+If the architecture hides the direct signal, record an **equivalent proof** for the same ID:
+the inaccessible signal, evidence of the limitation, alternative observations and why together
+they rule out the failing case for the full scope. For example, worker exit can hide cleanup;
+zero remaining sessions alone cannot prove an in-process disposal call. Preserve explicit method,
+identity and artifact requirements. Without an exact feasible route, request missing resources
+or apply §User clarification or §Terminal PLAN outcomes as appropriate.
+
+On a CHECK referral about the proof standard alone, return that decision as a clarification
+of the unchanged PLAN for independent CHECK in this cycle. Preserve the frozen report,
+candidate, revision, attempts and spent allowances. If a binding criterion actually changes,
+apply §Revision accounting instead.
 
 ### Key assumptions and early probes
 
@@ -190,7 +217,8 @@ still satisfy the criteria? If not, identify the binding requirement or remove t
 ## Evidence boundary
 
 PLAN does not prescribe a manifest row, an evidence source, a verification method or a script;
-no pre-DO condition depends on them. Return the complete report as data to the driver.
+no pre-DO condition depends on them. Establish that proof is possible, without requiring the
+candidate's proof before DO. Return the complete report as data to the driver.
 `pdca-executor` preserves it verbatim; you write no files.
 
 ## Step boundary
@@ -237,8 +265,9 @@ ready plan. A result contract never contains a unit decomposition. For a ready p
   path does not yet do**. Preserve explicit user choices.
 - **Requested and delivered result.** Name the same object before listing criteria. Keep the
   original task and user criteria verbatim or identify their exact immutable sources.
-- **Acceptance.** Give each criterion a stable ID and source. Distinguish derived criteria
-  and directly referenced requirements. For measurable goals include §Numeric thresholds
+- **Acceptance.** Give each criterion a stable ID and source. Include its event, evidence artifact
+  and feasibility basis per §Observability before freeze. Distinguish derived criteria and
+  directly referenced requirements. For measurable goals include §Numeric thresholds
   and calibration. For campaign steps include the accepted basis and intended increment.
 - **Constraints.** Identify the governing source and what it permits next. Include prohibitions,
   access and resources, assumptions, risks, unresolved gaps and stop conditions. For code,
@@ -256,6 +285,7 @@ outcome from one the current evidence cannot distinguish from failure. Preserve 
 and supplied criteria verbatim.
 
 - Correct a defective PLAN-derived criterion or result contract under §Revision accounting.
+- For an exact alternative, use §Observability before freeze.
 - If the contract is sound, assess whether DO can make the missing distinction observable within
   scope, including by creating new observation capability. State what must become distinguishable
   and why it is feasible. Return actionable work through the driver to DO under the existing

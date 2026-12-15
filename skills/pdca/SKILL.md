@@ -237,20 +237,32 @@ or wait tools use `references/adapters.md`.
 - **Plan revision `r`** — starts at 1. Record the outgoing attempt before incrementing for a
   substantive result/criteria change within the original task. Clarification, rejection, a change
   of approach, command, verification method, name or session resets nothing. Keep defect history.
-- **`iteration n/3`** — execution attempts for `r`: `PLAN(r) → DO` starts at 1, `CHECK → DO`
-  increments. An attempt is an **actual execution that corrects the product**; a re-gather of a
-  missing report, log or pointer is not, and missing evidence or verification insufficiency is
-  `unverified` — not a defect and not an attempt. After the **third failed substantive CHECK of the
-  same revision** → `pdca-escalate` before a fourth. `CHECK → PLAN` does **not** consume the next
-  revision's attempts; a new revision resets `n` to 1 and never erases the same-defect history. A DO
-  → ACT incomplete finalization adds no attempt and no pass. **Two** gathers per proving action
-  per revision (`references/check.md`).
+- **`iteration n/3`** — start at 1 for `PLAN(r) → DO`. Increment only when a corrective DO
+  actually starts on the deliverable (including required docs, tests or reports). A request,
+  consultation or recheck spends nothing. On an unchanged candidate, regenerating observations,
+  rebinding relevant hashes or repairing receipts is evidence work, even at `n=3`. Missing proof
+  is `unverified`, not a defect. **Two** gathers per proving action per revision
+  (`references/check.md`); transport repair alone is not a gather.
+  After the **third failed substantive CHECK of the same revision** require `pdca-escalate`;
+  never authorize a fourth attempt. Only a genuine new revision starts at 1. `CHECK → PLAN`
+  and incomplete finalization spend no attempt.
 - **Contract revision `rv`** — names the criteria/contract, not an attempt: grows only when the
   criteria or required rows actually change, and appears only in the evidence path.
 
-**Same-defect recurrence** is a threshold per **defect key**, tracked **across revisions `r`** and
-separate from the per-revision attempt budget: the same defect returning after one attempted fix
-requires `pdca-escalate` **before** the next fix, even in a new revision.
+**Same-defect recurrence — before every corrective dispatch**, including after PLAN or recovery:
+
+1. For each proposed fix, match the latest CHECK finding for its stable defect key against the
+   recorded fixes **across revisions `r`**. Resolve missing or conflicting history before dispatch.
+   A first fix, an independent defect or a missing report alone is not a recurrence.
+2. If CHECK confirms the same failure after an applied fix, **hold that correction** even with
+   attempts left. Require a recorded `pdca-escalate` conclusion for this key, failed fix and
+   first confirming CHECK (`N/r/n` and source refs). Reconcile existing calls by handle first.
+   If no consultation exists for this recurrence, dispatch the expert with the fix history.
+   Have the executor pin the exact conclusion and return its status reference before releasing
+   work. Reuse it on resume or evidence recheck, never for another key or later fix.
+3. Return advice to the requesting phase. Dispatch only the permitted correction with its references,
+   remaining budget and applicable approval. Require independent CHECK on the result. An unresolved
+   consultation or missing record keeps the correction on hold.
 
 **Dispatch counters.** Take `N`, `r` and `n/3` from the executor's status read-back or, at a step
 boundary, the driver's scoped status read. Record each event in the same turn before advancing.
@@ -279,13 +291,14 @@ nor forwards it. The plan reference is never part of a DO, CHECK or `pdca-escala
 returned plan is shared **data**, forwarded and recorded **unchanged** — no rewrite, translation or
 summary.
 
-**PLAN → DO** — only when that plan is complete, judgeable and covers the cycle scope. Each handoff
+**PLAN → DO** — only when that plan is complete, judgeable and covers the cycle scope. Require an
+observable event and feasible evidence artifact per criterion. Each handoff
 carries the original task, criteria, constraints, prohibitions and scope **by exact reference**, the
 cycle's `evidence_root` (§Workspace and durable status), and no frozen verification procedure; the plan
 is pinned per `references/handoff.md`; normal mode adds the user's approval. `pdca-executor` logs `DO started`.
-Choosing, validating and running the verification is CHECK's work at CHECK time, not a pre-DO
-prerequisite; an unusable method is re-chosen, not a plan defect. Keep PLAN pending for requested
-facts. After authorized gathering, an indeterminate criterion blocks DO and routes **PLAN → ACT**
+Choosing, validating and running the verification is CHECK's work. For uncertain observability
+keep PLAN pending for a bounded probe. After authorized gathering, an indeterminate criterion
+blocks DO and routes **PLAN → ACT**
 unless `references/plan.md` §User clarification applies.
 
 **PLAN → ACT** — four terminal outcomes, each with its payload in `references/plan.md`:
@@ -348,20 +361,21 @@ no reduced contract, no verdict from the agent prompt alone.
 
 **Resource-blocked CHECK pauses under §Recovery; no new exit:**
 
-- **CHECK → DO** — an implementation defect or missing evidence. A missing report is re-gathered into the
-  cycle's `evidence_root` (§Workspace and durable status) and is not a counted defect or attempt
-  until the facts are in.
+- **CHECK → DO** — apply §State machine and counters before routing a confirmed defect. A missing
+  report is re-gathered into the cycle's `evidence_root` and is not a counted defect or attempt.
 - **CHECK → PLAN** — a criteria/contract defect: criteria contradictory, unverifiable or
   unachievable, or not covering the original requirements and explicit cycle scope. Only CHECK routes
   such a defect; the planner re-examines the findings with their facts, copying no verdict.
-  CHECK → PLAN is also mandatory under `references/check.md` §Feasibility review. No
+  Route a disputed proof standard for PLAN clarification without presuming a revision;
+  return an equivalent-proof decision to the same CHECK. CHECK → PLAN is also mandatory
+  under `references/check.md` §Feasibility review. No
   revision excludes, weakens, rewrites or replaces a user requirement or user-supplied criterion, or
   narrows the goal for a PASS; only a new explicit user instruction changes those. PLAN can address
   missing coverage with a derived criterion or a direct requirement reference. An irresolvable defect
   follows §PLAN.
 - **CHECK → ACT** — accept only with every criterion `met` on evidence, cross-part consistency
   and the full explicit cycle scope verified. An aggregate score cannot compensate for an unmet
-  or unverified requirement. If no attempt remains and mandatory expert review found no criteria
+  or unverified requirement. If a substantive failure exhausted attempts and mandatory expert review found no criteria
   defect, ACT finalizes `incomplete`/`STOP` without acceptance.
 
 Accepting a cycle accepts its **own scope only**: `done` needs a whole-goal CHECK — the whole task in
@@ -474,7 +488,8 @@ until the primary confirms a valid route. A scout recovers lost cycle state, nev
 After compaction, restart or loss of the current task, criterion or position:
 
 1. Pause new work. Refresh role preflight before dispatch. Obtain the assigned status via `pdca-scout`: task and criteria, phase,
-   `N/r/n`, unit or step states, decisions, defect history, evidence refs and latest events.
+   `N/r/n`, unit or step states, decisions, defect history, recurrence and conclusion refs,
+   evidence refs and latest events.
 2. Reconcile pending operations by handle and check the next allowed transition against
    §Phase contracts and §Red flags. Prefer the durable record over recollection.
 3. Resume the recorded phase without repeating completed work. Have the executor log the actual

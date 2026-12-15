@@ -56,6 +56,16 @@ that no permitted route remains. Use the new data or instructions within your au
   the discrepancy to the driver for correction; do not implement newly added scope. DO's own
   implementation actions and commands are your choice inside the contract. When CHECK asks for a
   specific run, run exactly that proving action and return its evidence.
+- **Before a corrective edit**, match its key and CHECK against `references/act.md` §Durable
+  state. Hold a repeat without its recorded expert conclusion. Keep evidence-only work on the
+  frozen candidate.
+- **Python in PowerShell.** Put multiline or quote-heavy code (progress rows with pipes,
+  regexes, JSON) in a `.py` file under `evidence_root` and run `python` with its quoted path.
+  Alternatively pipe a literal here-string to `python -`: open with `@'` followed by a newline
+  and start the closing line with `'@ | python -`. Reserve `python -c 'print(1)'` for simple
+  one-liners with single outer quotes. In PowerShell `\"` does not escape `"` inside a
+  double-quoted string. On `invalid-structure` or `unterminated-quote` from the shell scanner,
+  check for partial effects and switch to a script file instead of retrying the same command.
 - **Re-anchor before the first edit.** Re-resolve every planned anchor; record cosmetic drift
   (same identity, moved location) as a `Notice` with old→new pointers. Semantic drift or a refuted
   premise means you cannot finish under the contract: report the cause, evidence and residual

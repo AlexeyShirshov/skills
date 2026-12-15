@@ -9,7 +9,10 @@ elected a host adapter for the operation, follow its transport rules instead.
 
 1. Bind the handoff to the brief's worktree, status path, mode and `evidence_root`. Prepare the
    original task and criterion refs, frozen candidate and evidence pointers, `N/r/n` and defect
-   history, previous finding if any, and the applicable form scope and overrides. For retrospective
+   history, previous finding if any, and the applicable form scope and overrides. For candidate
+   observations, bind each finding to its criterion, relevant hashes or equivalent input identities,
+   conditions and source refs. On recheck include any expert or equivalent-proof decision,
+   changed inputs and which evidence was refreshed or reused. Preserve earlier packets. For retrospective
    mode use the completed phase reports and mark missing phases as not run.
 2. Include the complete contract for the assigned mode verbatim:
    - `candidate`: all of `references/check.md` plus applicable PLAN-selected overlay sections.

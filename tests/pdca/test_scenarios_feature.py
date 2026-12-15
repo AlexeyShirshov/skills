@@ -28,7 +28,7 @@ EXPECTED_IDS = (
     *(f"B{i}" for i in range(1, 4)),
     *(f"C{i}" for i in range(1, 4)),
     *(f"D{i}" for i in range(1, 4)),
-    *(f"E{i}" for i in range(1, 3)),
+    *(f"E{i}" for i in range(1, 6)),
     *(f"F{i}" for i in range(1, 3)),
     *(f"G{i}" for i in range(1, 4)),
     *(f"H{i}" for i in range(1, 6)),
@@ -39,9 +39,7 @@ EXPECTED_IDS = (
     *(f"S{i}" for i in range(1, 6)),
     *(f"T{i}" for i in range(1, 3)),
     *(f"U{i}" for i in range(1, 7)),
-    "U10",
-    "U11",
-    "U12",
+    *(f"U{i}" for i in range(10, 16)),
 )
 
 STEP = re.compile(r"^(Given|When|Then|And|But)\s")

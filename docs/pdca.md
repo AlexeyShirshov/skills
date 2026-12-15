@@ -100,8 +100,10 @@ the form and specialized skill with a rationale, constraints and assumptions, ac
 (each judgeable as met, unmet or unverified), means and access, risks and stop conditions, and in
 normal mode an effort estimate. It does not prescribe implementation steps or a step-by-step DO; the
 executor chooses the implementation. It does not prescribe verification methods, evidence sources or
-commands either; that is CHECK's decision. If the criteria cannot be determined from the information
-and the authorized read-only gather, PLAN returns `acceptance criteria cannot be determined` and the
+commands either; that is CHECK's decision. For each criterion, PLAN identifies an observable event
+and an artifact that could prove it. If observability is unclear, the driver arranges a bounded
+probe before PLAN freezes the criterion. If authorized gathering can't establish the criteria,
+PLAN returns `acceptance criteria cannot be determined` and the
 cycle goes straight to ACT — no DO, no CHECK. If the supplied facts prove that the **original task
 itself** cannot be achieved under its constraints, PLAN returns `original task is infeasible under the
 stated constraints` with cause and evidence. One failed candidate is not such proof, and an
@@ -159,13 +161,14 @@ redefines them.
 |---|---|---|---|
 | `N` | The task's **cycle number**, visible in `.pdca/status/<task>-<N>.md` | Only in ACT, when a further cycle of the same task is authorized | Never on a loop-back |
 | `r` | The **plan revision** | Only when the substantive result/criteria contract genuinely changes | Never by a rename, a command change, a session restart or a rejected candidate |
-| `n/3` | Execution attempts of the current revision | `CHECK → DO` increments it | A new revision starts at 1 |
+| `n/3` | Execution attempts of the current revision | A corrective DO starts on the deliverable | A new revision starts at 1 |
 | `rv` | The **contract revision** in the evidence path | Only when criteria or required rows actually change | Not an attempt counter at all |
 
 Alongside them lives the **defect history**, one row per stable defect key, tracked across revisions.
 A rejected candidate is not a revision; a clarification, a new verification method or a new session
 is not a revision either. The same defect returning after one attempted fix requires
-`pdca-escalate` before the next fix. After the **third failed substantive CHECK of one revision**
+`pdca-escalate` before the next fix. The driver checks the recorded conclusion against the key,
+failed fix and confirming CHECK, including on resume. After the **third failed substantive CHECK of one revision**
 there is no fourth attempt: the mandatory expert review comes first, and an exhausted revision ends in
 ACT as `incomplete`/`STOP`, never in a silent reset. A genuine revised plan may continue, but it
 never erases the same-defect history.
