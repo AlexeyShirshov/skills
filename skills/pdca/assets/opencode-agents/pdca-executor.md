@@ -64,9 +64,13 @@ that no permitted route remains. Use the new data or instructions within your au
   `python3` or `python` with the quoted script path. Have the script write logs directly.
   Do not use Bash heredocs or PowerShell here-strings to create or run the script.
   Use `-c` only for simple one-liners with single outer quotes in Bash and PowerShell.
-  In PowerShell, `\"` does not escape `"` inside a double-quoted string. If the shell scanner
-  reports `heredoc`, `invalid-structure`, or `unterminated-quote`, check for partial effects
-  and switch to a script file instead of retrying the inline command.
+- **PowerShell commands.** Use single outer quotes for literal arguments containing double quotes
+  or shell metacharacters, including `rg` regexes. In PowerShell, `\"` does not escape `"` inside
+  a double-quoted string. Use separate calls for searching and reading files: prefer `grep` and
+  `read` when available, or run each shell command separately.
+- **Shell scanner errors.** If the scanner reports `heredoc`, `invalid-structure`, or
+  `unterminated-quote`, check for partial effects before retrying. Replace the rejected form with
+  separate tool calls or correctly quoted commands. For inline Python, switch to a script file.
 - **Re-anchor before the first edit.** Re-resolve every planned anchor; record cosmetic drift
   (same identity, moved location) as a `Notice` with old→new pointers. Semantic drift or a refuted
   premise means you cannot finish under the contract: report the cause, evidence and residual
