@@ -202,12 +202,23 @@ class ExecutorAssetTest(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, inputs)
 
-    def test_powershell_scanner_errors_switch_to_a_file(self) -> None:
-        rule = bullet(self.text, "- **Python in PowerShell.**")
-        for token in (".py", "evidence_root", "'@ | python -", "python -c '", r'\"',
-                      "invalid-structure", "unterminated-quote", "switch to a script file"):
+    def test_multiline_python_uses_a_file_in_every_shell(self) -> None:
+        rule = bullet(self.text, "- **Python in ")
+        for token in ("any shell", "multiline or quote-heavy", "file-editing tool",
+                      ".py file under evidence_root", "quoted script path",
+                      "do not use bash heredocs or powershell here-strings",
+                      "only for simple one-liners", r'\"'):
             with self.subTest(token=token):
                 self.assertIn(token, rule)
+        self.assertNotRegex(rule, r"python3? -\s*<<|\|\s*python3? -(?!\w)")
+
+    def test_python_scanner_errors_switch_to_a_file(self) -> None:
+        rule = bullet(self.text, "- **Python in ")
+        recovery = rule.partition("shell scanner")[2]
+        for token in ("heredoc", "invalid-structure", "unterminated-quote",
+                      "check for partial effects", "switch to a script file"):
+            with self.subTest(token=token):
+                self.assertIn(token, recovery)
 
     def test_full_logs_are_persisted_and_scratch_is_only_scratch(self) -> None:
         for token in (
