@@ -41,7 +41,7 @@ run() {
       -u AI_AGENT -u OPENCODE_TERMINAL \
       XDG_CONFIG_HOME="$TEST/config" XDG_DATA_HOME="$TEST/data" \
       XDG_STATE_HOME="$TEST/state" XDG_CACHE_HOME="$TEST/cache" \
-      ZEN_FAILOVER_RULES="mockgo=mockds/deepseek-flash;mockai=mockds/<id>" \
+      ZEN_FAILOVER_RULES="${TEST_ZEN_FAILOVER_RULES:-mockgo=mockds/deepseek-flash;mockai=mockds/<id>}" \
       ZEN_FAILOVER_MAP="${ZEN_FAILOVER_MAP:-}" \
       ZEN_FAILOVER_QUOTA_ONLY="mockai" \
       ZEN_FAILOVER_PROBE_MS="${ZEN_FAILOVER_PROBE_MS:-600000}" \
@@ -142,6 +142,18 @@ fi
 [ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: override target did not serve the turn"; exit 1; }
 grep -q "OK-FALLBACK" "$TEST/t9c.out" || { echo "FAIL: capped turn did not finish on the override target"; exit 1; }
 echo "   ok: capped free model moved to its per-model override"
+
+echo "== 9m. capped free model has an override but no provider rule =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+TEST_ZEN_FAILOVER_RULES="mockai=mockds/<id>" \
+  ZEN_FAILOVER_MAP="mockgo/beam-free=mockds/sol#max" \
+  run "t9m: freecap with only a per-model override" --agent free-exec > "$TEST/t9m.out"
+grep -q "switchModel .*mockds/sol#max" "$TEST/plugin.log" || { echo "FAIL: override did not switch"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t9m.out" || { echo "FAIL: fallback did not answer"; exit 1; }
+echo "   ok: free model switched without a provider-wide rule"
 
 echo "== 9h. cap retry-after only in the JSON body -> still recorded =="
 rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
@@ -300,6 +312,20 @@ if command -v node >/dev/null; then
 else
   echo "   skip: node not installed"
 fi
+
+echo "== 10. same-provider override also hits the plan limit =="
+rm -rf "$TEST/data" "$TEST/state" "$TEST/cache"
+mkdir -p "$TEST/data" "$TEST/state" "$TEST/cache"
+: > "$TEST/mock.jsonl"
+: > "$TEST/plugin.log"
+TEST_ZEN_FAILOVER_RULES="mockgo=mockds/sol#max" \
+  ZEN_FAILOVER_MAP="mockgo/spark=mockgo/deepseek-v4.1-flash" \
+  run "t10: try both Go models before the reserve" --model mockgo/spark > "$TEST/t10.out"
+[ "$(hits_model 18081 spark)" -ge 1 ] || { echo "FAIL: did not try the original model"; exit 1; }
+[ "$(hits_model 18081 deepseek-v4.1-flash)" -ge 1 ] || { echo "FAIL: did not try the same-provider override"; exit 1; }
+[ "$(hits_model 18082 sol)" -ge 1 ] || { echo "FAIL: did not try the external reserve"; exit 1; }
+grep -q "OK-FALLBACK" "$TEST/t10.out" || { echo "FAIL: external reserve did not answer"; exit 1; }
+echo "   ok: original model -> same-provider override -> external reserve"
 
 echo
 echo "PASS: zen-failover end-to-end"

@@ -81,9 +81,9 @@ const RULES = parseRules(RULES_TEXT)
 const MODEL_MAP = parseMap(
   process.env.ZEN_FAILOVER_MAP ??
     [
-      // Ember is a free model: it survives a degraded Go plan, but its own
-      // daily cap moves it to the paid Go DeepSeek twin at max effort.
-      "opencode-go/muse-ember-1.1-free=opencode-go/deepseek-v4.1-flash#max",
+      // Both Ember routes try Go DeepSeek before leaving the Go plan.
+      "opencode/muse-ember-1.1-free=opencode-go/deepseek-v4.1-flash#max",
+      "opencode-go/muse-ember-1.1=opencode-go/deepseek-v4.1-flash#max",
       // Spark bills the Go plan, so an upstream outage must not degrade the
       // whole source: the orchestrator moves to the free twin for the window.
       "opencode-go/muse-spark-1.3-contributor=opencode-go/subq-savant-1.4-free",
@@ -324,12 +324,12 @@ function modelLabel(ref) {
 }
 
 /** Map a source model ref to its fallback (an explicit target variant is kept). */
-function fallbackFor(source, ref) {
+function fallbackFor(source, ref, useProviderFallback = false) {
   const id = modelID(ref)
   if (!id) return null
   if (isFreeModel(source, ref)) return null
   const hit = MODEL_MAP.get(`${source}/${id}`)
-  if (hit) return targetRef(hit)
+  if (hit && !useProviderFallback) return targetRef(hit)
   const rule = RULES.get(source)
   if (!rule) return null
   const target = rule.fallback.id === "<id>" ? id.replace(/-fast$/, "") : rule.fallback.id
@@ -503,16 +503,31 @@ async function ensureDegraded(ctx, source, sessionID, model) {
       await saveState(ctx, state)
     }
 
+    const original = entry.sessions[sessionID]
+    const primary = original && MODEL_MAP.get(`${source}/${modelID(original)}`)
+    if (
+      primary?.providerID === source &&
+      model?.providerID === source &&
+      primary.id === modelID(model) &&
+      !entry.providerFallbacks?.[sessionID]
+    ) {
+      // The same-provider override also hit the plan limit. Keep the original
+      // binding for restoration, but don't send this session back to the override.
+      entry.providerFallbacks ??= {}
+      entry.providerFallbacks[sessionID] = true
+      await saveState(ctx, state)
+    }
+
     // Re-register on every limit hit: a transform registered during setup is
     // replaced when the location config loads, and only a live registration
     // affects the retry that is about to be scheduled.
     await registerTransforms(ctx)
     for (const [id, original] of Object.entries(entry.sessions)) {
-      const target = fallbackFor(source, original)
+      const target = fallbackFor(source, original, entry.providerFallbacks?.[id])
       if (!target) continue
       try {
         await ctx.session.switchModel({ sessionID: id, model: target })
-        log(`switchModel ${id}: ${modelLabel(original)} -> ${modelLabel(target)}`)
+        log(`switchModel ${id}: ${modelLabel(id === sessionID ? model : original)} -> ${modelLabel(target)}`)
       } catch (error) {
         debug(`switchModel ${id} failed: ${error?.message ?? error}`)
       }
@@ -921,10 +936,13 @@ export default {
         `retry event model=${source}/${model?.id} status=${event?.error?.status} ` +
           `attempt=${event?.attempt} type=${event?.error?.type} message=${event?.error?.message}`,
       )
-      if (!source || !RULES.has(source)) return
+      if (!source) return
+      const hasSourceRule = RULES.has(source)
+      const hasOverride = hasModelOverride(source, model)
+      if (!hasSourceRule && !hasOverride) return
       const free = isFreeModel(source, model)
       const upstream = isUpstreamError(event.error)
-      if (free || (upstream && hasModelOverride(source, model))) {
+      if (free || (upstream && hasOverride)) {
         // A model's own cap or dead upstream must not take the paid plan down
         // with it: the source's allowance is untouched. Waiting out the
         // provider's retry-after (the runtime honours up to 15 minutes per
@@ -975,7 +993,7 @@ export default {
         debug(`upstream error ${source}/${model?.id}: no per-model override; not switching`)
         return
       }
-      if (!isLimitError(source, event.error)) return
+      if (!hasSourceRule || !isLimitError(source, event.error)) return
       try {
         if (!sustainedLimit(source, event.error)) {
           debug(`limit hit ${source}: below ${MIN_HITS}/${HIT_WINDOW}ms; retrying before switching`)
