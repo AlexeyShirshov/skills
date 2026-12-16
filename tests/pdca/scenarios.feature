@@ -580,6 +580,20 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca-dotnet/SKILL.md §Tests are judged on the applicable complete scope
       # test: tests/pdca/test_evidence_root_dispatch.py::EvidenceOnlyAcceptanceTest.test_exact_indirect_proof_preserves_the_requirement
 
+    @U16 @pinned @simulated
+    Scenario: U16 Collect a test inventory with multiline Python in Bash or PowerShell
+      Given CHECK requests a filtered inventory from an existing discovery JSON file
+      And the evidence root contains spaces in its path
+      When the executor writes a multiline Python helper in either shell
+      Then it creates a .py file under the evidence root with a file-editing tool
+      And it runs the quoted script path without a heredoc or here-string
+      And the resulting log contains exactly the matching test names
+      When a prior inline attempt reports heredoc, invalid-structure or unterminated-quote
+      Then the executor checks for partial output before running the file to avoid duplicate rows
+      # source: skills/pdca/assets/opencode-agents/pdca-executor.md §Rules
+      # test: tests/pdca/test_evidence_root_dispatch.py::ExecutorAssetTest.test_multiline_python_uses_a_file_in_every_shell
+      # test: tests/pdca/test_evidence_root_dispatch.py::ExecutorAssetTest.test_python_scanner_errors_switch_to_a_file
+
     @U6 @uncovered @simulated
     Scenario: U6 A planner dispatch times out, is confirmed failed, then fails again
       Given an incident-derived simulation, not a real project run
