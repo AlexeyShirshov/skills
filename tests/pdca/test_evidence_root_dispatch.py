@@ -207,18 +207,28 @@ class ExecutorAssetTest(unittest.TestCase):
         for token in ("any shell", "multiline or quote-heavy", "file-editing tool",
                       ".py file under evidence_root", "quoted script path",
                       "do not use bash heredocs or powershell here-strings",
-                      "only for simple one-liners", r'\"'):
+                      "only for simple one-liners"):
             with self.subTest(token=token):
                 self.assertIn(token, rule)
         self.assertNotRegex(rule, r"python3? -\s*<<|\|\s*python3? -(?!\w)")
 
     def test_python_scanner_errors_switch_to_a_file(self) -> None:
-        rule = bullet(self.text, "- **Python in ")
-        recovery = rule.partition("shell scanner")[2]
+        recovery = bullet(self.text, "- **Shell scanner errors.**")
         for token in ("heredoc", "invalid-structure", "unterminated-quote",
-                      "check for partial effects", "switch to a script file"):
+                      "check for partial effects",
+                      "for inline python, switch to a script file"):
             with self.subTest(token=token):
                 self.assertIn(token, recovery)
+
+    def test_powershell_quotes_regex_and_separates_search_from_read(self) -> None:
+        rule = bullet(self.text, "- **PowerShell commands.**")
+        for token in ("single outer quotes", "rg regexes", r'\"',
+                      "separate calls for searching and reading files", "grep and read"):
+            with self.subTest(token=token):
+                self.assertIn(token, rule)
+        recovery = bullet(self.text, "- **Shell scanner errors.**")
+        self.assertIn("replace the rejected form with separate tool calls or correctly quoted commands",
+                      recovery)
 
     def test_full_logs_are_persisted_and_scratch_is_only_scratch(self) -> None:
         for token in (
