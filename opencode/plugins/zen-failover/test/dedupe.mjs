@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PLUGIN = process.env.ZEN_FAILOVER_TEST_PLUGIN ?? join(HERE, "..", "index.js")
 const MODE = process.argv[2] ?? "start"
+const TEST_RECOVERY = MODE === "recovery"
 const PROBE_MS = Number(process.env.ZEN_FAILOVER_PROBE_MS ?? 600000)
 const PROBE_TIMEOUT = 15000
 
@@ -78,6 +79,7 @@ const storage = {
 }
 
 const calls = []
+const probeModels = []
 // A real probe is a network round-trip, so the verdict finishes a bit after the
 // tick that started it. The interval must be anchored at the request, not at
 // the answer: with the anchor at the answer the next tick looks fresh and the
@@ -88,12 +90,14 @@ function makeCtx() {
   return {
     storage,
     session: {
-      async create() {
+      async create({ model }) {
+        probeModels.push(model)
         return { id: `ses_probe_${calls.length + 1}` }
       },
       async generate() {
         calls.push(Date.now())
         await sleep(PROBE_LATENCY)
+        if (TEST_RECOVERY && probeModels.at(-1)?.id === "ember") return { text: "OK" }
         // The plan is still out: every probe is rejected.
         throw Object.assign(new Error("usage limit reached for gemini-4-argon"), { status: 429 })
       },
@@ -114,6 +118,17 @@ function makeCtx() {
       },
     },
     model: {
+      async list() {
+        if (!TEST_RECOVERY) {
+          return [{ id: "gemini-4-argon", providerID: "mockgo", type: "chat" }]
+        }
+        return [
+          { id: "beam-free", providerID: "mockgo", type: "chat" },
+          { id: "disabled", providerID: "mockgo", type: "chat", enabled: false },
+          { id: "image", providerID: "mockgo", type: "image" },
+          { id: "ember", providerID: "mockgo", type: "chat", enabled: true },
+        ]
+      },
       async transform(editor) {
         editor({ default: { get: () => undefined, set() {} } })
         return { dispose() {} }
@@ -140,7 +155,7 @@ const copies = MODE === "ticks" ? 3 : 2
 const plugins = await Promise.all(Array.from({ length: copies }, (_, i) => loadCopy(i)))
 const start = Date.now()
 const cleanups = []
-if (MODE === "start") {
+if (MODE !== "ticks") {
   // Every copy starts at the same moment: the startup probe must be shared.
   cleanups.push(
     ...(await Promise.all(
@@ -156,7 +171,13 @@ if (MODE === "start") {
   }
 }
 
-if (MODE === "start") {
+if (TEST_RECOVERY) {
+  cleanups.forEach((cleanup) => cleanup?.())
+  if (calls.length !== 1 || probeModels[0]?.id !== "ember" || storageMap.has("zen-failover")) {
+    fail(`expected one successful probe on Ember and cleared degradation, got ${JSON.stringify(probeModels)}`)
+  }
+  console.log("   ok: a retired probe model does not prevent recovery")
+} else if (MODE === "start") {
   if (calls.length !== 1) {
     cleanups.forEach((cleanup) => cleanup?.())
     fail(`${copies} copies issued ${calls.length} startup probe(s), expected 1`)
