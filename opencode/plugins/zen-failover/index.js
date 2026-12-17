@@ -4,7 +4,7 @@
 // limit is switched too, and the decision persists until the monthly reset.
 //
 // Rules (env ZEN_FAILOVER_RULES, "source=fallback;..."):
-//   opencode-go=deepseek/deepseek-flash   Go plan -> direct DeepSeek
+//   opencode-go=openai/gpt-6.2-sol#low    Go plan -> GPT-6.2 Sol (low)
 //   openai=opencode/<id>                  ChatGPT Plus/Pro -> Console twin
 // `<id>` keeps the model id (minus a `-fast` suffix).
 //
@@ -76,7 +76,7 @@ import { dirname, join } from "node:path"
 
 const RULES_TEXT =
   process.env.ZEN_FAILOVER_RULES ??
-  ["opencode-go=deepseek/deepseek-flash", "openai=opencode/<id>"].join(";")
+  ["opencode-go=openai/gpt-6.2-sol#low", "openai=opencode/<id>"].join(";")
 const RULES = parseRules(RULES_TEXT)
 const MODEL_MAP = parseMap(
   process.env.ZEN_FAILOVER_MAP ??
