@@ -101,7 +101,7 @@ untouched, and vice versa.
 
 | Option | Default |
 | --- | --- |
-| rules | `opencode-go=deepseek/deepseek-flash;openai=opencode/<id>` |
+| rules | `opencode-go=openai/gpt-6.2-sol#low;openai=opencode/<id>` |
 | quota-only sources | `openai` (bare 429 is transient there) |
 | model upstream window | `5 min` (`ZEN_FAILOVER_UPSTREAM_TTL_MS`; `0` disables) |
 | availability probe | every `5 min` while degraded (one request per process); also once at start (max 5s wait) |
