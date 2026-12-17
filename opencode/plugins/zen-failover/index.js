@@ -686,26 +686,38 @@ async function restoreSource(ctx, source, state) {
  * one of its original models, one minimal generation, then remove it. A success
  * means the plan can serve requests again, a limit error means "still out".
  */
-/**
- * The model to probe with: any agent bound to the source, otherwise the session
- * that was switched away from it (a model can be used without any agent).
- */
-function probeModel(entry) {
-  const agent = Object.values(entry.agents ?? {}).find(
-    (candidate) => !isFreeModel(candidate.providerID, candidate),
+async function probeModel(ctx, source, entry) {
+  const recorded = [
+    ...Object.values(entry.agents ?? {}),
+    ...Object.values(entry.sessions ?? {}),
+  ].filter((model) => model.providerID === source && !isFreeModel(source, model))
+  let catalog
+  try {
+    catalog = unwrap(await ctx.model.list())
+  } catch (error) {
+    debug(`probe ${source}: model catalog unavailable (${error?.message ?? error})`)
+    return recorded[0]
+  }
+
+  // Recorded bindings can outlive their models. Probe an available paid chat
+  // model on the same source so a retired model cannot mask a recovered plan.
+  const sourceModels = (catalog ?? []).filter((model) => model.providerID === source)
+  // Startup can run the probe before this location's provider catalog is ready.
+  if (sourceModels.length === 0) return recorded[0]
+  const available = sourceModels.filter((model) =>
+    (model.type === "chat" || model.type == null) &&
+    model.enabled !== false &&
+    !isFreeModel(source, model) &&
+    !(model.cost?.length > 0 && model.cost.every(zeroTier)),
   )
-  if (agent) return { providerID: agent.providerID, id: agent.id, variant: agent.variant }
-  const session = Object.values(entry.sessions ?? {}).find(
-    (candidate) => !isFreeModel(candidate.providerID, candidate),
-  )
-  if (session) return { providerID: session.providerID, id: session.id, variant: session.variant }
-  return undefined
+  const availableIDs = new Set(available.map(modelID))
+  return recorded.find((model) => availableIDs.has(modelID(model))) ?? available[0]
 }
 
 async function probeSource(ctx, source, entry) {
-  const original = probeModel(entry)
+  const original = await probeModel(ctx, source, entry)
   if (!original) {
-    debug(`probe ${source}: no agent or session to probe with`)
+    debug(`probe ${source}: no available paid chat model`)
     return false
   }
   let sessionID
@@ -713,7 +725,7 @@ async function probeSource(ctx, source, entry) {
     const created = unwrap(
       await ctx.session.create({
         title: "zen-failover probe",
-        model: { providerID: original.providerID, id: original.id },
+        model: { providerID: source, id: modelID(original) },
       }),
     )
     sessionID = created?.id
