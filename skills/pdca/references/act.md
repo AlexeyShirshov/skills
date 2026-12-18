@@ -208,8 +208,9 @@ stop-at-estimate choice. Never fabricated.
 
 `not run: <reason>` (for example `PLAN → ACT`, `DO → ACT`) — or the independent report as returned:
 verdict, per-criterion matrix `met | unmet | unverified`, findings, evidence pointers, plus its
-source reference and the host basis for distinct producer and judge models. Record the reference
-rather than transcribing the matrix. The driver does not rewrite it.
+source reference and the host evidence for CHECK independence (models and, for a shared model,
+both effective reasoning effort levels). Record the reference rather than transcribing the matrix.
+The driver does not rewrite it.
 
 ## ACT record
 

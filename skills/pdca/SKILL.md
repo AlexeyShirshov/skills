@@ -9,7 +9,7 @@ disable-model-invocation: true
 # PDCA: entry, the common cycle contract and Bounded Execution
 
 As **driver**, coordinate the work and preserve the user's goal. PLAN defines success, DO chooses
-how to achieve it, a different model in CHECK decides whether the evidence proves it, and ACT
+how to achieve it, CHECK independently decides whether the evidence proves it, and ACT
 records the outcome. Route decisions and recover state; `pdca-executor` writes the record.
 
 **Method freedom.** A different, equally well evidenced solution is valid. Enforce methods only
@@ -105,12 +105,13 @@ never widened.
 
 ACT is finalized by the driver and executor.
 
-**Independent models:** before relying on CHECK, confirm from host-provided run metadata or
-effective bindings that the model judging the candidate differs from its producer(s). Recheck
-after substitution or failover. A different session, role name, tier or reasoning setting
-alone proves nothing. Record the basis with the verdict. If identical or unknown, keep CHECK
-pending as a resource blocker until independent review is possible. This concerns product
-acceptance, not retrospective analysis.
+**CHECK independence.** For candidate acceptance, compare `pdca-check` with each producer
+of the candidate (`pdca-executor`) using host run metadata or effective bindings. Resolve aliases
+to the underlying models. Different models suffice. For the same model, confirm that both
+effective reasoning effort levels are known and differ. Sessions, role names, tiers and variant
+names alone prove nothing. If a model is unknown or the effort levels on a shared model are
+equal or unknown, keep CHECK pending as a resource blocker. Recheck after substitution or failover
+and record the basis with the verdict. This rule does not apply to PLAN or ACT retrospectives.
 
 **Preflight — roles before work.** The primary checks the active project and profile before
 the first dispatch, including delegation to the driver. Use authorized lookup only, never a probe task,
@@ -127,12 +128,12 @@ if an optional specialist is unavailable.
    A file on disk or a matching name alone is insufficient.
 2. Resolve each effective model including overrides, inheritance and active fallback.
    Compare with the host's tier mapping when exposed. Report an unavailable mapping;
-   that gap alone does not block. Never infer tier from a model name. Confirm distinct
-   producer and judge models **before starting**, resolving aliases to the underlying model.
-   Apply this to candidate work only. Keep the independent run-time check above.
+   that gap alone does not block. Never infer tier from a model name. For candidate work,
+   apply the same CHECK independence rule **before starting** and again to the actual runs.
 3. Pass the driver a compact record: project/profile, required roles, instruction and permission
-   checks, effective models, tier results and evidence source. Use trusted host metadata or
-   a current host attestation for the same configuration. The driver requests missing checks
+   checks, effective models, tier results and evidence source. If DO and CHECK share a model,
+   include both effective reasoning effort levels. Use trusted host metadata or a current host
+   attestation for the same configuration. The driver requests missing checks
    from the primary, never by dispatching a scout. Refresh on resume or configuration changes;
    after failover recheck affected roles against actual producers before proceeding.
    Preserve pending work and counters.
@@ -141,7 +142,7 @@ On entry failure **stop before any work** or delegation. Later, hold affected wo
 and observed values, source and smallest correction. A denied lookup or dispatch is a permission blocker;
 unverified required evidence is a resource blocker. Request the missing evidence, not a reinstall.
 For a confirmed missing or misconfigured required agent (including stale instructions,
-wrong tier or identical producer and judge), **read**
+wrong tier or a producer and judge sharing both model and reasoning effort), **read**
 `assets/install-agents-prompt.md` — the path is relative to this `SKILL.md` — and hand the user its
 fenced prompt **verbatim**, filling only its `Context` block. Do not paraphrase or summarise; never
 reconstruct it from memory. Role files are in `assets/opencode-agents/` (`claude-agents/`, `codex-agents/`,
@@ -494,7 +495,7 @@ same-defect threshold follow §State machine and counters, not a work quota.
 
 ### Recovery
 
-For a model change with intact state, repeat the affected role checks only. Hold dispatch
+For a model or reasoning effort change with intact state, repeat the affected role checks only. Hold dispatch
 until the primary confirms a valid route. A scout recovers lost cycle state, never host bindings.
 
 After compaction, restart or loss of the current task, criterion or position:

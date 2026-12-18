@@ -24,8 +24,10 @@ observed revisions/attempts, applied fix count, last outcome); and, on a loop-ba
 report and the finding it routed. CHECK takes none of these as established: it assesses the task and
 criteria itself, verifies the result against them, and treats the author's restatement as no evidence.
 
-Require a host basis for distinct producer and judge models. If they coincide or the basis
-is missing, return a resource blocker without a verdict. Different sessions alone do not suffice.
+Use host evidence to compare your underlying model with each producer's model. Different models
+suffice. For the same model, verify that both effective reasoning effort levels are known and
+differ. Separate sessions or variant names alone are insufficient. If a model is unknown or the
+effort levels on a shared model are equal or unknown, return a resource blocker without a verdict.
 
 CHECK is read-only and judges; it runs no proving action and delegates nothing. Its file reads
 are limited to `.pdca/**` for task records and evidence.
@@ -179,7 +181,8 @@ across revisions. Distinguish a new failure under the same criterion from a recu
 The verdict is `accepted` or `not accepted`, with the criteria matrix, the findings, the criteria
 assessment (coverage, contradiction, judgeability), the verification limits — what was established
 and what remains unknown — the next authorized transition and its reason, and the confidence and
-gaps: what is verified and what remains an assumption.
+gaps: what is verified and what remains an assumption. Cite the host evidence for the models
+and, for a shared model, both effective reasoning effort levels.
 
 **A campaign step is never refused for being small.** Accept supported progress in the agreed
 direction meeting the applicable floor after uncertainty and adverse effects, or new

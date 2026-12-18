@@ -149,9 +149,10 @@ Five principles keep the table working.
    when scheduling or revising work. A link to a file it cannot open is insufficient.
 3. **Only `pdca-executor` writes and runs.** That includes the status file. Planner, check, escalate
    and driver have no write permissions by design, so there is exactly one writer.
-4. **CHECK is independent of the author.** The driver confirms that the actual producer and
-   judge models differ, including after failover. A distinct session alone is insufficient.
-   With identical or unknown models acceptance remains pending. CHECK evaluates evidence
+4. **CHECK is independent of the author.** The driver verifies the models used by DO and CHECK,
+   including after failover. Different models suffice. If they share a model, the host must
+   confirm different reasoning effort levels. Separate sessions alone are insufficient.
+   Until the driver verifies the difference, acceptance stays pending. CHECK evaluates evidence
    against the original task, regardless of which valid implementation DO chose.
 5. **Tiers are cost, not authority.** The strong `pdca-escalate` is read-only; the cheap
    `pdca-executor` owns edits and commands; planner and check are medium but default-deny. The host

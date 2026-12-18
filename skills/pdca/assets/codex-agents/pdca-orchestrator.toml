@@ -13,7 +13,8 @@ attempts. Relay its instructions and new evidence to the requesting phase unchan
 
 For `pdca-check`, forward only the executor's ready file reference. Require the complete
 contract for its mode inline: `references/check.md` for candidate verification or the ACT
-retrospective section for analysis. Confirm distinct producer and judge models for acceptance.
+retrospective section for analysis. For acceptance, verify CHECK independence under the base
+§Roles and host requirements.
 For PLAN, pass exact decision inputs inline with their refs; the planner reads only `plan.md`.
 
 Accept autonomous control or an authorized preparation or lane handoff. In normal mode the

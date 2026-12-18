@@ -169,14 +169,39 @@ class PlanDoesNotChooseActionsTest(unittest.TestCase):
         self.assertIn("Accept equivalent solutions on equally strong evidence", check)
         self.assertIn("binding constraint; cite its source", check)
 
-    def test_author_and_judge_require_independent_models(self) -> None:
-        base = norm(read(SKILL))
-        check = norm(read(BASE / "references/check.md"))
-        self.assertIn("differs from its producer(s)", base)
-        self.assertIn("after substitution or failover", base)
-        self.assertIn("If identical or unknown, keep CHECK pending", base)
-        self.assertIn("distinct producer and judge models", check)
-        self.assertIn("return a resource blocker without a verdict", check)
+    def test_candidate_check_compares_models_then_reasoning_effort(self) -> None:
+        roles = read(SKILL).split("**CHECK independence.**", 1)[1].split("#### Preflight", 1)[0]
+        rule, preflight = roles.split("**Preflight — roles before work.", 1)
+        check = read(BASE / "references/check.md").split("## What CHECK receives", 1)[1]
+        # CHECK receives only its inline reference, so it needs both branches of the rule.
+        for source, text in (("base", rule), ("CHECK", check.split("## Evidence packaging", 1)[0])):
+            with self.subTest(source=source):
+                text = norm(text).lower()
+                self.assertIn("each producer", text)
+                self.assertIn("different models suffice", text)
+                self.assertRegex(text, r"same model[^.]*both[^.]*reasoning effort[^.]*differ")
+                self.assertIn("variant names alone", text)
+                self.assertRegex(text, r"model is unknown.*?effort levels.*?equal or unknown")
+        self.assertIn("Resolve aliases", norm(rule))
+        self.assertIn("after substitution or failover", norm(rule))
+        self.assertIn("keep CHECK pending", norm(rule))
+        self.assertIn("does not apply to PLAN or ACT retrospectives", norm(rule))
+        self.assertIn("return a resource blocker without a verdict", norm(check))
+        self.assertIn("apply the same CHECK independence rule", norm(preflight))
+        self.assertRegex(norm(preflight), r"DO and CHECK share a model.*?both effective reasoning effort")
+        self.assertIn("Refresh on resume", norm(preflight))
+        self.assertIn("Preserve pending work and counters", norm(preflight))
+
+    def test_shared_model_effort_evidence_reaches_the_verdict_and_record(self) -> None:
+        for name, section in (
+            ("driver", "Dispatch transport"),
+            ("handoff", "CHECK handoff"),
+            ("check", "Verdict and routing"),
+            ("act", "CHECK record"),
+        ):
+            with self.subTest(reference=name):
+                text = read(BASE / f"references/{name}.md").split(f"## {section}\n", 1)[1]
+                self.assertIn("both effective reasoning effort levels", norm(text.split("\n## ", 1)[0]))
 
     def test_expert_can_unblock_execution_but_does_not_approve(self) -> None:
         expert = norm(read(ASSETS / "pdca-escalate.md"))

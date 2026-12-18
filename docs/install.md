@@ -238,7 +238,7 @@ self-contained. None of the four carries a model (§8).
 so it travels with `npx skills add` and needs no checkout. Hand it to a session that may write host
 configuration; it copies the host's set unchanged, then performs §8 — the tier bindings — and
 verifies both. Before dispatch, the primary checks the active project's roles, permissions,
-instruction bodies and effective models, including producer and judge independence.
+instruction bodies and effective models. It verifies CHECK independence as described in §8.
 It checks tiers when the host exposes a mapping. If it confirms a missing or misconfigured
 role, use the bundled prompt to repair only the reported differences. If the host hides
 required metadata, provide a current host verification for that project and profile instead.
@@ -424,22 +424,25 @@ major with `opencode --version`. The install prompt (`docs/install-prompt.md`) t
 | medium | `pdca-planner`, `pdca-check`, `pdca-security-auditor` |
 | strong | `pdca-escalate` |
 
-Bind ids in the profile's agent block (or a project config), never in the role markdown:
+Bind `pdca-executor` and `pdca-check` to **different models or different reasoning effort
+levels on the same model**. PLAN can share both settings with CHECK. In OpenCode V2, set
+the bindings in the profile or project configuration. For example:
 
 ```jsonc
 {
+  "$schema": "https://opencode.ai/config.json",
   "agents": {
-    "pdca-planner": { "model": "provider/model#high" },
-    "pdca-check": { "model": "other-provider/other-model#high" },
-    "pdca-executor": { "model": "cheap-provider/cheap-model" }
+    "pdca-planner": { "model": "PROVIDER/MODEL#high" },
+    "pdca-check": { "model": "PROVIDER/MODEL#high" },
+    "pdca-executor": { "model": "PROVIDER/MODEL#low" }
   }
 }
 ```
 
-Assign **different models to `pdca-executor` and `pdca-check`**. An unbound subagent can
-inherit its parent's model. Verify the effective assignments, including fallback routes.
-Different role names or reasoning settings do not establish model independence. If the two
-models coincide or cannot be identified, product acceptance stays pending.
+Replace `PROVIDER/MODEL` with a catalog ID and choose supported [variants](https://opencode.ai/docs/models#variants).
+Verify the underlying models after alias resolution, inheritance and failover. If DO and CHECK
+share a model, confirm that the variants actually set different reasoning effort levels.
+If you can't verify either difference, acceptance stays pending.
 
 ## 9. Verify the setup
 

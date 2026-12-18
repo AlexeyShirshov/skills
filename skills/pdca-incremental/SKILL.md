@@ -227,7 +227,7 @@ inline with source refs; preserve the returned plan for downstream dispatch.
 ### 3. Step execution
 
 Run the base cycle inline. For every candidate CHECK (first or recheck), inline the complete
-`../pdca/references/check.md` and apply the base DO/CHECK model verification. At the first CHECK or
+`../pdca/references/check.md` and apply the base CHECK independence rule. At the first CHECK or
 retrospective for a step, start a **fresh `pdca-check` child**; reuse that checker for the step's rechecks
 and ACT retrospective, even after replan. Record the handle, use the ordinary new-child route first,
 and target only this step's checker for adapter reuse. Reconcile unknown delivery before retry.

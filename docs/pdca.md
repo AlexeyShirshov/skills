@@ -73,9 +73,10 @@ Five rules keep the table honest.
    source references in the brief, even on a revision. DO chooses the implementation.
 3. **Only `pdca-executor` writes and runs.** That includes the status file. The planner, check,
    escalate and driver have no file write permissions by design, so there is exactly one writer.
-4. **CHECK is independent of the author.** The driver confirms that the producer and judge use
-   different models, including after failover. If the models coincide or their identity cannot
-   be established, acceptance stays pending. CHECK assesses evidence, not the author's opinion.
+4. **CHECK is independent of the author.** The driver confirms that DO and CHECK use different
+   models or different reasoning effort levels on the same model. It repeats the check after
+   failover. Acceptance stays pending until the driver verifies the difference. CHECK evaluates
+   the evidence independently of the author's conclusions.
 5. **Tiers are cost, not authority.** `pdca-escalate` is strong but read-only; `pdca-executor` is
    cheap yet owns edits and commands; planner and check are medium but default-deny. The host profile
    binds a model to the tier; the permission rules bind what the role may do.
