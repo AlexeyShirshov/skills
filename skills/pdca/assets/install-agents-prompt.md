@@ -32,9 +32,9 @@ MODELS=<cheap=<model>, medium=<model>, strong=<model> | ask>
 REPAIR=<affected roles and confirmed differences, or full install>
 ```
 
-`MODELS` means the host's own model ids: `provider/model` on OpenCode, an alias or full id on Claude
-Code, a Codex model name such as `gpt-6-luna` on Codex, or a tier model (`flash_lite`, `flash`,
-`pro`, `inherit`) for `invoke_subagent` on Antigravity (`agy`).
+`MODELS` means the host's own model ids: `provider/model` on OpenCode (optionally with `#variant`
+on V2), an alias or full id on Claude Code, a Codex model name such as `gpt-6-luna` on Codex,
+or a tier model (`flash_lite`, `flash`, `pro`, `inherit`) for `invoke_subagent` on Antigravity (`agy`).
 
 ## Prompt
 
@@ -121,12 +121,14 @@ REPAIR=<...>
      ask.
 4. Bind models by tier: cheap = pdca-scout, pdca-executor, pdca-orchestrator; medium = pdca-planner,
     pdca-check, pdca-security-auditor; strong = pdca-escalate.
-    Use distinct models for pdca-executor and pdca-check. Verify their effective bindings,
-    including any inheritance or fallback. Report an unresolved or identical pairing explicitly:
-    separate sessions or reasoning variants alone do not establish independent models.
+    For pdca-executor and pdca-check, use different models or the same model with different
+    effective reasoning effort levels. Verify both bindings after inheritance or fallback.
+    Resolve aliases and verify actual effort on a shared model, even if variant names differ.
+    Report identical or unverified settings that block acceptance.
    - opencode: the profile's agent block (the `agents` map in <config>/profiles/<name>.jsonc, or a
-     project `opencode.json(c)`), written as { "<role>": { "model": "<provider>/<model>" } }. That
-     file is JSONC with comments and may be merged from several places: edit it as text, keep every
+     project `opencode.json(c)`), written as { "<role>": { "model": "<provider>/<model>" } }.
+     On V2, append `#variant` to the model id when selecting a supported reasoning effort level.
+     This JSONC file may be merged from several places: edit it as text, keep every
      comment, key order and the existing formatting. Never rewrite it with a JSON serializer.
    - claude: add `model:` to the frontmatter of each copied file — an alias (sonnet, opus, haiku,
      fable), a full model id, or `inherit`. Keep `name`, `description` and `tools` intact. There is

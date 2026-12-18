@@ -344,7 +344,8 @@ Exhausting implementation attempts triggers the base escalation rules. Exhaustin
 for a mandatory criterion triggers [review within the same step](pdca-guide.md#when-evidence-runs-out)
 before any step boundary decision. The referral itself doesn't change `r` or `n`.
 
-The driver verifies that DO and CHECK use different effective models under the base contract.
+The driver verifies that DO and CHECK use different models or different reasoning effort
+levels on the same model.
 Candidate CHECK, including a separate whole-goal CHECK, receives the full `check.md` contract inline.
 A step gets a fresh checker for its first review and reuses that session for rechecks and its
 retrospective. A separate whole-goal CHECK gets a fresh checker. On recovery, reconcile the original

@@ -18,8 +18,9 @@ elected a host adapter for the operation, follow its transport rules instead.
    mode use the completed phase reports and mark missing phases as not run.
 2. Include the complete contract for the assigned mode verbatim:
    - `candidate`: all of `references/check.md` plus applicable PLAN-selected overlay sections.
-     Include the driver's basis for independent models with the candidate identity, unless
-     the host supplies and verifies it directly at dispatch.
+     Include the driver's evidence for CHECK independence with the candidate identity:
+     the underlying models and, for a shared model, both effective reasoning effort levels.
+     Omit this evidence only if the host supplies and verifies it directly at dispatch.
    - `retrospective`: only `references/act.md` §Retrospective (mandatory, ACT), with the
      applicable scope and actual reports. Omit `check.md` and proving sections.
    Extract a section from its exact heading to the next heading of equal or higher level.

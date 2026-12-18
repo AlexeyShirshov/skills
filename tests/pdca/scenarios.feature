@@ -79,13 +79,13 @@ Feature: The base pdca cycle under pressure
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_output_does_not_ask_plan_to_choose_the_solution
 
     @M2 @pinned
-    Scenario: M2 Failover sends CHECK to a model that produced the result
-      Given DO and CHECK are different sessions with the same effective model
-      When candidate verification is requested
+    Scenario: M2 Failover removes the difference between DO and CHECK
+      Given DO produced the candidate with high reasoning effort
+      When failover sends CHECK to another session with the same model and high reasoning effort
       Then no verdict or additional implementation attempt is recorded
       And the candidate remains pending independent verification
       # source: skills/pdca/SKILL.md §Roles and host requirements
-      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_author_and_judge_require_independent_models
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
 
     @M3 @pinned
     Scenario: M3 An expert breaks a deadlock
@@ -366,13 +366,36 @@ Feature: The base pdca cycle under pressure
       Then it reports a permission blocker without treating the agents as missing or offering installation
       # source: skills/pdca/SKILL.md §Roles and host requirements
 
-    @H5 @uncovered
-    Scenario: H5 A changed profile invalidates the prior independence check
+    @H5 @pinned
+    Scenario: H5 Variant names do not establish different reasoning effort
       Given the prior record confirms distinct models for the executor and judge
-      When the resumed profile resolves both aliases to one model with different effort settings
+      When the resumed profile resolves both aliases to one model with different variant names
+      And the host cannot confirm the executor's effective reasoning effort
       Then the primary holds the affected dispatch before work and preserves counters
       And after repair CHECK still verifies the actual producer and judge
       # source: skills/pdca/SKILL.md §Roles and host requirements
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
+
+    @H6 @pinned
+    Scenario: H6 The executor and judge share a model at different reasoning efforts
+      Given the host confirms the same model for DO, PLAN and CHECK
+      And the effective reasoning effort is low for DO and high for both PLAN and CHECK
+      When the primary checks the bindings and CHECK verifies the actual runs
+      Then candidate review can proceed with both effort levels recorded
+      # source: skills/pdca/SKILL.md §Roles and host requirements
+      # source: skills/pdca/references/check.md §What CHECK receives
+      # source: skills/pdca/references/act.md §CHECK record
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_shared_model_effort_evidence_reaches_the_verdict_and_record
+
+    @H7 @pinned
+    Scenario: H7 Distinct models need no reasoning effort metadata
+      Given the host confirms different underlying models for DO and CHECK
+      When neither model exposes reasoning effort
+      Then the model check passes without requesting effort settings
+      # source: skills/pdca/SKILL.md §Roles and host requirements
+      # source: skills/pdca/references/check.md §What CHECK receives
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
 
   Rule: Recovery is from the record, evidence beats assertion
 

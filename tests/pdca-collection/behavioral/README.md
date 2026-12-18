@@ -23,7 +23,8 @@ mutations that a contract violation would produce.
 1. An isolated sandbox, e.g. `~/sources/opencode-config-sandbox` (own `XDG_*`, own sessions DB).
 2. `python3 probe.py install` — copies the five family skills and the `pdca-coder` role set from
    **this repository** into the sandbox config. Re-run after changing a skill. Bind the executor
-   and checker to distinct models before running the lane probe.
+   and checker to different models or to the same model with verifiably different reasoning
+   effort levels before running the lane probe.
 3. Sandbox permissions: non-interactive runs auto-reject `external_directory` reads, and the
    agents read their skills/agents from the sandbox config dir. Allow that dir and `/tmp` in the
    sandbox `opencode.jsonc`.
