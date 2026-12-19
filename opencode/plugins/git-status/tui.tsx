@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { execFile } from "node:child_process"
 import { createSignal } from "solid-js"
+import { RGBA } from "@opentui/core"
 import { Plugin } from "@opencode/plugin/tui"
 import { firstLine, parseOriginHead, pullPlan, pushPlan, type SyncDirection } from "./sync.ts"
 
@@ -189,6 +190,11 @@ function View(props: {
   const base = () => theme().text.base
   const accent = () => theme().hue.accent[500]
   const info = () => theme().text.feedback.info.base
+  const liftedInfo = () => {
+    const [r, g, b, a] = info().toInts()
+    const lift = (v: number) => Math.round(v + (255 - v) * 0.3)
+    return RGBA.fromInts(lift(r), lift(g), lift(b), a)
+  }
   const error = () => theme().text.feedback.error.base
   const success = () => theme().text.feedback.success.base
   const warning = () => theme().text.feedback.warning.base
@@ -207,8 +213,8 @@ function View(props: {
       {text}
     </text>
   )
-  // Hover affordance: underline (a cell attribute, visible through multiplexers
-  // that drop the OSC 22 pointer shape) plus the pointer cursor where supported.
+  // Hover affordance: brightened counter color (a cell attribute, visible through
+  // multiplexers that drop the OSC 22 pointer shape) plus the pointer cursor where supported.
   const [hovered, setHovered] = createSignal<SyncDirection | null>(null)
   const syncButton = (direction: SyncDirection, count: number) => (
     <box
@@ -228,7 +234,7 @@ function View(props: {
     >
       <text flexShrink={0} wrapMode="none">
         {hovered() === direction ? (
-          <span style={{ fg: props.syncing() ? muted() : info(), underline: true }}>
+          <span style={{ fg: props.syncing() ? muted() : liftedInfo() }}>
             {direction === "push" ? ` ↑${count}` : ` ↓${count}`}
           </span>
         ) : (
