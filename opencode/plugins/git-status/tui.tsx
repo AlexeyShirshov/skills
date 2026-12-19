@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process"
 import { createSignal } from "solid-js"
 import { Plugin } from "@opencode/plugin/tui"
+import { firstLine, parseOriginHead, pullPlan, pushPlan, type SyncDirection } from "./sync.ts"
 
 type GitState = {
   repo: boolean
@@ -125,6 +126,25 @@ function read(dir: string, done: (state: GitState) => void) {
   )
 }
 
+function runGit(dir: string, args: string[]): Promise<{ ok: boolean; output: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      args,
+      { cwd: dir, timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: { ...process.env } },
+      (error, stdout, stderr) => {
+        resolve({ ok: !error, output: `${String(stderr ?? "")}${String(stdout ?? "")}` })
+      },
+    )
+  })
+}
+
+/** The remote's default branch (`origin/main` → `main`), if origin/HEAD is set. */
+async function originDefaultBranch(dir: string): Promise<string | undefined> {
+  const result = await runGit(dir, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+  return result.ok ? parseOriginHead(result.output) : undefined
+}
+
 function sessionDirectory(context: Plugin.Context, sessionID?: string) {
   const session = sessionID ? context.data.session.get(sessionID) : undefined
   return (
@@ -144,8 +164,15 @@ function pathInfo(context: Plugin.Context, sessionID?: string) {
 }
 
 // Replaces the built-in `opencode.sidebar.footer` so path, branch and working-tree
-// counters stay on one line, the way the V1 plugin rendered them.
-function View(props: { context: Plugin.Context; state: () => GitState; sessionID?: string }) {
+// counters stay on one line, the way the V1 plugin rendered them. The ↑/↓ counters
+// are buttons: a click pushes/pulls (see `sync.ts` for the guards).
+function View(props: {
+  context: Plugin.Context
+  state: () => GitState
+  sessionID?: string
+  syncing: () => boolean
+  onSync: (direction: SyncDirection, sessionID?: string) => void
+}) {
   const theme = () => props.context.theme
   const s = () => props.state()
   const p = () => pathInfo(props.context, props.sessionID)
@@ -166,23 +193,44 @@ function View(props: { context: Plugin.Context; state: () => GitState; sessionID
     s().ahead === 0 &&
     s().behind === 0
 
-  return (
-    <text>
-      <span style={{ fg: muted() }}>{p().parent}/</span>
-      <span style={{ fg: base() }}>{p().name}</span>
-      <span style={{ fg: muted() }}>{s().repo && s().branch ? ":" : ""}</span>
-      <span style={{ fg: accent() }}>{s().repo ? s().branch : ""}</span>
-      {s().repo && s().ahead > 0 ? <span style={{ fg: info() }}> ↑{s().ahead}</span> : null}
-      {s().repo && s().behind > 0 ? <span style={{ fg: info() }}> ↓{s().behind}</span> : null}
-      {s().repo && s().conflict > 0 ? <span style={{ fg: error() }}> !{s().conflict}</span> : null}
-      {s().repo && s().deleted > 0 ? <span style={{ fg: error() }}> -{s().deleted}</span> : null}
-      {s().repo && s().added > 0 ? <span style={{ fg: success() }}> +{s().added}</span> : null}
-      {s().repo && s().staged > 0 ? <span style={{ fg: warning() }}> ±{s().staged}</span> : null}
-      {s().repo && s().modified > 0 ? <span style={{ fg: warning() }}> ~{s().modified}</span> : null}
-      {s().repo && s().untracked > 0 ? <span style={{ fg: muted() }}> ?{s().untracked}</span> : null}
-      {s().repo && s().stash > 0 ? <span style={{ fg: muted() }}> ⚑{s().stash}</span> : null}
-      {s().repo && clean() ? <span style={{ fg: success() }}> ✓</span> : null}
+  const counter = (fg: () => string, text: string) => (
+    <text flexShrink={0} wrapMode="none" style={{ fg: fg() }}>
+      {text}
     </text>
+  )
+  const syncButton = (direction: SyncDirection, count: number) => (
+    <box flexShrink={0} onMouseDown={() => props.onSync(direction, props.sessionID)}>
+      <text flexShrink={0} wrapMode="none" style={{ fg: props.syncing() ? muted() : info() }}>
+        {direction === "push" ? ` ↑${count}` : ` ↓${count}`}
+      </text>
+    </box>
+  )
+
+  return (
+    <box flexDirection="row" flexWrap="wrap">
+      <text flexShrink={1} minWidth={0} style={{ fg: muted() }}>
+        {p().parent}/
+      </text>
+      <text flexShrink={1} minWidth={0} style={{ fg: base() }}>
+        {p().name}
+      </text>
+      <text flexShrink={0} wrapMode="none" style={{ fg: muted() }}>
+        {s().repo && s().branch ? ":" : ""}
+      </text>
+      <text flexShrink={1} minWidth={0} wrapMode="word" style={{ fg: accent() }}>
+        {s().repo ? s().branch : ""}
+      </text>
+      {s().repo && s().ahead > 0 ? syncButton("push", s().ahead) : null}
+      {s().repo && s().behind > 0 ? syncButton("pull", s().behind) : null}
+      {s().repo && s().conflict > 0 ? counter(error, ` !${s().conflict}`) : null}
+      {s().repo && s().deleted > 0 ? counter(error, ` -${s().deleted}`) : null}
+      {s().repo && s().added > 0 ? counter(success, ` +${s().added}`) : null}
+      {s().repo && s().staged > 0 ? counter(warning, ` ±${s().staged}`) : null}
+      {s().repo && s().modified > 0 ? counter(warning, ` ~${s().modified}`) : null}
+      {s().repo && s().untracked > 0 ? counter(muted, ` ?${s().untracked}`) : null}
+      {s().repo && s().stash > 0 ? counter(muted, ` ⚑${s().stash}`) : null}
+      {s().repo && clean() ? counter(success, " ✓") : null}
+    </box>
   )
 }
 
@@ -195,6 +243,7 @@ export default Plugin.define({
     const interval = configured >= 500 ? configured : 2500
 
     const [state, setState] = createSignal<GitState>(idle)
+    const [syncing, setSyncing] = createSignal(false)
     let pending = false
 
     const refresh = () => {
@@ -206,6 +255,56 @@ export default Plugin.define({
         pending = false
         setState(next)
       })
+    }
+
+    const toast = (title: string, message: string, variant: "success" | "error" | "warning") => {
+      try {
+        context.ui.toast.show({ title, message, variant })
+      } catch {
+        // A host without toasts still gets the push/pull; the refresh shows the result.
+      }
+    }
+
+    const onSync = async (direction: SyncDirection, sessionID?: string) => {
+      if (syncing()) return
+      const dir =
+        sessionDirectory(context, sessionID) ||
+        context.location?.directory ||
+        context.data.location.default()?.directory ||
+        ""
+      if (!dir) return
+
+      const current = state()
+      const plan =
+        direction === "push"
+          ? pushPlan(current, await originDefaultBranch(dir))
+          : pullPlan(current)
+      const label = direction === "push" ? "Git push" : "Git pull"
+      if (!plan.ok) {
+        toast(label, plan.message, "warning")
+        return
+      }
+
+      setSyncing(true)
+      try {
+        const result = await runGit(dir, plan.args)
+        if (result.ok) {
+          const count = direction === "push" ? current.ahead : current.behind
+          const commits = `${count} commit${count === 1 ? "" : "s"}`
+          toast(
+            label,
+            direction === "push"
+              ? `Pushed ${commits} from ${current.branch}`
+              : `Pulled ${commits} into ${current.branch}`,
+            "success",
+          )
+        } else {
+          toast(label, firstLine(result.output), "error")
+        }
+      } finally {
+        setSyncing(false)
+        refresh()
+      }
     }
 
     refresh()
@@ -222,7 +321,9 @@ export default Plugin.define({
 
     context.ui.slot({
       replace: "sidebar.footer",
-      render: (input) => <View context={context} state={state} sessionID={input.sessionID} />,
+      render: (input) => (
+        <View context={context} state={state} sessionID={input.sessionID} syncing={syncing} onSync={onSync} />
+      ),
     })
 
     return () => {

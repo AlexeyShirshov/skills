@@ -1,6 +1,6 @@
 {
   "name": "opencode-git-status",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Git working-tree status for the OpenCode CLI sidebar footer — current branch, ahead/behind, staged, modified, untracked, conflicts and stashes on one line.",
   "type": "module",
   "exports": {
@@ -8,6 +8,7 @@
   },
   "files": [
     "tui.tsx",
+    "sync.ts",
     "README.md",
     "LICENSE"
   ],
@@ -30,6 +31,9 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types test/smoke.mjs"
   },
   "dependencies": {
     "@opencode/plugin": "^2.1.0"

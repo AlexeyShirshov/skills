@@ -15,6 +15,8 @@ one line, updated while you work.
   deleted, untracked, conflicted — plus ahead/behind and the stash count.
 - Refreshes on a timer and on filesystem, git and session events; the terminal
   never waits for git (all reads are async `execFile`).
+- `↑N` and `↓N` are buttons: click `↑N` to push, `↓N` to pull (see the
+  clicking section below) — with guards, and a toast reporting the outcome.
 - Zero runtime dependencies beyond the OpenCode plugin API and the OpenTUI/Solid
   peers the host already provides.
 
@@ -74,7 +76,7 @@ missing on a host version are ignored; the timer still covers them).
 | `parent/` | location path, home abbreviated by the host | muted |
 | `name` | last path segment | base text |
 | `:branch` | `# branch.head` | accent |
-| `↑N` / `↓N` | `# branch.ab`, or commits not on any remote when there is no upstream | info |
+| `↑N` / `↓N` | `# branch.ab`, or commits not on any remote when there is no upstream; clickable — push / pull | info |
 | `!N` | unmerged (`u` records) | error |
 | `-N` | staged deletions | error |
 | `+N` | staged additions | success |
@@ -96,6 +98,28 @@ All calls use `GIT_OPTIONAL_LOCKS=0`, a 5 s timeout and a 4 MB output cap, so
 status refreshes never take index locks or hang the UI. The directory is the
 active session's location, falling back to the current location and its default.
 
+## Clicking ↑/↓
+
+The ahead/behind counters are mouse buttons in the session's worktree:
+
+- `↑N` runs `git push` (or `git push -u origin <branch>` when there is no
+  upstream yet).
+- `↓N` runs `git pull --ff-only`.
+
+Both dim while running (double-clicks are ignored), report the outcome in a
+toast, and refresh the counters immediately. Guards refuse, with a warning
+toast, when:
+
+- the branch is `main`/`master`, the remote's default branch
+  (`refs/remotes/origin/HEAD`), or tracks one of those — a footer click never
+  pushes to a default branch;
+- HEAD is detached;
+- pulling with uncommitted tracked changes (commit or stash first; untracked
+  files alone do not block), or with no upstream to pull from.
+
+The decision logic lives in `sync.ts` next to `tui.tsx` and is covered by
+`test/smoke.mjs` (`npm test`).
+
 ## Notes and limitations
 
 - The plugin **replaces** the built-in `sidebar.footer` slot to keep path, branch
@@ -115,7 +139,8 @@ works from disk:
 ```text
 ~/.config/opencode/plugins/git-status/
 ├── package.json   # exports: { "./tui": "./tui.tsx" }
-└── tui.tsx
+├── tui.tsx
+└── sync.ts        # push/pull guards behind the clickable counters
 ```
 
 ```jsonc title="~/.config/opencode/cli.json"
