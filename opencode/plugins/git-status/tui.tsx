@@ -3,7 +3,7 @@ import { execFile } from "node:child_process"
 import { createSignal } from "solid-js"
 import { RGBA } from "@opentui/core"
 import { Plugin } from "@opencode/plugin/tui"
-import { firstLine, parseOriginHead, pullPlan, pushPlan, type SyncDirection } from "./sync.ts"
+import { firstLine, hookBlocked, parseOriginHead, pullPlan, pushPlan, type SyncDirection } from "./sync.ts"
 
 type GitState = {
   repo: boolean
@@ -127,12 +127,22 @@ function read(dir: string, done: (state: GitState) => void) {
   )
 }
 
-function runGit(dir: string, args: string[]): Promise<{ ok: boolean; output: string }> {
+function runGit(
+  dir: string,
+  args: string[],
+  extraEnv?: Record<string, string>,
+): Promise<{ ok: boolean; output: string }> {
   return new Promise((resolve) => {
     execFile(
       "git",
       args,
-      { cwd: dir, timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: { ...process.env } },
+      {
+        cwd: dir,
+        timeout: 120000,
+        maxBuffer: 4 * 1024 * 1024,
+        windowsHide: true,
+        env: { ...process.env, ...extraEnv },
+      },
       (error, stdout, stderr) => {
         resolve({ ok: !error, output: `${String(stderr ?? "")}${String(stdout ?? "")}` })
       },
@@ -327,7 +337,25 @@ export default Plugin.define({
 
       setSyncing(true)
       try {
-        const result = await runGit(dir, plan.args)
+        let result = await runGit(dir, plan.args)
+        if (direction === "push" && !result.ok && hookBlocked(result.output)) {
+          // A repo pre-push guard refused this non-interactive push. Ask the
+          // human; only an approval retries, with the guard's documented
+          // single-push override. No hook, no prompt.
+          let approved = false
+          try {
+            approved =
+              (await context.ui.dialog.confirm({
+                title: "Git push",
+                message: `Pre-push hook blocked this push:\n${firstLine(result.output)}\nPush anyway?`,
+                label: { confirm: "Push anyway", cancel: "Cancel" },
+              })) === true
+          } catch {
+            approved = false
+          }
+          if (!approved) return
+          result = await runGit(dir, plan.args, { GIT_ALLOW_PUSH: "1" })
+        }
         if (result.ok) {
           const count = direction === "push" ? current.ahead : current.behind
           const commits = `${count} commit${count === 1 ? "" : "s"}`

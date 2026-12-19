@@ -107,7 +107,13 @@ The ahead/behind counters are mouse buttons in the session's worktree:
 - `↓N` runs `git pull --ff-only`.
 
 Both dim while running (double-clicks are ignored), report the outcome in a
-toast, and refresh the counters immediately. Hovering a counter brightens it
+toast, and refresh the counters immediately. A push runs directly; only if a
+repo pre-push hook blocks it (a guard against non-interactive agent pushes)
+does the plugin ask for confirmation, and an approved push retries once with
+`GIT_ALLOW_PUSH=1` — the guard's documented single-push override (in the
+config snapshot the override also skips the hook's drift/host gates for that
+retry). With no blocking hook there is no prompt. Pulls run without a
+prompt — no pre-push hook is involved. Hovering a counter brightens it
 (blended toward white) and, where the terminal supports OSC 22 pointer shapes, also
 switches the mouse pointer to the "hand" cursor (multiplexers such as
 herdr/tmux may drop OSC 22 — the brightening still shows). Guards refuse, with a warning

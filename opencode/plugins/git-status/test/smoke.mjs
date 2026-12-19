@@ -3,7 +3,7 @@
 //   npm test         (node --experimental-strip-types test/smoke.mjs)
 //   bun test/smoke.mjs
 
-import { firstLine, parseOriginHead, pullPlan, pushPlan } from "../sync.ts"
+import { firstLine, hookBlocked, parseOriginHead, pullPlan, pushPlan } from "../sync.ts"
 
 let failures = 0
 
@@ -70,6 +70,12 @@ check("bare name passes through", parseOriginHead("main") === "main")
 check("empty head is undefined", parseOriginHead("  \n") === undefined)
 check("firstLine skips blanks", firstLine("\n  boom  \nsecond") === "boom")
 check("firstLine falls back", firstLine("\n\n") === "no output from git")
+check(
+  "hookBlocked detects the guard",
+  hookBlocked("pre-push: BLOCKED — non-interactive push (agent/cycle context).") === true,
+)
+check("hookBlocked ignores other failures", hookBlocked("remote: Permission denied") === false)
+check("hookBlocked on empty output", hookBlocked("") === false)
 
 if (failures > 0) {
   console.log(`\n${failures} failure(s)`)

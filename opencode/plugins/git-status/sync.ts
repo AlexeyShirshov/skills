@@ -70,6 +70,11 @@ export function pullPlan(state: SyncState): SyncPlan {
   return { ok: true, args: ["pull", "--ff-only"], command: "git pull --ff-only" }
 }
 
+/** True when git output shows a pre-push guard refused the push. */
+export function hookBlocked(output: string): boolean {
+  return output.includes("pre-push: BLOCKED")
+}
+
 /** First non-empty line of git output, capped for a one-line toast. */
 export function firstLine(text: string): string {
   for (const line of text.split("\n")) {
