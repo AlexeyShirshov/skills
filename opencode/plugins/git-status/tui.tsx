@@ -139,6 +139,15 @@ function runGit(dir: string, args: string[]): Promise<{ ok: boolean; output: str
   })
 }
 
+/** Hand/default terminal cursor for the clickable counters; hosts without pointer shaping ignore it. */
+function setPointer(renderer: Plugin.Context["renderer"], style: "pointer" | "default") {
+  try {
+    renderer.setMousePointer(style)
+  } catch {
+    // No pointer shaping on this host; the buttons still click.
+  }
+}
+
 /** The remote's default branch (`origin/main` → `main`), if origin/HEAD is set. */
 async function originDefaultBranch(dir: string): Promise<string | undefined> {
   const result = await runGit(dir, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
@@ -199,7 +208,12 @@ function View(props: {
     </text>
   )
   const syncButton = (direction: SyncDirection, count: number) => (
-    <box flexShrink={0} onMouseDown={() => props.onSync(direction, props.sessionID)}>
+    <box
+      flexShrink={0}
+      onMouseDown={() => props.onSync(direction, props.sessionID)}
+      onMouseOver={() => setPointer(props.context.renderer, "pointer")}
+      onMouseOut={() => setPointer(props.context.renderer, "default")}
+    >
       <text flexShrink={0} wrapMode="none" style={{ fg: props.syncing() ? muted() : info() }}>
         {direction === "push" ? ` ↑${count}` : ` ↓${count}`}
       </text>
@@ -302,6 +316,8 @@ export default Plugin.define({
           toast(label, firstLine(result.output), "error")
         }
       } finally {
+        // The counter may vanish under the cursor once refreshed; don't leave a stuck hand.
+        setPointer(context.renderer, "default")
         setSyncing(false)
         refresh()
       }
