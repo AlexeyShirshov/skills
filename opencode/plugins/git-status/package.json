@@ -1,6 +1,6 @@
 {
   "name": "opencode-git-status",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Git working-tree status for the OpenCode CLI sidebar footer — current branch, ahead/behind, staged, modified, untracked, conflicts and stashes on one line.",
   "type": "module",
   "exports": {

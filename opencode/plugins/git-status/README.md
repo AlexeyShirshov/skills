@@ -107,8 +107,10 @@ The ahead/behind counters are mouse buttons in the session's worktree:
 - `↓N` runs `git pull --ff-only`.
 
 Both dim while running (double-clicks are ignored), report the outcome in a
-toast, and refresh the counters immediately. Hovering a counter shows the
-terminal's pointer ("hand") cursor. Guards refuse, with a warning
+toast, and refresh the counters immediately. Hovering a counter underlines it
+and, where the terminal supports OSC 22 pointer shapes, also switches the
+mouse pointer to the "hand" cursor (multiplexers such as herdr/tmux may drop
+OSC 22 — the underline still shows). Guards refuse, with a warning
 toast, when:
 
 - the branch is `main`/`master`, the remote's default branch

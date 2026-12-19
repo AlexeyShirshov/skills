@@ -207,15 +207,35 @@ function View(props: {
       {text}
     </text>
   )
+  // Hover affordance: underline (a cell attribute, visible through multiplexers
+  // that drop the OSC 22 pointer shape) plus the pointer cursor where supported.
+  const [hovered, setHovered] = createSignal<SyncDirection | null>(null)
   const syncButton = (direction: SyncDirection, count: number) => (
     <box
       flexShrink={0}
-      onMouseDown={() => props.onSync(direction, props.sessionID)}
-      onMouseOver={() => setPointer(props.context.renderer, "pointer")}
-      onMouseOut={() => setPointer(props.context.renderer, "default")}
+      onMouseDown={() => {
+        setHovered(null)
+        props.onSync(direction, props.sessionID)
+      }}
+      onMouseOver={() => {
+        setHovered(direction)
+        setPointer(props.context.renderer, "pointer")
+      }}
+      onMouseOut={() => {
+        setHovered(null)
+        setPointer(props.context.renderer, "default")
+      }}
     >
-      <text flexShrink={0} wrapMode="none" style={{ fg: props.syncing() ? muted() : info() }}>
-        {direction === "push" ? ` ↑${count}` : ` ↓${count}`}
+      <text flexShrink={0} wrapMode="none">
+        {hovered() === direction ? (
+          <span style={{ fg: props.syncing() ? muted() : info(), underline: true }}>
+            {direction === "push" ? ` ↑${count}` : ` ↓${count}`}
+          </span>
+        ) : (
+          <span style={{ fg: props.syncing() ? muted() : info() }}>
+            {direction === "push" ? ` ↑${count}` : ` ↓${count}`}
+          </span>
+        )}
       </text>
     </box>
   )
