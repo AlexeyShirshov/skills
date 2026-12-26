@@ -104,12 +104,13 @@ never widened.
 
 ACT is finalized by the driver and executor.
 
-**CHECK independence.** Compare the judge with each producer using trusted run metadata or
-confirmed effective bindings, even if an agent cannot see its own variant. Resolve aliases.
-Different models suffice. For the same model, both effective reasoning effort levels must be
-known and differ. Variant names suffice only when the active configuration confirms distinct
-effort levels. If independence is unproven, keep CHECK pending and name the missing or
-conflicting evidence. This rule does not apply to PLAN or ACT retrospectives.
+**CHECK independence.** The driver checks bindings before dispatch and verifies the actual runs
+before routing any verdict. Compare the judge with each producer of the frozen candidate using
+trusted run metadata or confirmed effective bindings, even if an agent cannot see its own variant.
+Resolve aliases. Different models suffice. For the same model, both effective reasoning effort
+levels must be known and differ. Variant names suffice only when the active configuration confirms
+distinct effort levels. If independence is unproven, keep CHECK pending, preserve any report and
+name the missing or conflicting evidence. This rule does not apply to PLAN or ACT retrospectives.
 
 Use the configured `pdca-check`. Override its model or provider only for a preauthorized
 alternative or with explicit user consent. After substitution or automatic failover, recheck

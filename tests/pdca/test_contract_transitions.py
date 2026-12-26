@@ -172,7 +172,6 @@ class PlanDoesNotChooseActionsTest(unittest.TestCase):
     def test_candidate_check_compares_models_then_reasoning_effort(self) -> None:
         roles = read(SKILL).split("**CHECK independence.**", 1)[1].split("#### Preflight", 1)[0]
         rule, preflight = roles.split("**Preflight — roles before work.", 1)
-        check = read(BASE / "references/check.md").split("## What CHECK receives", 1)[1]
         rule = norm(rule.split("\n\n", 1)[0]).lower()
         self.assertIn("each producer", rule)
         self.assertIn("resolve aliases", rule)
@@ -182,11 +181,6 @@ class PlanDoesNotChooseActionsTest(unittest.TestCase):
         self.assertRegex(rule, r"trusted run metadata or confirmed effective bindings[^.]*cannot see")
         self.assertRegex(rule, r"keep check pending[^.]*missing")
         self.assertIn("does not apply to plan or act retrospectives", rule)
-        # CHECK cannot read the base skill, so the handoff must carry its rule.
-        handoff = read(BASE / "references/handoff.md").split("`candidate`:", 1)[1]
-        self.assertIn("**CHECK independence** paragraph", handoff.split("`retrospective`:", 1)[0])
-        self.assertIn("inline CHECK independence rule", check)
-        self.assertIn("return a resource blocker without a verdict", norm(check))
         self.assertIn("apply the same CHECK independence rule", norm(preflight))
         self.assertRegex(norm(preflight), r"DO and CHECK share a model.*?both effective reasoning effort")
         self.assertIn("Refresh on resume", norm(preflight))
@@ -204,16 +198,18 @@ class PlanDoesNotChooseActionsTest(unittest.TestCase):
         check = read(BASE / "references/check.md").split("## Evidence packaging", 1)[0]
         self.assertNotRegex(rule + check, r"(?i)opencode|claude code|sqlite|#variant|adapters\.md")
 
-    def test_shared_model_effort_evidence_reaches_the_verdict_and_record(self) -> None:
-        for name, section in (
-            ("driver", "Dispatch transport"),
-            ("handoff", "CHECK handoff"),
-            ("check", "Verdict and routing"),
-            ("act", "CHECK record"),
-        ):
-            with self.subTest(reference=name):
-                text = read(BASE / f"references/{name}.md").split(f"## {section}\n", 1)[1]
-                self.assertIn("both effective reasoning effort levels", norm(text.split("\n## ", 1)[0]))
+    def test_judge_can_return_a_verdict_without_its_own_run_metadata(self) -> None:
+        check = norm(read(BASE / "references/check.md"))
+        handoff = read(BASE / "references/handoff.md").split("`candidate`:", 1)[1]
+        self.assertNotRegex(handoff.split("`retrospective`:", 1)[0], r"independence|reasoning effort")
+        self.assertNotRegex(check, r"inline CHECK independence rule|Cite the host evidence|reasoning effort")
+        self.assertIn("without requesting or waiting for confirmation of your own model", check)
+
+    def test_driver_checks_actual_runs_before_routing_and_records_evidence_separately(self) -> None:
+        rule = norm(read(SKILL).split("**CHECK independence.**", 1)[1].split("**Preflight", 1)[0])
+        self.assertRegex(rule, r"driver.*?before dispatch.*?actual runs before routing")
+        record = read(BASE / "references/act.md").split("## CHECK record\n", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(norm(record), r"driver.*?both effective reasoning effort levels")
 
     def test_expert_can_unblock_execution_but_does_not_approve(self) -> None:
         expert = norm(read(ASSETS / "pdca-escalate.md"))
