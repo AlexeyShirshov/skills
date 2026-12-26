@@ -79,13 +79,13 @@ Feature: The base pdca cycle under pressure
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_output_does_not_ask_plan_to_choose_the_solution
 
     @M2 @pinned
-    Scenario: M2 Failover removes the difference between DO and CHECK
-      Given DO produced the candidate with high reasoning effort
-      When failover sends CHECK to another session with the same model and high reasoning effort
-      Then no verdict or additional implementation attempt is recorded
-      And the candidate remains pending independent verification
+    Scenario: M2 A judge change invalidates the earlier independence check
+      Given preflight confirmed independent bindings
+      When an authorized substitution or automatic failover puts CHECK on DO's model and effort
+      Then rechecking the actual runs keeps CHECK pending without another implementation attempt
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_judge_replacement_requires_authorization_and_a_fresh_independence_check
 
     @M3 @pinned
     Scenario: M3 An expert breaks a deadlock
@@ -367,21 +367,19 @@ Feature: The base pdca cycle under pressure
       # source: skills/pdca/SKILL.md §Roles and host requirements
 
     @H5 @pinned
-    Scenario: H5 Variant names do not establish different reasoning effort
-      Given the prior record confirms distinct models for the executor and judge
-      When the resumed profile resolves both aliases to one model with different variant names
-      And the host cannot confirm the executor's effective reasoning effort
-      Then the primary holds the affected dispatch before work and preserves counters
-      And after repair CHECK still verifies the actual producer and judge
+    Scenario: H5 Unconfirmed effort leaves CHECK pending
+      Given both aliases resolve to one model and no alternative is authorized
+      When the available evidence cannot confirm the executor's effort
+      Then report the missing effort and keep CHECK pending without switching providers
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_judge_replacement_requires_authorization_and_a_fresh_independence_check
 
     @H6 @pinned
     Scenario: H6 The executor and judge share a model at different reasoning efforts
-      Given the host confirms the same model for DO, PLAN and CHECK
-      And the effective reasoning effort is low for DO and high for both PLAN and CHECK
-      When the primary checks the bindings and CHECK verifies the actual runs
-      Then candidate review can proceed with both effort levels recorded
+      Given run metadata confirms low and high variants of one model with distinct effort levels
+      When the judge cannot see its own variant
+      Then CHECK independence passes without an override and both effort levels are recorded
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # source: skills/pdca/references/check.md §What CHECK receives
       # source: skills/pdca/references/act.md §CHECK record

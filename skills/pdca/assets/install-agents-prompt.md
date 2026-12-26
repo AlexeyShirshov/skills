@@ -121,10 +121,8 @@ REPAIR=<...>
      ask.
 4. Bind models by tier: cheap = pdca-scout, pdca-executor, pdca-orchestrator; medium = pdca-planner,
     pdca-check, pdca-security-auditor; strong = pdca-escalate.
-    For pdca-executor and pdca-check, use different models or the same model with different
-    effective reasoning effort levels. Verify both bindings after inheritance or fallback.
-    Resolve aliases and verify actual effort on a shared model, even if variant names differ.
-    Report identical or unverified settings that block acceptance.
+    Verify the pdca-executor and pdca-check bindings after inheritance or fallback
+    using CHECK independence in SKILL_DIR/SKILL.md §Roles and host requirements.
    - opencode: the profile's agent block (the `agents` map in <config>/profiles/<name>.jsonc, or a
      project `opencode.json(c)`), written as { "<role>": { "model": "<provider>/<model>" } }.
      On V2, append `#variant` to the model id when selecting a supported reasoning effort level.

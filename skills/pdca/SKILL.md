@@ -83,8 +83,7 @@ assignments.
 
 **Model tiers** — **cheap** (orchestration, fact gathering, routine execution), **medium**
 (classification, planning, verification), **strong** (difficult/high-risk expert decisions). A role's
-`# tier:` label declares its tier; the **host profile's `agent` block** binds the model, so effective
-tier is the binding, not the name.
+`# tier:` label declares its tier; confirm the model bound by the active host configuration.
 
 **The driver.** In **normal mode** the primary agent is the driver and runs the cycle or step itself;
 it does **not** dispatch `pdca-orchestrator` for that cycle or step. In **autonomous mode** the
@@ -105,13 +104,16 @@ never widened.
 
 ACT is finalized by the driver and executor.
 
-**CHECK independence.** For candidate acceptance, compare `pdca-check` with each producer
-of the candidate (`pdca-executor`) using host run metadata or effective bindings. Resolve aliases
-to the underlying models. Different models suffice. For the same model, confirm that both
-effective reasoning effort levels are known and differ. Sessions, role names, tiers and variant
-names alone prove nothing. If a model is unknown or the effort levels on a shared model are
-equal or unknown, keep CHECK pending as a resource blocker. Recheck after substitution or failover
-and record the basis with the verdict. This rule does not apply to PLAN or ACT retrospectives.
+**CHECK independence.** Compare the judge with each producer using trusted run metadata or
+confirmed effective bindings, even if an agent cannot see its own variant. Resolve aliases.
+Different models suffice. For the same model, both effective reasoning effort levels must be
+known and differ. Variant names suffice only when the active configuration confirms distinct
+effort levels. If independence is unproven, keep CHECK pending and name the missing or
+conflicting evidence. This rule does not apply to PLAN or ACT retrospectives.
+
+Use the configured `pdca-check`. Override its model or provider only for a preauthorized
+alternative or with explicit user consent. After substitution or automatic failover, recheck
+independence on the actual runs before accepting the candidate.
 
 **Preflight — roles before work.** The primary checks the active project and profile before
 the first dispatch, including delegation to the driver. Use authorized lookup only, never a probe task,

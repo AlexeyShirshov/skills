@@ -173,24 +173,36 @@ class PlanDoesNotChooseActionsTest(unittest.TestCase):
         roles = read(SKILL).split("**CHECK independence.**", 1)[1].split("#### Preflight", 1)[0]
         rule, preflight = roles.split("**Preflight — roles before work.", 1)
         check = read(BASE / "references/check.md").split("## What CHECK receives", 1)[1]
-        # CHECK receives only its inline reference, so it needs both branches of the rule.
-        for source, text in (("base", rule), ("CHECK", check.split("## Evidence packaging", 1)[0])):
-            with self.subTest(source=source):
-                text = norm(text).lower()
-                self.assertIn("each producer", text)
-                self.assertIn("different models suffice", text)
-                self.assertRegex(text, r"same model[^.]*both[^.]*reasoning effort[^.]*differ")
-                self.assertIn("variant names alone", text)
-                self.assertRegex(text, r"model is unknown.*?effort levels.*?equal or unknown")
-        self.assertIn("Resolve aliases", norm(rule))
-        self.assertIn("after substitution or failover", norm(rule))
-        self.assertIn("keep CHECK pending", norm(rule))
-        self.assertIn("does not apply to PLAN or ACT retrospectives", norm(rule))
+        rule = norm(rule.split("\n\n", 1)[0]).lower()
+        self.assertIn("each producer", rule)
+        self.assertIn("resolve aliases", rule)
+        self.assertIn("different models suffice", rule)
+        self.assertRegex(rule, r"same model[^.]*both[^.]*reasoning effort[^.]*differ")
+        self.assertRegex(rule, r"variant names[^.]*only[^.]*configuration[^.]*distinct effort")
+        self.assertRegex(rule, r"trusted run metadata or confirmed effective bindings[^.]*cannot see")
+        self.assertRegex(rule, r"keep check pending[^.]*missing")
+        self.assertIn("does not apply to plan or act retrospectives", rule)
+        # CHECK cannot read the base skill, so the handoff must carry its rule.
+        handoff = read(BASE / "references/handoff.md").split("`candidate`:", 1)[1]
+        self.assertIn("**CHECK independence** paragraph", handoff.split("`retrospective`:", 1)[0])
+        self.assertIn("inline CHECK independence rule", check)
         self.assertIn("return a resource blocker without a verdict", norm(check))
         self.assertIn("apply the same CHECK independence rule", norm(preflight))
         self.assertRegex(norm(preflight), r"DO and CHECK share a model.*?both effective reasoning effort")
         self.assertIn("Refresh on resume", norm(preflight))
         self.assertIn("Preserve pending work and counters", norm(preflight))
+
+    def test_judge_replacement_requires_authorization_and_a_fresh_independence_check(self) -> None:
+        rule = norm(read(SKILL).split("**CHECK independence.**", 1)[1].split("**Preflight", 1)[0])
+        self.assertRegex(rule, r"configured `pdca-check`.*?model or provider only.*?preauthorized.*?explicit user")
+        self.assertRegex(rule, r"substitution or automatic failover[^.]*actual runs[^.]*before accepting")
+        orchestrator = norm(read(ASSETS / "pdca-orchestrator.md"))
+        self.assertIn("CHECK independence under the base", orchestrator)
+
+    def test_check_independence_requires_no_host_specific_lookup(self) -> None:
+        rule = read(SKILL).split("**CHECK independence.**", 1)[1].split("**Preflight", 1)[0]
+        check = read(BASE / "references/check.md").split("## Evidence packaging", 1)[0]
+        self.assertNotRegex(rule + check, r"(?i)opencode|claude code|sqlite|#variant|adapters\.md")
 
     def test_shared_model_effort_evidence_reaches_the_verdict_and_record(self) -> None:
         for name, section in (

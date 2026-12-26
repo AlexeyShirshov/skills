@@ -113,10 +113,10 @@ class PromptAssetTest(unittest.TestCase):
         self.assertIn("model_reasoning_effort", self.text)
         self.assertIn("[agents] default_subagent_model", self.text)
 
-    def test_shared_model_requires_verified_effort_difference(self) -> None:
+    def test_installer_uses_base_check_independence_rule(self) -> None:
         bindings = self.text.split("4. Bind models by tier:", 1)[1].split("- opencode:", 1)[0]
-        self.assertRegex(bindings, r"pdca-executor and pdca-check.*different models")
-        self.assertRegex(bindings, r"same model.*different effective reasoning effort")
+        self.assertIn("pdca-executor and pdca-check", bindings)
+        self.assertIn("CHECK independence in SKILL_DIR/SKILL.md", bindings)
         self.assertIn("inheritance or fallback", bindings)
 
     def test_claude_nesting_and_verification_are_covered(self) -> None:
