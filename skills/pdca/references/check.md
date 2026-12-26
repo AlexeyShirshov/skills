@@ -24,10 +24,8 @@ observed revisions/attempts, applied fix count, last outcome); and, on a loop-ba
 report and the finding it routed. CHECK takes none of these as established: it assesses the task and
 criteria itself, verifies the result against them, and treats the author's restatement as no evidence.
 
-Use host evidence to compare your underlying model with each producer's model. Different models
-suffice. For the same model, verify that both effective reasoning effort levels are known and
-differ. Separate sessions or variant names alone are insufficient. If a model is unknown or the
-effort levels on a shared model are equal or unknown, return a resource blocker without a verdict.
+Apply the inline CHECK independence rule to the supplied evidence. If independence remains
+unconfirmed, name the gap and return a resource blocker without a verdict.
 
 CHECK is read-only and judges; it runs no proving action and delegates nothing. Its file reads
 are limited to `.pdca/**` for task records and evidence.
