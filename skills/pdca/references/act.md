@@ -206,11 +206,10 @@ stop-at-estimate choice. Never fabricated.
 
 ## CHECK record
 
-`not run: <reason>` (for example `PLAN → ACT`, `DO → ACT`) — or the independent report as returned:
-verdict, per-criterion matrix `met | unmet | unverified`, findings, evidence pointers, plus its
-source reference and the host evidence for CHECK independence (models and, for a shared model,
-both effective reasoning effort levels). Record the reference rather than transcribing the matrix.
-The driver does not rewrite it.
+`not run: <reason>` (for example `PLAN → ACT`, `DO → ACT`) — or the source reference to the
+unchanged report: verdict, per-criterion matrix `met | unmet | unverified`, findings and evidence
+pointers. Record the driver's independence evidence separately: models and, for a shared model,
+both effective reasoning effort levels. While confirmation is pending, record the gap and hold the verdict.
 
 ## ACT record
 

@@ -82,7 +82,7 @@ Feature: The base pdca cycle under pressure
     Scenario: M2 A judge change invalidates the earlier independence check
       Given preflight confirmed independent bindings
       When an authorized substitution or automatic failover puts CHECK on DO's model and effort
-      Then rechecking the actual runs keeps CHECK pending without another implementation attempt
+      Then the driver holds even a positive verdict pending without another implementation attempt
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_judge_replacement_requires_authorization_and_a_fresh_independence_check
@@ -368,8 +368,8 @@ Feature: The base pdca cycle under pressure
 
     @H5 @pinned
     Scenario: H5 Unconfirmed effort leaves CHECK pending
-      Given both aliases resolve to one model and no alternative is authorized
-      When the available evidence cannot confirm the executor's effort
+      Given an earlier contributor and the judge share a model and no alternative is authorized
+      When the contributor's changes remain in the candidate and their effort is unknown
       Then report the missing effort and keep CHECK pending without switching providers
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
@@ -379,21 +379,24 @@ Feature: The base pdca cycle under pressure
     Scenario: H6 The executor and judge share a model at different reasoning efforts
       Given run metadata confirms low and high variants of one model with distinct effort levels
       When the judge cannot see its own variant
-      Then CHECK independence passes without an override and both effort levels are recorded
+      Then the judge returns the verdict without requesting its own variant
+      And the driver confirms independence without an override and records both effort levels
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # source: skills/pdca/references/check.md §What CHECK receives
       # source: skills/pdca/references/act.md §CHECK record
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
-      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_shared_model_effort_evidence_reaches_the_verdict_and_record
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_driver_checks_actual_runs_before_routing_and_records_evidence_separately
 
     @H7 @pinned
     Scenario: H7 Distinct models need no reasoning effort metadata
-      Given the host confirms different underlying models for DO and CHECK
-      When neither model exposes reasoning effort
-      Then the model check passes without requesting effort settings
+      Given the driver confirms distinct model bindings before dispatch
+      When the actual judge model becomes visible only after the judge replies
+      Then the judge returns its verdict without requesting an attestation
+      And the driver verifies the distinct models before routing the verdict without requesting effort
       # source: skills/pdca/SKILL.md §Roles and host requirements
       # source: skills/pdca/references/check.md §What CHECK receives
       # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_candidate_check_compares_models_then_reasoning_effort
+      # test: tests/pdca/test_contract_transitions.py::PlanDoesNotChooseActionsTest.test_judge_can_return_a_verdict_without_its_own_run_metadata
 
   Rule: Recovery is from the record, evidence beats assertion
 

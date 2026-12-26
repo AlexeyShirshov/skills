@@ -24,8 +24,8 @@ observed revisions/attempts, applied fix count, last outcome); and, on a loop-ba
 report and the finding it routed. CHECK takes none of these as established: it assesses the task and
 criteria itself, verifies the result against them, and treats the author's restatement as no evidence.
 
-Apply the inline CHECK independence rule to the supplied evidence. If independence remains
-unconfirmed, name the gap and return a resource blocker without a verdict.
+The driver verifies model independence. Judge the candidate and return your verdict
+without requesting or waiting for confirmation of your own model or effort.
 
 CHECK is read-only and judges; it runs no proving action and delegates nothing. Its file reads
 are limited to `.pdca/**` for task records and evidence.
@@ -179,8 +179,7 @@ across revisions. Distinguish a new failure under the same criterion from a recu
 The verdict is `accepted` or `not accepted`, with the criteria matrix, the findings, the criteria
 assessment (coverage, contradiction, judgeability), the verification limits — what was established
 and what remains unknown — the next authorized transition and its reason, and the confidence and
-gaps: what is verified and what remains an assumption. Cite the host evidence for the models
-and, for a shared model, both effective reasoning effort levels.
+gaps: what is verified and what remains an assumption.
 
 **A campaign step is never refused for being small.** Accept supported progress in the agreed
 direction meeting the applicable floor after uncertainty and adverse effects, or new
